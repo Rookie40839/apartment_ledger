@@ -1,0 +1,150 @@
+import React, { useState, useEffect } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Input } from '../../components/ui/Input';
+import { PasswordInput } from '../../components/ui/PasswordInput';
+import { Button } from '../../components/ui/Button';
+import { GPSCapture } from '../../components/GPSCapture';
+import api from '../../services/api';
+
+export const ResidentRegistration: React.FC = () => {
+  const navigate = useNavigate();
+  const [searchParams] = useSearchParams();
+  const token = searchParams.get('token') || '';
+
+  const [step, setStep] = useState<1 | 2>(1);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState('');
+
+  const [fullName, setFullName] = useState('');
+  const [email, setEmail] = useState('');
+  const [mobile, setMobile] = useState('');
+  const [ownershipType, setOwnershipType] = useState('OWNER');
+  const [moveInDate, setMoveInDate] = useState('');
+  const [password, setPassword] = useState('');
+  const [gps, setGps] = useState<{lat: number, lng: number, acc: number} | null>(null);
+
+  useEffect(() => {
+    if (!token) {
+      setError('Invalid or missing invite token.');
+    }
+  }, [token]);
+
+  const handleNext = (e: React.FormEvent) => {
+    e.preventDefault();
+    setError('');
+    setStep(2);
+  };
+
+  const handleRegister = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!gps) {
+      setError('Please capture your location to verify residency.');
+      return;
+    }
+    setError('');
+    setLoading(true);
+
+    try {
+      await api.post('/residents/register', {
+        token,
+        fullName,
+        email,
+        mobile,
+        ownershipType,
+        moveInDate,
+        password,
+        lat: gps.lat,
+        lng: gps.lng,
+        locationAccuracyM: Math.round(gps.acc)
+      });
+      navigate('/login', { state: { message: 'Resident registration successful! You can now login.' } });
+    } catch (err: any) {
+      setError(err.response?.data?.message || 'Registration failed');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  if (!token) {
+    return (
+      <div className="text-center">
+        <h2 className="text-xl font-bold text-red-600 mb-2">Invalid Link</h2>
+        <p className="text-[var(--color-neutral-600)] mb-4">You need a valid invitation link to register.</p>
+        <Button onClick={() => navigate('/login')}>Go to Login</Button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
+      <div className="flex justify-between items-center mb-6">
+        <div>
+          <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Resident Registration</h2>
+          <p className="text-[var(--color-neutral-500)]">Step {step} of 2</p>
+        </div>
+        <div className="flex gap-1">
+          <div className={`h-2 w-8 rounded-full ${step >= 1 ? 'bg-[var(--color-primary-500)]' : 'bg-[var(--color-neutral-200)]'}`}></div>
+          <div className={`h-2 w-8 rounded-full ${step >= 2 ? 'bg-[var(--color-primary-500)]' : 'bg-[var(--color-neutral-200)]'}`}></div>
+        </div>
+      </div>
+
+      {error && (
+        <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
+          {error}
+        </div>
+      )}
+
+      {step === 1 && (
+        <form onSubmit={handleNext} className="space-y-4">
+          <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
+          <Input label="Email Address" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
+          <Input label="Mobile Number" value={mobile} onChange={e => setMobile(e.target.value)} required />
+          
+          <div>
+            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Ownership Type</label>
+            <select 
+              className="w-full rounded-lg border border-[var(--color-neutral-300)] px-4 py-2 text-[var(--color-neutral-900)] bg-white focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent outline-none"
+              value={ownershipType}
+              onChange={e => setOwnershipType(e.target.value)}
+            >
+              <option value="OWNER">Owner</option>
+              <option value="TENANT">Tenant</option>
+              <option value="FAMILY">Family Member</option>
+            </select>
+          </div>
+
+          <Input label="Move-in Date" type="date" value={moveInDate} onChange={e => setMoveInDate(e.target.value)} required />
+          <PasswordInput label="Create Password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
+
+          <div className="pt-4 flex justify-end">
+            <Button type="submit">Continue to Location</Button>
+          </div>
+        </form>
+      )}
+
+      {step === 2 && (
+        <form onSubmit={handleRegister} className="space-y-4">
+          <div className="mb-6">
+            {gps ? (
+              <div className="p-4 bg-[var(--color-accent-50)] border border-[var(--color-accent-200)] rounded-lg flex flex-col items-center">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-[var(--color-accent-600)] mb-2" viewBox="0 0 20 20" fill="currentColor">
+                  <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
+                </svg>
+                <p className="text-[var(--color-accent-800)] font-medium text-center">Location verified successfully!</p>
+                <p className="text-[var(--color-accent-600)] text-sm mt-1">Accuracy: {Math.round(gps.acc)}m</p>
+                <button type="button" onClick={() => setGps(null)} className="mt-4 text-sm font-medium text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)] underline">Retake</button>
+              </div>
+            ) : (
+              <GPSCapture onCapture={(lat, lng, acc) => setGps({lat, lng, acc})} />
+            )}
+          </div>
+
+          <div className="pt-4 flex justify-between items-center">
+            <button type="button" onClick={() => setStep(1)} className="text-sm font-medium text-[var(--color-neutral-600)] hover:text-[var(--color-neutral-900)]">Back</button>
+            <Button type="submit" isLoading={loading} disabled={!gps}>Complete Registration</Button>
+          </div>
+        </form>
+      )}
+    </div>
+  );
+};

@@ -1,0 +1,18 @@
+package com.apartmentledger.auth.dto;
+
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+import java.time.LocalDate;
+
+public record ResidentRegisterRequest(
+        @NotBlank String token,
+        @NotBlank String fullName,
+        @NotBlank @Email String email,
+        @NotBlank String mobile,
+        @NotBlank @Size(min = 8) String password,
+        @NotBlank String ownershipType,   // OWNER, TENANT, FAMILY
+        @NotNull LocalDate moveInDate,
+        BigDecimal lat,
+        BigDecimal lng,
+        Integer locationAccuracyM
+) {}

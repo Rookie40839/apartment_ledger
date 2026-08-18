@@ -1,0 +1,38 @@
+# ===== IDE =====
+.idea/
+*.iml
+.vscode/settings.json
+*.swp
+*.swo
+
+# ===== OS =====
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# ===== Environment =====
+.env
+*.env.local
+
+# ===== Java / Maven =====
+backend/target/
+backend/*.jar
+backend/*.war
+backend/.mvn/wrapper/maven-wrapper.jar
+
+# ===== Node / React =====
+frontend/node_modules/
+frontend/dist/
+frontend/.cache/
+frontend/*.tsbuildinfo
+
+# ===== Logs =====
+*.log
+logs/
+
+# ===== Docker =====
+docker-compose.override.yml
+
+# ===== Spec docs (keep in repo but ignore generated) =====
+# Uncomment if you don't want spec .txt files tracked:
+# *.txt

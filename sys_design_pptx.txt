@@ -1,0 +1,414 @@
+﻿--- ppt/slides/slide1.xml ---
+
+VERSION 3.0
+ApartmentLedger
+System Design Document
+MyGate-Inspired Apartment ERP ┬╖ Accounting-First ┬╖ Modular Monolith
+≡ƒÅó  Up to 500 flats
+≡ƒùä∩╕Å  PostgreSQL source of truth
+Γÿü∩╕Å  SaaS-ready schema
+June 2026  ┬╖  Phase 1: Single Apartment Deployment  ┬╖  Stack: React ┬╖ Spring Boot ┬╖ PostgreSQL ┬╖ Redis ┬╖ Razorpay
+
+--- ppt/slides/slide10.xml ---
+
+Security & RBAC
+Resident Login (OTP)
+1.  POST /auth/verify-otp {phone, otp}
+2.  Validate OTP from Redis (5 min TTL; auto-expiry)
+3.  JWT: {userId, societyId, role, flatIds[]}  access 15m | refresh 7d
+4.  Refresh stored in Redis allowlist ΓåÆ instant revocation on logout
+Admin/Accountant (Email)
+1.  POST /auth/login {email, password}
+2.  bcrypt password hash check
+3.  Same JWT structure and TTL as OTP flow
+4.  bcrypt cost factor 12 ΓÇö brute force resistant
+JWT Filter (/api/* routes)
+1.  Verify HS256 signature + expiry on every request
+2.  Extract societyId ΓÇö injected into thread-local context
+3.  ALL DB queries append: WHERE society_id = :societyId
+4.  societyId never accepted from request body or query param
+RBAC Matrix
+Module
+Admin
+Accountant
+Resident
+Auditor
+Billing / Payments
+Full
+Full
+Own + Pay
+Read
+Expenses
+Full
+Full
+None
+Read
+Ledger / Journal
+Full
+Full
+Own only
+Read
+Reports + Export
+Full
+Full
+None
+Read
+Helpdesk
+Full+Admin
+Read
+Own+Raise
+None
+Documents
+Full
+Read
+Read
+Read
+Community / Polls
+Manage
+Read
+Participate
+Read
+Elections
+Manage
+None
+Nominate+Vote
+Read
+Audit Logs
+Read
+None
+None
+Read
+
+--- ppt/slides/slide11.xml ---
+
+Key Design Decisions & Trade-offs
+Correctness and operational simplicity first ΓÇö complexity only when it solves a real problem at actual scale
+Γ£ô  Modular Monolith
+Γ£ù  Rejected: Microservices
+Simpler ops for one society; same domain boundaries enable Phase 3 extraction without rewriting business logic
+Γ£ô  BIGINT paise
+Γ£ù  Rejected: DECIMAL / FLOAT
+Eliminates all floating-point rounding errors. Financial correctness is non-negotiable
+Γ£ô  Append-only Ledger + Reversals
+Γ£ù  Rejected: Allow UPDATE/DELETE
+Every state is traceable; required for CA audit and AGM presentations
+Γ£ô  Webhook HMAC Verification
+Γ£ù  Rejected: Trust frontend result
+Frontend can be tampered or intercepted; Razorpay webhook is cryptographically signed
+Γ£ô  Spring ApplicationEvents
+Γ£ù  Rejected: Apache Kafka
+Kafka overkill for <500 flats; ApplicationEvents are in-process, simple, extractable in Phase 4
+Γ£ô  society_id on all tables NOW
+Γ£ù  Rejected: Add it later
+Phase 3 multi-tenancy becomes an infra change only ΓÇö no schema migration at scale with thousands of societies
+Γ£ô  Voter_id never stored
+Γ£ù  Rejected: Store voter_id in DB
+Privacy requirement; Redis dedup set purged post-election; no way to reconstruct who voted for whom
+Γ£ô  XLSX export on-demand
+Γ£ù  Rejected: Google Sheets as primary store
+Sheets has no ACID, no query engine, 60 req/min API limit ΓÇö not suitable as source of truth
+
+--- ppt/slides/slide12.xml ---
+
+ApartmentLedger
+Correctness and operational simplicity first.
+Complexity only when it solves a real problem at actual scale.
+PostgreSQL
+Spring Boot
+React
+Redis
+Razorpay
+AWS
+Modular Monolith
+System Design Document v3.0 ┬╖ June 2026 ┬╖ Phase 1: Single Society ┬╖ SaaS-Ready
+
+--- ppt/slides/slide2.xml ---
+
+Core Design Principles
+Every architectural decision flows from these five commitments
+Correctness Over Scale
+All money in BIGINT paise ΓÇö no floating-point rounding, ever. Financial accuracy is non-negotiable.
+PostgreSQL is Source of Truth
+Cloud spreadsheets are read-only exports. Every query, every report ΓÇö always from the DB.
+Immutable Audit Trail
+Ledger entries and audit logs are append-only at DB layer. Corrections use reversal entries.
+Modular Monolith First
+One Spring Boot app, clean domain packages. Same boundaries allow Phase 3 extraction.
+SaaS-Ready Schema
+society_id on every table from day one ΓÇö multi-tenancy in Phase 3 needs no migration.
+
+--- ppt/slides/slide3.xml ---
+
+High-Level Architecture
+Modular Monolith ┬╖ Phase 1 Single Society Deployment
+Web App
+(React 18 + TypeScript + Tailwind)
+Mobile App
+(React Native ΓÇö Phase 2)
+REST API  ┬╖  Spring Boot 3 (Java 21)  ┬╖  JWT Auth + RBAC Filter
+Auth
+Accounting
+Helpdesk
+Documents
+Community
+Dashboard
+PostgreSQL 16
+Source of Truth
+Redis 7
+Cache ┬╖ Sessions ┬╖ OTP
+AWS S3
+Files ┬╖ Receipts ┬╖ Docs
+External Services
+Razorpay
+Payment Gateway
+Google Sheets
+Export Only (optional)
+AWS SES
+Email Notifications
+
+--- ppt/slides/slide4.xml ---
+
+Database Schema ΓÇö Key Tables
+PostgreSQL 16  ┬╖  All money BIGINT paise  ┬╖  society_id on every table  ┬╖  Flyway migrations
+societies
+id UUID PK
+name, address
+late_fee_type / late_fee_value
+due_day  ┬╖  gsheets_id (optional)
+flats
+id UUID PK
+society_id FK
+flat_number, block, floor
+maintenance_amt BIGINT (NULL=default)
+users
+id UUID PK
+society_id FK
+role (admin/accountant/resident/auditor)
+phone, email, is_active
+maintenance_bills
+id UUID PK
+flat_id FK  ┬╖  billing_month DATE
+base_amount + late_fee_amt (paise)
+status ┬╖ void_reason ┬╖ due_date
+payments
+id UUID PK
+bill_id FK  ┬╖  amount BIGINT paise
+method  ┬╖  reference_id UNIQUE
+paid_by  ┬╖  receipt_url (S3)
+ledger_entries (append-only)
+DEBIT / CREDIT  ┬╖  amount
+flat_id  ┬╖  source_type
+source_id  ┬╖  description
+RLS: INSERT only ΓÇö no UPDATE/DELETE
+Key principle: society_id on ALL tables from day one ΓåÆ Phase 3 multi-tenancy = infrastructure change only, zero schema migration at scale
+
+--- ppt/slides/slide5.xml ---
+
+Domain Modules & Responsibilities
+Auth Module
+Γû╕  
+Email + Phone OTP login
+Γû╕  
+JWT (15 min) + Refresh (7d)
+Γû╕  
+RBAC: Admin ┬╖ Accountant ┬╖ Resident ┬╖ Auditor
+Γû╕  
+Bucket4j rate limiting on /auth/*
+Accounting Module
+Γû╕  
+Maintenance bill generation & late fees
+Γû╕  
+Razorpay online + offline payments
+Γû╕  
+Double-entry immutable ledger (paise)
+Γû╕  
+Trial balance ┬╖ P&L ┬╖ Defaulter reports
+Helpdesk Module
+Γû╕  
+Complaints with TKT-YYYY-NNNN IDs
+Γû╕  
+Status workflow: OPENΓåÆRESOLVEDΓåÆCLOSED
+Γû╕  
+Assignment + resolution notes
+Γû╕  
+SLA analytics for admin
+Documents Module
+Γû╕  
+Upload bylaws, circulars, rules to S3
+Γû╕  
+Category + archive + pin
+Γû╕  
+MIME validation ┬╖ 5MB limit
+Γû╕  
+Pre-signed S3 URLs for download
+Community Module
+Γû╕  
+Notice board ┬╖ Meetings + RSVP
+Γû╕  
+Threaded discussions
+Γû╕  
+Polls (one-vote enforced)
+Γû╕  
+Anonymous elections via Redis dedup
+Dashboard Module
+Γû╕  
+Aggregates via Java interfaces (no HTTP)
+Γû╕  
+Admin: KPIs, pending actions, activity
+Γû╕  
+Resident: dues, complaints, notices
+Γû╕  
+60s Redis cache for aggregations
+
+--- ppt/slides/slide6.xml ---
+
+Auth Module ΓÇö Design
+Identity, session management, and role-based access control
+Login Flows
+Resident (OTP)
+POST /auth/verify-otp {phone, otp} ΓåÆ validate from Redis (5 min TTL) ΓåÆ issue JWT
+Admin / Accountant
+POST /auth/login {email, password} ΓåÆ bcrypt verify ΓåÆ same JWT structure
+JWT payload
+{ sub: userId, societyId, role, flatIds[] }  ΓÇö access: 15 min | refresh: 7 days
+JWT Filter
+Verify HS256 ┬╖ Check expiry ┬╖ Extract societyId ┬╖ Inject into request context (never trusted from body)
+Token revocation
+Refresh token stored in Redis allowlist; logout deletes key ΓåÆ immediate revocation
+4 Roles & Permissions
+Admin
+Full access to all modules; void bills; manage users
+Accountant
+Full accounting; read helpdesk; no community mgmt
+Resident
+Own bills & ledger; raise tickets; vote in polls/elections
+Auditor
+Read-only across accounting, ledger, docs, audit logs
+Key Spring Components
+AuthController
+JwtFilter  (OncePerRequestFilter)
+OtpService  (Redis SETEX 300s)
+JwtService  (HS256 sign/verify)
+UserRepository  (JPA)
+BcryptPasswordEncoder
+
+--- ppt/slides/slide7.xml ---
+
+Accounting Module ΓÇö Design
+Billing ┬╖ Payments ┬╖ Ledger ┬╖ Reports ΓÇö the core of ApartmentLedger
+Bill Lifecycle
+PENDING
+PARTIALLY_PAID
+PAID
+OVERDUE
+VOIDED
+Bills generated in bulk per billing month. Admin can void with mandatory reason.
+Late fee nightly cron: @Scheduled 00:05 IST ┬╖ idempotency guard: one fee per bill per month.
+Double-Entry Ledger Events
+Trigger
+DEBIT
+CREDIT
+Bill generated
+Flat Receivable +due
+ΓÇö
+Payment received
+ΓÇö
+Flat Receivable ΓêÆdebt
+Expense recorded
+Society Expense Acct
+Society Funds Acct
+Late fee applied
+Flat Receivable +fee
+ΓÇö
+≡ƒöÆ  Append-only ┬╖ Row-Level Security denies UPDATE/DELETE ┬╖ Corrections via reversal entries
+Key Services & Reports
+BillingService
+Bulk generate bills per month; apply per-flat or default maintenance amount
+PaymentService
+Record offline (cash/UPI/cheque) or online (Razorpay webhook); emit PaymentReceivedEvent
+LedgerService
+Append debit/credit entries; compute running balance per flat; trial balance check
+ReportService
+Collection report (expected vs paid vs pending) ┬╖ Defaulters ┬╖ P&L ┬╖ XLSX/PDF export
+SchedulerService
+Nightly @Scheduled at 00:05 IST: compute + apply late fees; idempotency guarded
+SheetsClient (optional)
+One-way push to Google Sheets; operates independently; failure does not affect DB state
+
+--- ppt/slides/slide8.xml ---
+
+Helpdesk & Documents Modules ΓÇö Design
+≡ƒÄ½  Helpdesk Module
+Ticket ID Format
+TKT-2026-0042  ΓåÆ  prefix + year + 4-digit sequence (per society)
+Status Workflow
+OPEN
+IN_PROGRESS
+RESOLVED
+CLOSED
+REOPENED
+Category
+Plumbing ┬╖ Electrical ┬╖ Lift ┬╖ Security ┬╖ Other
+Assignment
+Admin assigns ticket to staff; resident notified on update
+Resolution
+Admin adds resolution note; status ΓåÆ RESOLVED
+Reopen
+Resident can reopen within 7 days of resolution
+Analytics
+Avg resolution time ┬╖ Open count ┬╖ SLA breach flags
+Attachments
+Up to 5 photos per ticket; stored S3; MIME validated
+≡ƒôü  Documents Module
+Document Types
+Bylaws
+Circulars
+Rules
+Minutes
+Notices
+Misc
+Upload & Storage Flow
+1.  Admin uploads file via multipart form
+2.  Server validates MIME type (PDF/DOCX/JPG/PNG) + 5MB cap
+3.  File stored in S3 under /society/{id}/docs/{uuid}
+4.  DB row in society_documents: title, category, s3_key
+5.  Download: server generates pre-signed URL (15 min TTL)
+6.  Admin can pin (appears at top) or archive (hidden from residents)
+Private ACL on S3 ΓÇö documents never publicly accessible; pre-signed URLs expire automatically
+
+--- ppt/slides/slide9.xml ---
+
+Community & Dashboard Modules ΓÇö Design
+≡ƒÆ¼  Community Module ΓÇö 5 Sub-Features
+Notice Board
+Admin posts notices (urgent flag available)  ┬╖  Notices expire at admin-set date; auto-hidden  ┬╖  Attachment support (S3 stored PDF/image)
+Meetings
+Admin schedules meeting with venue + agenda  ┬╖  Residents RSVP: ATTENDING / NOT_ATTENDING / MAYBE  ┬╖  Admin uploads minutes post-meeting (S3)
+Discussions
+Any resident can start a thread (categorised)  ┬╖  Nested replies; admin can moderate/delete  ┬╖  No anonymous posting ΓÇö tied to user account
+Polls
+Admin or resident creates poll with close date  ┬╖  UNIQUE(poll_id, user_id) in DB enforces one vote  ┬╖  show_live_results flag controls visibility
+Elections (Anonymous)
+Nominations approved by admin; voting window set  ┬╖  voter_id NEVER stored in DB ΓÇö only nominee vote counts  ┬╖  Redis SET dedup: voted_users key, TTL = voting_end + 7d
+≡ƒöÆ  Election anonymity guarantee:
+voter_id never written to any table. Redis dedup set purged after election ends. Audit log records only 'VOTE_CAST' with election_id ΓÇö no identity.
+≡ƒôè  Dashboard Module
+Admin Dashboard
+Γû╕  
+KPI cards: total dues, collected, pending, expenses
+Γû╕  
+Pending actions: unassigned tickets, unpaid bills
+Γû╕  
+Recent activity feed (payments, new complaints)
+Γû╕  
+Quick links: generate bills, export ledger
+Resident Dashboard
+Γû╕  
+Current dues + payment button
+Γû╕  
+Open tickets with status
+Γû╕  
+Latest notices + upcoming meeting
+Γû╕  
+Own ledger mini-statement
+60s Redis cache ┬╖ DashboardService reads via Java interfaces (no HTTP calls)

@@ -1,0 +1,74 @@
+spring:
+  application:
+    name: ApartmentLedger
+
+  # --- DataSource ---
+  datasource:
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:apartmentledger}
+    username: ${POSTGRES_USER:aluser}
+    password: ${POSTGRES_PASSWORD:alpass123}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 5
+      connection-timeout: 20000
+
+  # --- JPA ---
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    show-sql: false
+    properties:
+      hibernate:
+        dialect: org.hibernate.dialect.PostgreSQLDialect
+        format_sql: true
+    open-in-view: false
+
+  # --- Flyway ---
+  flyway:
+    enabled: true
+    locations: classpath:db/migration
+    baseline-on-migrate: true
+
+  # --- Redis ---
+  data:
+    redis:
+      host: ${REDIS_HOST:localhost}
+      port: ${REDIS_PORT:6379}
+      password: ${REDIS_PASSWORD:alredis123}
+      timeout: 5000
+
+  # --- File Upload ---
+  servlet:
+    multipart:
+      max-file-size: 5MB
+      max-request-size: 10MB
+
+# --- JWT Configuration ---
+app:
+  jwt:
+    secret: ${JWT_SECRET:default-dev-secret-change-in-production-must-be-256-bits-long-at-least}
+    access-expiry-ms: ${JWT_ACCESS_EXPIRY_MS:900000}       # 15 minutes
+    refresh-expiry-ms: ${JWT_REFRESH_EXPIRY_MS:604800000}   # 7 days
+  cors:
+    allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  otp:
+    expiry-seconds: 300   # 5 minutes
+    length: 6
+  gps:
+    green-threshold-m: 500
+    yellow-threshold-m: 1000
+
+# --- Server ---
+server:
+  port: 8080
+  error:
+    include-message: always
+    include-binding-errors: always
+
+# --- Logging ---
+logging:
+  level:
+    com.apartmentledger: INFO
+    org.springframework.security: WARN
+    org.hibernate.SQL: WARN

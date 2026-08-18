@@ -1,0 +1,20 @@
+package com.apartmentledger.auth.repository;
+
+import com.apartmentledger.auth.entity.Resident;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+
+import java.util.Optional;
+import java.util.UUID;
+
+@Repository
+public interface ResidentRepository extends JpaRepository<Resident, UUID> {
+
+    Optional<Resident> findByEmail(String email);
+
+    Optional<Resident> findByAptCode(String aptCode);
+
+    boolean existsBySocietyIdAndEmail(UUID societyId, String email);
+
+    Optional<Resident> findByMobile(String mobile);
+}

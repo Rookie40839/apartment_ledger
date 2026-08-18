@@ -1,0 +1,21 @@
+package com.apartmentledger.auth.dto;
+
+import jakarta.validation.constraints.*;
+import java.math.BigDecimal;
+
+public record SocietyRegisterRequest(
+        @NotBlank @Size(max = 200) String name,
+        @NotBlank @Size(max = 300) String addressStreet,
+        @NotBlank @Size(max = 100) String addressCity,
+        @NotBlank @Size(max = 100) String addressState,
+        @NotBlank @Size(min = 6, max = 6) String addressPin,
+        @NotNull BigDecimal lat,
+        @NotNull BigDecimal lng,
+        Integer locationAccuracyM,
+        @Min(1) int flatCountApprox,
+        // Founding admin fields
+        @NotBlank String adminName,
+        @NotBlank @Email String adminEmail,
+        @NotBlank String adminMobile,
+        @NotBlank @Size(min = 8) String adminPassword
+) {}
