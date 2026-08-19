@@ -1,0 +1,115 @@
+package com.apartmentledger.auth.service;
+
+import com.apartmentledger.auth.dto.*;
+import com.apartmentledger.auth.entity.Flat;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.auth.repository.ResidentRepository;
+import com.apartmentledger.common.exception.*;
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.util.List;
+import java.util.UUID;
+import java.util.stream.Collectors;
+
+/**
+ * Service for managing flat units within a society.
+ */
+@Slf4j
+@Service
+@RequiredArgsConstructor
+public class FlatService {
+
+    private final FlatRepository flatRepository;
+    private final ResidentRepository residentRepository;
+
+    /**
+     * Create a new flat in the society.
+     */
+    @Transactional
+    public FlatResponse createFlat(UUID societyId, CreateFlatRequest request) {
+        // Check for duplicate flat number within the society
+        if (flatRepository.existsBySocietyIdAndFlatNumber(societyId, request.flatNumber())) {
+            throw new ConflictException("Flat '" + request.flatNumber() + "' already exists in this society");
+        }
+
+        Flat flat = Flat.builder()
+                .societyId(societyId)
+                .flatNumber(request.flatNumber())
+                .block(request.block())
+                .floor(request.floor())
+                .status("VACANT")
+                .build();
+        flat = flatRepository.save(flat);
+
+        log.info("Flat created: {} (society: {})", flat.getFlatNumber(), societyId);
+
+        return toResponse(flat);
+    }
+
+    /**
+     * List all flats in a society with optional status filter.
+     */
+    @Transactional(readOnly = true)
+    public List<FlatResponse> listFlats(UUID societyId, String statusFilter) {
+        List<Flat> flats;
+        if (statusFilter != null && !statusFilter.isBlank()) {
+            flats = flatRepository.findBySocietyIdAndStatus(societyId, statusFilter);
+        } else {
+            flats = flatRepository.findBySocietyId(societyId);
+        }
+        return flats.stream().map(this::toResponse).collect(Collectors.toList());
+    }
+
+    private FlatResponse toResponse(Flat flat) {
+        return new FlatResponse(
+                flat.getId(),
+                flat.getFlatNumber(),
+                flat.getBlock(),
+                flat.getFloor(),
+                flat.getStatus(),
+                flat.getCreatedAt()
+        );
+    }
+
+    /**
+     * Update an existing flat.
+     */
+    @Transactional
+    public FlatResponse updateFlat(UUID societyId, UUID flatId, UpdateFlatRequest request) {
+        Flat flat = flatRepository.findById(flatId)
+                .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
+        if (!flat.getSocietyId().equals(societyId)) {
+            throw new UnauthorizedException("Flat does not belong to this society");
+        }
+
+        flat.setBlock(request.block());
+        flat.setFloor(request.floor());
+        flat.setStatus(request.status());
+        flat = flatRepository.save(flat);
+
+        log.info("Flat updated: {} (society: {})", flat.getFlatNumber(), societyId);
+
+        return toResponse(flat);
+    }
+
+    /**
+     * Deactivate a resident in a flat (e.g. on move-out).
+     */
+    @Transactional
+    public void deactivateResident(UUID societyId, UUID flatId, UUID residentId) {
+        com.apartmentledger.auth.entity.Resident resident = residentRepository.findById(residentId)
+                .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
+
+        if (!resident.getSocietyId().equals(societyId) || !resident.getFlatId().equals(flatId)) {
+            throw new UnauthorizedException("Resident mismatch for flat/society");
+        }
+
+        resident.setStatus("INACTIVE");
+        residentRepository.save(resident);
+
+        log.info("Resident {} deactivated in flat {}", residentId, flatId);
+    }
+}

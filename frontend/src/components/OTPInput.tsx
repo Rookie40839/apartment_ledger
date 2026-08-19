@@ -59,7 +59,7 @@ export const OTPInput: React.FC<OTPInputProps> = ({ length = 6, onComplete, isLo
             onKeyDown={e => handleKeyDown(e, index)}
             onFocus={e => e.target.select()}
             disabled={isLoading}
-            ref={el => inputRefs.current[index] = el}
+            ref={el => { inputRefs.current[index] = el; }}
           />
         );
       })}

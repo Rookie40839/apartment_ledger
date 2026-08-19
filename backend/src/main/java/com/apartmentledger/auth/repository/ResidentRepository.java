@@ -17,4 +17,10 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
     boolean existsBySocietyIdAndEmail(UUID societyId, String email);
 
     Optional<Resident> findByMobile(String mobile);
+
+    java.util.List<Resident> findByFlatId(UUID flatId);
+
+    java.util.List<Resident> findBySocietyId(UUID societyId);
+
+    long countBySocietyIdAndStatus(UUID societyId, String status);
 }

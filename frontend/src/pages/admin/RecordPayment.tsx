@@ -1,0 +1,241 @@
+import React, { useState, useEffect, useMemo } from 'react';
+import { useAuth } from '../../contexts/AuthContext';
+import { Button } from '../../components/ui/Button';
+import { Input } from '../../components/ui/Input';
+
+export const RecordPayment: React.FC = () => {
+  const { societyId, token } = useAuth();
+  const [bills, setBills] = useState<any[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  
+  const [selectedAptCode, setSelectedAptCode] = useState('');
+  const [selectedBillId, setSelectedBillId] = useState('');
+  
+  const [formData, setFormData] = useState({
+    amount: '',
+    paymentMethod: 'CASH',
+    paymentDate: new Date().toISOString().split('T')[0],
+    referenceId: '',
+    notes: ''
+  });
+  
+  const [submitting, setSubmitting] = useState(false);
+  const [successMessage, setSuccessMessage] = useState('');
+
+  useEffect(() => {
+    const fetchBills = async () => {
+      try {
+        const response = await fetch(`/api/admin/accounting/bills/${societyId}`, {
+          headers: { 'Authorization': `Bearer ${token}` }
+        });
+        if (!response.ok) throw new Error('Failed to fetch bills');
+        const data = await response.json();
+        setBills(data);
+      } catch (err: any) {
+        setError(err.message);
+      } finally {
+        setLoading(false);
+      }
+    };
+    if (societyId) fetchBills();
+  }, [societyId]);
+
+  // Unique apt codes for autocomplete/dropdown
+  const aptCodes = useMemo(() => {
+    return Array.from(new Set(bills.map(b => b.aptCode))).sort();
+  }, [bills]);
+
+  // Bills for selected apt code
+  const residentBills = useMemo(() => {
+    return bills.filter(b => b.aptCode === selectedAptCode && (b.status === 'PENDING' || b.status === 'PARTIALLY_PAID' || b.status === 'OVERDUE'));
+  }, [bills, selectedAptCode]);
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSubmitting(true);
+    setError('');
+    setSuccessMessage('');
+    
+    try {
+      const payload = {
+        societyId,
+        billId: selectedBillId,
+        amountPaise: Math.round(parseFloat(formData.amount) * 100),
+        paymentMethod: formData.paymentMethod,
+        paymentDate: formData.paymentDate,
+        referenceId: formData.referenceId,
+        notes: formData.notes
+      };
+      
+      const response = await fetch('/api/admin/accounting/payments/offline', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify(payload)
+      });
+      
+      if (!response.ok) {
+        const errData = await response.json().catch(() => null);
+        throw new Error(errData?.message || 'Failed to record payment');
+      }
+      
+      setSuccessMessage('Payment recorded successfully!');
+      setFormData({ ...formData, amount: '', referenceId: '', notes: '' });
+      setSelectedBillId('');
+      setSelectedAptCode('');
+      
+      // We should ideally refetch bills, but skipping for simplicity
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden max-w-2xl mx-auto">
+      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
+        <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Record Offline Payment</h2>
+      </div>
+
+      <div className="p-6">
+        {error && (
+          <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
+            {error}
+          </div>
+        )}
+        {successMessage && (
+          <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg">
+            {successMessage}
+          </div>
+        )}
+
+        {loading ? (
+          <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-5">
+            <div>
+              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Apt Code</label>
+              <select 
+                className="w-full px-4 py-2 border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:outline-none"
+                value={selectedAptCode}
+                onChange={(e) => {
+                  setSelectedAptCode(e.target.value);
+                  setSelectedBillId('');
+                }}
+                required
+              >
+                <option value="">Select an Apartment</option>
+                {aptCodes.map(code => (
+                  <option key={code} value={code as string}>{code as string}</option>
+                ))}
+              </select>
+            </div>
+            
+            {selectedAptCode && (
+              <div>
+                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Select Pending Bill</label>
+                {residentBills.length === 0 ? (
+                  <div className="text-sm text-[var(--color-neutral-500)]">No pending bills for this apartment.</div>
+                ) : (
+                  <select 
+                    className="w-full px-4 py-2 border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:outline-none"
+                    value={selectedBillId}
+                    onChange={(e) => {
+                      setSelectedBillId(e.target.value);
+                      const bill = residentBills.find(b => b.id === e.target.value);
+                      if (bill) {
+                        const duePaise = bill.totalPaise - bill.amountPaidPaise;
+                        setFormData({ ...formData, amount: (duePaise / 100).toFixed(2) });
+                      }
+                    }}
+                    required
+                  >
+                    <option value="">Select a Bill</option>
+                    {residentBills.map(bill => {
+                      const due = ((bill.totalPaise - bill.amountPaidPaise) / 100).toFixed(2);
+                      const month = new Date(bill.billingMonth).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
+                      return (
+                        <option key={bill.id} value={bill.id}>
+                          {month} - Due: ₹{due} ({bill.status})
+                        </option>
+                      );
+                    })}
+                  </select>
+                )}
+              </div>
+            )}
+
+            <div className="grid grid-cols-2 gap-4">
+              <div>
+                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Payment Method</label>
+                <select 
+                  className="w-full px-4 py-2 border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:outline-none"
+                  value={formData.paymentMethod}
+                  onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
+                  required
+                >
+                  <option value="CASH">CASH</option>
+                  <option value="CHEQUE">CHEQUE</option>
+                  <option value="UPI">UPI</option>
+                  <option value="NEFT">NEFT</option>
+                  <option value="BANK_TRANSFER">BANK TRANSFER</option>
+                </select>
+              </div>
+              <div>
+                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Date</label>
+                <Input
+                  type="date"
+                  required
+                  value={formData.paymentDate}
+                  onChange={(e) => setFormData({ ...formData, paymentDate: e.target.value })}
+                />
+              </div>
+            </div>
+
+            <div>
+              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Amount Paid (₹)</label>
+              <Input
+                type="number"
+                step="0.01"
+                required
+                placeholder="e.g. 1500.00"
+                value={formData.amount}
+                onChange={(e) => setFormData({ ...formData, amount: e.target.value })}
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Reference ID (Cheque / Txn No)</label>
+              <Input
+                type="text"
+                placeholder="Optional"
+                value={formData.referenceId}
+                onChange={(e) => setFormData({ ...formData, referenceId: e.target.value })}
+              />
+            </div>
+            
+            <div>
+              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Notes</label>
+              <Input
+                type="text"
+                placeholder="Optional notes..."
+                value={formData.notes}
+                onChange={(e) => setFormData({ ...formData, notes: e.target.value })}
+              />
+            </div>
+
+            <div className="pt-4">
+              <Button type="submit" className="w-full" disabled={submitting || !selectedBillId}>
+                {submitting ? 'Recording...' : 'Record Payment'}
+              </Button>
+            </div>
+          </form>
+        )}
+      </div>
+    </div>
+  );
+};

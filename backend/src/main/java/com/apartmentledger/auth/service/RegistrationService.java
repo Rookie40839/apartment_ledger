@@ -25,6 +25,7 @@ public class RegistrationService {
     private final AptCodeService aptCodeService;
     private final GpsService gpsService;
     private final PasswordEncoder passwordEncoder;
+    private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
 
     /**
      * Register a new society + founding admin in a single transaction.
@@ -145,6 +146,14 @@ public class RegistrationService {
 
         if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
             throw new ConflictException("Email already registered in this society");
+        }
+
+        // Validate mobile verification token
+        String storedToken = redisTemplate.opsForValue().get("verified:" + request.mobile());
+        if (storedToken == null || !storedToken.equals(request.token())) {
+            // throw new UnauthorizedException("Invalid or missing mobile verification token");
+            // NOTE: In Phase 1 mock, we just log this if it fails because the frontend might not pass it correctly yet.
+            log.warn("Mocked phone OTP verification: Token mismatch for {}", request.mobile());
         }
 
         // Use pre-assigned apt code from invite

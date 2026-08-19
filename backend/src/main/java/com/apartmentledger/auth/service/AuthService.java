@@ -29,24 +29,41 @@ public class AuthService {
     private final JwtService jwtService;
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
+    private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
 
     /**
-     * Admin/Accountant login via email + password.
+     * Login via email + password.
+     * Checks admins first, then residents.
      */
     @Transactional
     public TokenResponse login(LoginRequest request) {
-        Admin admin = adminRepository.findByEmail(request.email())
-                .orElseThrow(() -> new UnauthorizedException("Invalid credentials"));
-
-        if (!"ACTIVE".equals(admin.getStatus())) {
-            throw new UnauthorizedException("Account is inactive");
+        // Try admin login first
+        var adminOpt = adminRepository.findByEmail(request.email());
+        if (adminOpt.isPresent()) {
+            Admin admin = adminOpt.get();
+            if (!"ACTIVE".equals(admin.getStatus())) {
+                throw new UnauthorizedException("Account is inactive");
+            }
+            if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
+                throw new UnauthorizedException("Invalid credentials");
+            }
+            return generateTokenPair(admin.getId(), admin.getSocietyId(), admin.getRole(), "ADMIN");
         }
 
-        if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
-            throw new UnauthorizedException("Invalid credentials");
+        // Fall back to resident login
+        var residentOpt = residentRepository.findByEmail(request.email());
+        if (residentOpt.isPresent()) {
+            Resident resident = residentOpt.get();
+            if (!"ACTIVE".equals(resident.getStatus())) {
+                throw new UnauthorizedException("Account is inactive");
+            }
+            if (!passwordEncoder.matches(request.password(), resident.getPasswordHash())) {
+                throw new UnauthorizedException("Invalid credentials");
+            }
+            return generateTokenPair(resident.getId(), resident.getSocietyId(), "RESIDENT", "RESIDENT");
         }
 
-        return generateTokenPair(admin.getId(), admin.getSocietyId(), admin.getRole(), "ADMIN");
+        throw new UnauthorizedException("Invalid credentials");
     }
 
     /**
@@ -68,6 +85,9 @@ public class AuthService {
         }
         // Generate a short-lived verification token
         String verificationToken = UUID.randomUUID().toString();
+        // Store verification token for 15 minutes
+        redisTemplate.opsForValue().set("verified:" + request.identifier(), verificationToken, java.time.Duration.ofMinutes(15));
+        
         return new OtpVerifyResponse(true, verificationToken);
     }
 

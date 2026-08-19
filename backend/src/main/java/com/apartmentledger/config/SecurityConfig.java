@@ -34,6 +34,7 @@ public class SecurityConfig {
             "/api/admin/register",
             "/api/residents/register",
             "/api/payments/webhook",
+            "/api/webhooks/razorpay",
             "/actuator/health"
     };
 

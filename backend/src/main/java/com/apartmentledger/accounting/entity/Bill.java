@@ -1,0 +1,74 @@
+package com.apartmentledger.accounting.entity;
+
+import jakarta.persistence.*;
+import lombok.Getter;
+import lombok.Setter;
+
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.UUID;
+
+@Getter
+@Setter
+@Entity
+@Table(name = "bills")
+public class Bill {
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.UUID)
+    private UUID id;
+
+    @Column(name = "society_id", nullable = false)
+    private UUID societyId;
+
+    @Column(name = "flat_id", nullable = false)
+    private UUID flatId;
+
+    @Column(name = "apt_code", nullable = false, length = 12)
+    private String aptCode;
+
+    @Column(name = "billing_month", nullable = false)
+    private LocalDate billingMonth;
+
+    @Column(name = "base_amount_paise", nullable = false)
+    private Long baseAmountPaise;
+
+    @Column(name = "late_fee_paise", nullable = false)
+    private Long lateFeePaise = 0L;
+
+    @Column(name = "total_paise", nullable = false)
+    private Long totalPaise;
+
+    @Column(name = "amount_paid_paise", nullable = false)
+    private Long amountPaidPaise = 0L;
+
+    @Column(name = "status", nullable = false, length = 20)
+    private String status = "PENDING"; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID
+
+    @Column(name = "due_date", nullable = false)
+    private LocalDate dueDate;
+
+    @Column(name = "void_reason")
+    private String voidReason;
+
+    @Column(name = "void_by")
+    private UUID voidBy;
+
+    @Column(name = "void_at")
+    private ZonedDateTime voidAt;
+
+    @Column(name = "late_fee_waive_reason", length = 300)
+    private String lateFeeWaiveReason;
+
+    @Column(name = "bill_type", nullable = false, length = 20)
+    private String billType = "MAINTENANCE"; // MAINTENANCE, SPECIAL_CHARGE
+
+    @Column(name = "description", length = 300)
+    private String description;
+
+    @Column(name = "created_by", nullable = false)
+    private UUID createdBy;
+
+    @Column(name = "created_at", nullable = false, updatable = false)
+    private ZonedDateTime createdAt = ZonedDateTime.now();
+}

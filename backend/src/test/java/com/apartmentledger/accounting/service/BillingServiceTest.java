@@ -1,0 +1,88 @@
+package com.apartmentledger.accounting.service;
+
+import com.apartmentledger.accounting.dto.GenerateBillsRequest;
+import com.apartmentledger.accounting.entity.Bill;
+import com.apartmentledger.accounting.entity.BillingConfig;
+import com.apartmentledger.accounting.repository.BillRepository;
+import com.apartmentledger.accounting.repository.BillingConfigRepository;
+import com.apartmentledger.accounting.repository.FlatBillingConfigRepository;
+import com.apartmentledger.auth.entity.Flat;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.auth.repository.ResidentRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+public class BillingServiceTest {
+
+    @Mock
+    private BillRepository billRepository;
+
+    @Mock
+    private BillingConfigRepository billingConfigRepository;
+
+    @Mock
+    private FlatBillingConfigRepository flatBillingConfigRepository;
+
+    @Mock
+    private FlatRepository flatRepository;
+
+    @Mock
+    private ResidentRepository residentRepository;
+
+    @Mock
+    private LedgerService ledgerService;
+
+    @InjectMocks
+    private BillingService billingService;
+
+    private UUID societyId;
+
+    @BeforeEach
+    void setUp() {
+        societyId = UUID.randomUUID();
+    }
+
+    @Test
+    void testGenerateMonthlyBills() {
+        BillingConfig config = new BillingConfig();
+        config.setSocietyId(societyId);
+        config.setDefaultMaintenancePaise(500000L); // 5000 rs
+
+        Flat flat1 = new Flat();
+        flat1.setId(UUID.randomUUID());
+        flat1.setSocietyId(societyId);
+
+        Flat flat2 = new Flat();
+        flat2.setId(UUID.randomUUID());
+        flat2.setSocietyId(societyId);
+
+        GenerateBillsRequest request = new GenerateBillsRequest();
+        request.setSocietyId(societyId);
+        request.setBillingMonth(LocalDate.of(2023, 10, 1));
+        request.setDescription("Oct 2023 Maintenance");
+
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
+        when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(flat1, flat2));
+        when(residentRepository.findByFlatId(any())).thenReturn(List.of());
+        when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArguments()[0]);
+
+        billingService.generateBills(request, UUID.randomUUID());
+
+        verify(billRepository, times(2)).save(any(Bill.class));
+        verify(ledgerService, times(2)).recordEntry(eq(societyId), any(), anyString(), eq("MAINTENANCE_INCOME"), eq("DEBIT"), eq(500000L), any(), eq("BILL"), any(), any());
+    }
+}

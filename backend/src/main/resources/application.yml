@@ -59,6 +59,18 @@ app:
     green-threshold-m: 500
     yellow-threshold-m: 1000
 
+  aws:
+    region: ${AWS_REGION:eu-north-1}
+    s3:
+      bucket-name: ${AWS_S3_BUCKET:apartment-ledger-docs-dev}
+    ses:
+      from-email: ${AWS_SES_FROM_EMAIL:noreply@apartmentledger.com}
+
+  razorpay:
+    key-id: ${RAZORPAY_KEY_ID:rzp_test_mock_id}
+    key-secret: ${RAZORPAY_KEY_SECRET:mock_secret_replace_in_prod}
+    webhook-secret: ${RAZORPAY_WEBHOOK_SECRET:mock_webhook_secret}
+
 # --- Server ---
 server:
   port: 8080
