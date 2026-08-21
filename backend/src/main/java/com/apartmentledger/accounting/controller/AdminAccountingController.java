@@ -37,14 +37,18 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.UUID;
 
+// Baseline: any admin-tier role (including read-only AUDITOR) may hit this controller.
+// Individual mutating endpoints below narrow this further to exclude AUDITOR.
 @RestController
 @RequestMapping("/api/admin/accounting")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
 public class AdminAccountingController {
 
     private final BillingService billingService;
@@ -63,6 +67,7 @@ public class AdminAccountingController {
     private final AuthService authService; // Assuming we can get currentUser
 
     @PostMapping("/bills/generate")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<List<Bill>> generateBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, 
                                                     @RequestBody GenerateBillsRequest request) {
         request.setSocietyId(principal.societyId());
@@ -76,6 +81,7 @@ public class AdminAccountingController {
     }
 
     @PostMapping("/bills/{billId}/void")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Void> voidBill(
             @PathVariable UUID billId,
             @RequestParam String reason,
@@ -85,6 +91,7 @@ public class AdminAccountingController {
     }
 
     @PostMapping("/bills/{billId}/waive-late-fee")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Void> waiveLateFee(
             @PathVariable UUID billId,
             @RequestParam String reason,
@@ -94,6 +101,7 @@ public class AdminAccountingController {
     }
 
     @PostMapping("/payments/offline")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Payment> recordOfflinePayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecordPaymentRequest request) {
         request.setSocietyId(principal.societyId());
         Payment payment = paymentService.recordOfflinePayment(request, principal.userId());
@@ -131,6 +139,7 @@ public class AdminAccountingController {
 
     // EXPENSES
     @PostMapping("/expenses")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Expense> recordExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ExpenseRequest request) {
         request.setSocietyId(principal.societyId());
         return ResponseEntity.ok(expenseService.recordExpense(request, principal.userId()));
@@ -142,13 +151,17 @@ public class AdminAccountingController {
     }
 
     @DeleteMapping("/expenses/{expenseId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Void> deleteExpense(@PathVariable UUID expenseId, @RequestParam String reason, @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        expenseService.softDeleteExpense(expenseId, principal.userId(), reason);
+        // societyId is passed explicitly so the service can verify the expense
+        // actually belongs to the caller's society before deleting it.
+        expenseService.softDeleteExpense(principal.societyId(), expenseId, principal.userId(), reason);
         return ResponseEntity.ok().build();
     }
 
     // RECURRING EXPENSES
     @PostMapping("/expenses/recurring")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecurringExpenseTemplateRequest request) {
         RecurringExpenseTemplate template = new RecurringExpenseTemplate();
         template.setSocietyId(principal.societyId());
@@ -171,6 +184,7 @@ public class AdminAccountingController {
     }
 
     @PostMapping("/scheduler/recurring-expenses")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<String> triggerRecurringExpenses() {
         recurringExpenseService.generateRecurringExpenses();
         return ResponseEntity.ok("Recurring expenses processed successfully");
@@ -178,6 +192,7 @@ public class AdminAccountingController {
 
     // MANUAL JOURNAL
     @PostMapping("/journal")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<JournalEntry> recordManualJournal(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ManualJournalRequest request) {
         request.setSocietyId(principal.societyId());
         return ResponseEntity.ok(manualJournalService.recordManualJournal(request, principal.userId()));
@@ -232,6 +247,7 @@ public class AdminAccountingController {
 
     // SCHEDULER
     @PostMapping("/scheduler/late-fees")
+    @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<String> triggerLateFees() {
         accountingScheduler.processLateFees();
         return ResponseEntity.ok("Late fees processed successfully");

@@ -1,0 +1,508 @@
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java b/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java
+index 2460f54..6e6e794 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java
+@@ -37,14 +37,18 @@ import lombok.RequiredArgsConstructor;
+ import org.springframework.http.ResponseEntity;
+ import org.springframework.http.HttpHeaders;
+ import org.springframework.http.MediaType;
++import org.springframework.security.access.prepost.PreAuthorize;
+ import org.springframework.web.bind.annotation.*;
+ 
+ import java.util.List;
+ import java.util.UUID;
+ 
++// Baseline: any admin-tier role (including read-only AUDITOR) may hit this controller.
++// Individual mutating endpoints below narrow this further to exclude AUDITOR.
+ @RestController
+ @RequestMapping("/api/admin/accounting")
+ @RequiredArgsConstructor
++@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
+ public class AdminAccountingController {
+ 
+     private final BillingService billingService;
+@@ -63,6 +67,7 @@ public class AdminAccountingController {
+     private final AuthService authService; // Assuming we can get currentUser
+ 
+     @PostMapping("/bills/generate")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<List<Bill>> generateBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, 
+                                                     @RequestBody GenerateBillsRequest request) {
+         request.setSocietyId(principal.societyId());
+@@ -76,6 +81,7 @@ public class AdminAccountingController {
+     }
+ 
+     @PostMapping("/bills/{billId}/void")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<Void> voidBill(
+             @PathVariable UUID billId,
+             @RequestParam String reason,
+@@ -85,6 +91,7 @@ public class AdminAccountingController {
+     }
+ 
+     @PostMapping("/bills/{billId}/waive-late-fee")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<Void> waiveLateFee(
+             @PathVariable UUID billId,
+             @RequestParam String reason,
+@@ -94,6 +101,7 @@ public class AdminAccountingController {
+     }
+ 
+     @PostMapping("/payments/offline")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<Payment> recordOfflinePayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecordPaymentRequest request) {
+         request.setSocietyId(principal.societyId());
+         Payment payment = paymentService.recordOfflinePayment(request, principal.userId());
+@@ -131,6 +139,7 @@ public class AdminAccountingController {
+ 
+     // EXPENSES
+     @PostMapping("/expenses")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<Expense> recordExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ExpenseRequest request) {
+         request.setSocietyId(principal.societyId());
+         return ResponseEntity.ok(expenseService.recordExpense(request, principal.userId()));
+@@ -142,13 +151,17 @@ public class AdminAccountingController {
+     }
+ 
+     @DeleteMapping("/expenses/{expenseId}")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<Void> deleteExpense(@PathVariable UUID expenseId, @RequestParam String reason, @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+-        expenseService.softDeleteExpense(expenseId, principal.userId(), reason);
++        // societyId is passed explicitly so the service can verify the expense
++        // actually belongs to the caller's society before deleting it.
++        expenseService.softDeleteExpense(principal.societyId(), expenseId, principal.userId(), reason);
+         return ResponseEntity.ok().build();
+     }
+ 
+     // RECURRING EXPENSES
+     @PostMapping("/expenses/recurring")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecurringExpenseTemplateRequest request) {
+         RecurringExpenseTemplate template = new RecurringExpenseTemplate();
+         template.setSocietyId(principal.societyId());
+@@ -171,6 +184,7 @@ public class AdminAccountingController {
+     }
+ 
+     @PostMapping("/scheduler/recurring-expenses")
++    @PreAuthorize("hasRole('SUPER_ADMIN')")
+     public ResponseEntity<String> triggerRecurringExpenses() {
+         recurringExpenseService.generateRecurringExpenses();
+         return ResponseEntity.ok("Recurring expenses processed successfully");
+@@ -178,6 +192,7 @@ public class AdminAccountingController {
+ 
+     // MANUAL JOURNAL
+     @PostMapping("/journal")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+     public ResponseEntity<JournalEntry> recordManualJournal(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ManualJournalRequest request) {
+         request.setSocietyId(principal.societyId());
+         return ResponseEntity.ok(manualJournalService.recordManualJournal(request, principal.userId()));
+@@ -232,6 +247,7 @@ public class AdminAccountingController {
+ 
+     // SCHEDULER
+     @PostMapping("/scheduler/late-fees")
++    @PreAuthorize("hasRole('SUPER_ADMIN')")
+     public ResponseEntity<String> triggerLateFees() {
+         accountingScheduler.processLateFees();
+         return ResponseEntity.ok("Late fees processed successfully");
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/controller/AdminSettingsController.java b/backend/src/main/java/com/apartmentledger/accounting/controller/AdminSettingsController.java
+index 71a2508..474b97c 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/controller/AdminSettingsController.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/controller/AdminSettingsController.java
+@@ -4,6 +4,7 @@ import com.apartmentledger.accounting.entity.BillingConfig;
+ import com.apartmentledger.accounting.repository.BillingConfigRepository;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.security.access.prepost.PreAuthorize;
+ import org.springframework.web.bind.annotation.*;
+ 
+ import java.util.Optional;
+@@ -14,6 +15,7 @@ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
+ @RestController
+ @RequestMapping("/api/admin/settings")
+ @RequiredArgsConstructor
++@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
+ public class AdminSettingsController {
+ 
+     private final BillingConfigRepository billingConfigRepository;
+@@ -31,8 +33,13 @@ public class AdminSettingsController {
+     }
+ 
+     @PostMapping("/billing")
+-    public ResponseEntity<BillingConfig> saveBillingConfig(@RequestBody BillingConfig config) {
+-        Optional<BillingConfig> existing = billingConfigRepository.findBySocietyId(config.getSocietyId());
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
++    public ResponseEntity<BillingConfig> saveBillingConfig(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
++                                                            @RequestBody BillingConfig config) {
++        // NEVER trust config.getSocietyId() from the client — a caller could otherwise
++        // overwrite another society's late fee / due date configuration.
++        config.setSocietyId(principal.societyId());
++        Optional<BillingConfig> existing = billingConfigRepository.findBySocietyId(principal.societyId());
+         if (existing.isPresent()) {
+             BillingConfig c = existing.get();
+             c.setDefaultMaintenancePaise(config.getDefaultMaintenancePaise());
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/controller/ResidentAccountingController.java b/backend/src/main/java/com/apartmentledger/accounting/controller/ResidentAccountingController.java
+index 8600d26..ae4fc9d 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/controller/ResidentAccountingController.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/controller/ResidentAccountingController.java
+@@ -7,6 +7,8 @@ import com.apartmentledger.accounting.dto.RazorpayOrderResponse;
+ import com.apartmentledger.accounting.service.RazorpayService;
+ import com.apartmentledger.auth.entity.Resident;
+ import com.apartmentledger.auth.repository.ResidentRepository;
++import com.apartmentledger.common.exception.BadRequestException;
++import com.apartmentledger.common.exception.ResourceNotFoundException;
+ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
+ import jakarta.validation.Valid;
+ import lombok.RequiredArgsConstructor;
+@@ -41,10 +43,23 @@ public class ResidentAccountingController {
+     public ResponseEntity<RazorpayOrderResponse> createPaymentOrder(
+             @Valid @RequestBody RazorpayOrderRequest request,
+             @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+-        
+-        // Ensure bill belongs to this flat (omitted full check for brevity, in a real app we'd verify)
++
++        // Verify the bill actually belongs to this resident's flat before creating a
++        // payment order for it. Previously this check was skipped entirely, meaning
++        // any authenticated resident could create a valid Razorpay order for ANY
++        // bill in the system just by supplying its billId.
++        Resident resident = residentRepository.findById(principal.userId())
++                .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
++
++        Bill bill = billRepository.findById(request.getBillId())
++                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
++
++        if (!bill.getFlatId().equals(resident.getFlatId())) {
++            throw new BadRequestException("Bill does not belong to your flat");
++        }
++
+         String orderId = razorpayService.createOrder(request.getAmount(), request.getBillId().toString());
+-        
++
+         RazorpayOrderResponse response = new RazorpayOrderResponse(
+                 orderId,
+                 razorpayKeyId,
+@@ -52,9 +67,9 @@ public class ResidentAccountingController {
+                 request.getAmount().longValue(),
+                 "Apartment Ledger",
+                 "Maintenance Payment for Bill " + request.getBillId(),
+-                "Resident Name",
+-                "resident@example.com",
+-                "0000000000"
++                resident.getFullName(),
++                resident.getEmail(),
++                resident.getMobile()
+         );
+         
+         return ResponseEntity.ok(response);
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java b/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java
+index 3daa1af..a46b2cf 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java
+@@ -4,6 +4,8 @@ import com.apartmentledger.accounting.dto.ExpenseRequest;
+ import com.apartmentledger.accounting.entity.Expense;
+ import com.apartmentledger.accounting.entity.LedgerEntry;
+ import com.apartmentledger.accounting.repository.ExpenseRepository;
++import com.apartmentledger.common.exception.BadRequestException;
++import com.apartmentledger.common.exception.ResourceNotFoundException;
+ import lombok.RequiredArgsConstructor;
+ import lombok.extern.slf4j.Slf4j;
+ import org.springframework.stereotype.Service;
+@@ -55,10 +57,18 @@ public class ExpenseService {
+         return expense;
+     }
+ 
++    // societyId now comes from the caller's JWT (via the controller), never from the
++    // client-supplied expenseId alone. Previously this method had no ownership check
++    // at all — any admin could soft-delete (and inject a reversal ledger entry into)
++    // another society's expense just by guessing/enumerating expenseId.
+     @Transactional
+-    public void softDeleteExpense(UUID expenseId, UUID adminId, String reason) {
++    public void softDeleteExpense(UUID societyId, UUID expenseId, UUID adminId, String reason) {
+         Expense expense = expenseRepository.findById(expenseId)
+-                .orElseThrow(() -> new IllegalArgumentException("Expense not found"));
++                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
++
++        if (!expense.getSocietyId().equals(societyId)) {
++            throw new BadRequestException("Expense does not belong to this society");
++        }
+ 
+         if (expense.getDeleted()) {
+             throw new IllegalStateException("Expense is already deleted");
+diff --git a/backend/src/main/java/com/apartmentledger/common/audit/AuditLogController.java b/backend/src/main/java/com/apartmentledger/common/audit/AuditLogController.java
+index 07a8f29..9529c97 100644
+--- a/backend/src/main/java/com/apartmentledger/common/audit/AuditLogController.java
++++ b/backend/src/main/java/com/apartmentledger/common/audit/AuditLogController.java
+@@ -2,6 +2,7 @@ package com.apartmentledger.common.audit;
+ 
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.security.access.prepost.PreAuthorize;
+ import org.springframework.web.bind.annotation.*;
+ 
+ import java.util.List;
+@@ -9,9 +10,12 @@ import java.util.UUID;
+ import org.springframework.security.core.annotation.AuthenticationPrincipal;
+ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
+ 
++// Auditor is explicitly included here — per the SRS, Auditor has read-only
++// access to audit logs and all financial records.
+ @RestController
+ @RequestMapping("/api/admin/audit")
+ @RequiredArgsConstructor
++@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
+ public class AuditLogController {
+     
+     private final AuditLogRepository auditLogRepository;
+diff --git a/backend/src/main/java/com/apartmentledger/operations/controller/AdminHelpdeskController.java b/backend/src/main/java/com/apartmentledger/operations/controller/AdminHelpdeskController.java
+index 8e472e2..254ad2a 100644
+--- a/backend/src/main/java/com/apartmentledger/operations/controller/AdminHelpdeskController.java
++++ b/backend/src/main/java/com/apartmentledger/operations/controller/AdminHelpdeskController.java
+@@ -7,6 +7,7 @@ import com.apartmentledger.operations.entity.ComplaintTimeline;
+ import com.apartmentledger.operations.service.ComplaintService;
+ import lombok.RequiredArgsConstructor;
+ import org.springframework.http.ResponseEntity;
++import org.springframework.security.access.prepost.PreAuthorize;
+ import org.springframework.security.core.annotation.AuthenticationPrincipal;
+ import org.springframework.web.bind.annotation.*;
+ 
+@@ -17,6 +18,7 @@ import java.util.UUID;
+ @RestController
+ @RequestMapping("/api/admin/helpdesk")
+ @RequiredArgsConstructor
++@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
+ public class AdminHelpdeskController {
+ 
+     private final ComplaintService complaintService;
+@@ -32,32 +34,36 @@ public class AdminHelpdeskController {
+     }
+ 
+     @GetMapping("/complaints/{id}/timeline")
+-    public ResponseEntity<List<ComplaintTimeline>> getTimeline(@PathVariable UUID id) {
+-        return ResponseEntity.ok(complaintService.getComplaintTimeline(id));
++    public ResponseEntity<List<ComplaintTimeline>> getTimeline(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
++                                                                @PathVariable UUID id) {
++        return ResponseEntity.ok(complaintService.getComplaintTimeline(principal.societyId(), id));
+     }
+ 
+     @PostMapping("/complaints/{id}/status")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+     public ResponseEntity<Complaint> updateStatus(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                   @PathVariable UUID id,
+                                                   @RequestBody Map<String, String> request) {
+-        Complaint updated = complaintService.updateStatus(id, request.get("status"), request.get("note"), principal.userId(), "ADMIN");
++        Complaint updated = complaintService.updateStatus(principal.societyId(), id, request.get("status"), request.get("note"), principal.userId(), "ADMIN");
+         return ResponseEntity.ok(updated);
+     }
+ 
+     @PostMapping("/complaints/{id}/assign")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+     public ResponseEntity<Complaint> assignComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                      @PathVariable UUID id,
+                                                      @RequestBody Map<String, String> request) {
+         UUID assigneeId = UUID.fromString(request.get("adminId"));
+-        Complaint updated = complaintService.assignComplaint(id, assigneeId, principal.userId());
++        Complaint updated = complaintService.assignComplaint(principal.societyId(), id, assigneeId, principal.userId());
+         return ResponseEntity.ok(updated);
+     }
+ 
+     @PostMapping("/complaints/{id}/comment")
++    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+     public ResponseEntity<Void> addComment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                            @PathVariable UUID id,
+                                            @RequestBody Map<String, String> request) {
+-        complaintService.addComment(id, request.get("comment"), principal.userId(), "ADMIN");
++        complaintService.addComment(principal.societyId(), id, request.get("comment"), principal.userId(), "ADMIN");
+         return ResponseEntity.ok().build();
+     }
+ }
+diff --git a/backend/src/main/java/com/apartmentledger/operations/controller/ResidentHelpdeskController.java b/backend/src/main/java/com/apartmentledger/operations/controller/ResidentHelpdeskController.java
+index ea9338d..179ae8c 100644
+--- a/backend/src/main/java/com/apartmentledger/operations/controller/ResidentHelpdeskController.java
++++ b/backend/src/main/java/com/apartmentledger/operations/controller/ResidentHelpdeskController.java
+@@ -1,5 +1,7 @@
+ package com.apartmentledger.operations.controller;
+ 
++import com.apartmentledger.auth.entity.Resident;
++import com.apartmentledger.auth.repository.ResidentRepository;
+ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
+ import com.apartmentledger.operations.entity.Complaint;
+ import com.apartmentledger.operations.entity.ComplaintTimeline;
+@@ -19,6 +21,7 @@ import java.util.UUID;
+ public class ResidentHelpdeskController {
+ 
+     private final ComplaintService complaintService;
++    private final ResidentRepository residentRepository;
+ 
+     @GetMapping("/complaints")
+     public ResponseEntity<List<Complaint>> getMyComplaints(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+@@ -26,18 +29,23 @@ public class ResidentHelpdeskController {
+     }
+ 
+     @GetMapping("/complaints/{id}/timeline")
+-    public ResponseEntity<List<ComplaintTimeline>> getTimeline(@PathVariable UUID id) {
+-        return ResponseEntity.ok(complaintService.getComplaintTimeline(id));
++    public ResponseEntity<List<ComplaintTimeline>> getTimeline(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
++                                                                @PathVariable UUID id) {
++        // Verifies this resident actually owns the complaint — previously any
++        // authenticated resident could read any complaint's timeline by ID.
++        return ResponseEntity.ok(complaintService.getComplaintTimelineForResident(principal.userId(), id));
+     }
+ 
+     @PostMapping("/complaints")
+     public ResponseEntity<Complaint> createComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                      @RequestBody Complaint complaint) {
++        // Pull the resident's real flat/apt from the DB instead of trusting the
++        // client body — previously this was hardcoded to a random flatId, which
++        // meant every complaint was silently associated with a non-existent flat.
++        Resident resident = residentRepository.findById(principal.userId())
++                .orElseThrow(() -> new IllegalStateException("Resident not found"));
+         complaint.setSocietyId(principal.societyId());
+-        // In real app, aptCode and flatId are pulled from Resident entity which we can get via service or principal
+-        // Assume principal has flat info, or we look it up.
+-        // Hardcoded for MVP assuming resident is mapped properly in DB
+-        Complaint created = complaintService.createComplaint(complaint, principal.userId(), "APT-UNKNOWN", UUID.randomUUID());
++        Complaint created = complaintService.createComplaint(complaint, principal.userId(), resident.getAptCode(), resident.getFlatId());
+         return ResponseEntity.ok(created);
+     }
+ 
+@@ -45,7 +53,8 @@ public class ResidentHelpdeskController {
+     public ResponseEntity<Void> addComment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                            @PathVariable UUID id,
+                                            @RequestBody Map<String, String> request) {
+-        complaintService.addComment(id, request.get("comment"), principal.userId(), "RESIDENT");
++        // Verifies ownership — previously any resident could comment on any complaint by ID.
++        complaintService.addCommentAsResident(principal.userId(), id, request.get("comment"));
+         return ResponseEntity.ok().build();
+     }
+     
+@@ -53,7 +62,9 @@ public class ResidentHelpdeskController {
+     public ResponseEntity<Complaint> reopenComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                      @PathVariable UUID id,
+                                                      @RequestBody Map<String, String> request) {
+-        Complaint updated = complaintService.updateStatus(id, "REOPEN", request.get("note"), principal.userId(), "RESIDENT");
++        // Verifies ownership and enforces the 7-day reopen window (HD-009) — previously
++        // any resident could reopen any complaint, with no ownership or time check at all.
++        Complaint updated = complaintService.reopenComplaintAsResident(principal.userId(), id, request.get("note"));
+         return ResponseEntity.ok(updated);
+     }
+ }
+diff --git a/backend/src/main/java/com/apartmentledger/operations/service/ComplaintService.java b/backend/src/main/java/com/apartmentledger/operations/service/ComplaintService.java
+index 1081f4c..cdc46cb 100644
+--- a/backend/src/main/java/com/apartmentledger/operations/service/ComplaintService.java
++++ b/backend/src/main/java/com/apartmentledger/operations/service/ComplaintService.java
+@@ -1,6 +1,8 @@
+ package com.apartmentledger.operations.service;
+ 
+ import com.apartmentledger.common.audit.Auditable;
++import com.apartmentledger.common.exception.BadRequestException;
++import com.apartmentledger.common.exception.ResourceNotFoundException;
+ import com.apartmentledger.operations.dto.HelpdeskAnalyticsResponse;
+ import com.apartmentledger.operations.entity.Complaint;
+ import com.apartmentledger.operations.entity.ComplaintTimeline;
+@@ -35,8 +37,34 @@ public class ComplaintService {
+         return complaintRepository.findBySocietyIdOrderByCreatedAtDesc(societyId);
+     }
+ 
+-    public List<ComplaintTimeline> getComplaintTimeline(UUID complaintId) {
+-        return timelineRepository.findByComplaintIdOrderByCreatedAtAsc(complaintId);
++    // Admin-facing: caller must belong to the same society as the complaint.
++    public List<ComplaintTimeline> getComplaintTimeline(UUID societyId, UUID complaintId) {
++        Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
++        return timelineRepository.findByComplaintIdOrderByCreatedAtAsc(complaint.getId());
++    }
++
++    // Resident-facing: caller must be the resident who filed the complaint.
++    public List<ComplaintTimeline> getComplaintTimelineForResident(UUID residentId, UUID complaintId) {
++        Complaint complaint = getComplaintOwnedByResident(residentId, complaintId);
++        return timelineRepository.findByComplaintIdOrderByCreatedAtAsc(complaint.getId());
++    }
++
++    private Complaint getComplaintOwnedBySociety(UUID societyId, UUID complaintId) {
++        Complaint complaint = complaintRepository.findById(complaintId)
++                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
++        if (!complaint.getSocietyId().equals(societyId)) {
++            throw new BadRequestException("Complaint does not belong to this society");
++        }
++        return complaint;
++    }
++
++    private Complaint getComplaintOwnedByResident(UUID residentId, UUID complaintId) {
++        Complaint complaint = complaintRepository.findById(complaintId)
++                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
++        if (!complaint.getResidentId().equals(residentId)) {
++            throw new BadRequestException("Complaint does not belong to this resident");
++        }
++        return complaint;
+     }
+ 
+     @Auditable(module = "HELPDESK", action = "CREATE_COMPLAINT")
+@@ -57,11 +85,11 @@ public class ComplaintService {
+         return saved;
+     }
+ 
++    // Used by admins: societyId is derived from the admin's JWT, never from the client.
+     @Auditable(module = "HELPDESK", action = "UPDATE_COMPLAINT_STATUS")
+     @Transactional
+-    public Complaint updateStatus(UUID complaintId, String newStatus, String note, UUID actorId, String actorType) {
+-        Complaint complaint = complaintRepository.findById(complaintId)
+-                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
++    public Complaint updateStatus(UUID societyId, UUID complaintId, String newStatus, String note, UUID actorId, String actorType) {
++        Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
+ 
+         if ("CLOSED".equals(complaint.getStatus()) && !"REOPEN".equals(newStatus)) {
+             throw new IllegalStateException("Cannot update a closed complaint");
+@@ -102,11 +130,28 @@ public class ComplaintService {
+         return complaint;
+     }
+ 
++    // Resident-facing reopen: verifies the resident owns the complaint (not just its status),
++    // and enforces the SRS's 7-day reopen window (HD-009).
++    @Auditable(module = "HELPDESK", action = "UPDATE_COMPLAINT_STATUS")
++    @Transactional
++    public Complaint reopenComplaintAsResident(UUID residentId, UUID complaintId, String note) {
++        Complaint complaint = getComplaintOwnedByResident(residentId, complaintId);
++
++        if (!"RESOLVED".equals(complaint.getStatus()) && !"CLOSED".equals(complaint.getStatus())) {
++            throw new BadRequestException("Only resolved or closed complaints can be reopened");
++        }
++        OffsetDateTime resolvedAt = complaint.getResolvedAt();
++        if (resolvedAt == null || resolvedAt.isBefore(OffsetDateTime.now().minusDays(7))) {
++            throw new BadRequestException("Complaint can only be reopened within 7 days of resolution");
++        }
++
++        return updateStatus(complaint.getSocietyId(), complaintId, "REOPEN", note, residentId, "RESIDENT");
++    }
++
+     @Auditable(module = "HELPDESK", action = "ASSIGN_COMPLAINT")
+     @Transactional
+-    public Complaint assignComplaint(UUID complaintId, UUID adminId, UUID assigningAdminId) {
+-        Complaint complaint = complaintRepository.findById(complaintId)
+-                .orElseThrow(() -> new IllegalArgumentException("Complaint not found"));
++    public Complaint assignComplaint(UUID societyId, UUID complaintId, UUID adminId, UUID assigningAdminId) {
++        Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
+ 
+         complaint.setAssignedTo(adminId);
+         complaint = complaintRepository.save(complaint);
+@@ -116,12 +161,22 @@ public class ComplaintService {
+         return complaint;
+     }
+ 
++    // Admin-facing comment: verifies the complaint belongs to the admin's society.
+     @Auditable(module = "HELPDESK", action = "ADD_COMMENT")
+     @Transactional
+-    public void addComment(UUID complaintId, String comment, UUID actorId, String actorType) {
++    public void addComment(UUID societyId, UUID complaintId, String comment, UUID actorId, String actorType) {
++        getComplaintOwnedBySociety(societyId, complaintId);
+         addTimelineEntry(complaintId, actorId, actorType, "COMMENT", null, null, comment);
+     }
+ 
++    // Resident-facing comment: verifies the resident owns the complaint.
++    @Auditable(module = "HELPDESK", action = "ADD_COMMENT")
++    @Transactional
++    public void addCommentAsResident(UUID residentId, UUID complaintId, String comment) {
++        getComplaintOwnedByResident(residentId, complaintId);
++        addTimelineEntry(complaintId, residentId, "RESIDENT", "COMMENT", null, null, comment);
++    }
++
+     private void addTimelineEntry(UUID complaintId, UUID actorId, String actorType, String action, String oldStatus, String newStatus, String note) {
+         ComplaintTimeline timeline = ComplaintTimeline.builder()
+                 .complaintId(complaintId)

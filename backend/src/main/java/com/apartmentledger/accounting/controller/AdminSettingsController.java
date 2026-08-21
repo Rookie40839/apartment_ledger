@@ -4,6 +4,7 @@ import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.Optional;
@@ -14,6 +15,7 @@ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 @RestController
 @RequestMapping("/api/admin/settings")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
 public class AdminSettingsController {
 
     private final BillingConfigRepository billingConfigRepository;
@@ -31,8 +33,13 @@ public class AdminSettingsController {
     }
 
     @PostMapping("/billing")
-    public ResponseEntity<BillingConfig> saveBillingConfig(@RequestBody BillingConfig config) {
-        Optional<BillingConfig> existing = billingConfigRepository.findBySocietyId(config.getSocietyId());
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<BillingConfig> saveBillingConfig(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                            @RequestBody BillingConfig config) {
+        // NEVER trust config.getSocietyId() from the client — a caller could otherwise
+        // overwrite another society's late fee / due date configuration.
+        config.setSocietyId(principal.societyId());
+        Optional<BillingConfig> existing = billingConfigRepository.findBySocietyId(principal.societyId());
         if (existing.isPresent()) {
             BillingConfig c = existing.get();
             c.setDefaultMaintenancePaise(config.getDefaultMaintenancePaise());

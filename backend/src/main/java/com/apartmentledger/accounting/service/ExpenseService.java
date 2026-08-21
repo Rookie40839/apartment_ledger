@@ -4,6 +4,8 @@ import com.apartmentledger.accounting.dto.ExpenseRequest;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.ExpenseRepository;
+import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -55,10 +57,18 @@ public class ExpenseService {
         return expense;
     }
 
+    // societyId now comes from the caller's JWT (via the controller), never from the
+    // client-supplied expenseId alone. Previously this method had no ownership check
+    // at all — any admin could soft-delete (and inject a reversal ledger entry into)
+    // another society's expense just by guessing/enumerating expenseId.
     @Transactional
-    public void softDeleteExpense(UUID expenseId, UUID adminId, String reason) {
+    public void softDeleteExpense(UUID societyId, UUID expenseId, UUID adminId, String reason) {
         Expense expense = expenseRepository.findById(expenseId)
-                .orElseThrow(() -> new IllegalArgumentException("Expense not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+
+        if (!expense.getSocietyId().equals(societyId)) {
+            throw new BadRequestException("Expense does not belong to this society");
+        }
 
         if (expense.getDeleted()) {
             throw new IllegalStateException("Expense is already deleted");

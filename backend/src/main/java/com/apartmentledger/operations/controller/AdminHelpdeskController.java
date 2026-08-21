@@ -7,6 +7,7 @@ import com.apartmentledger.operations.entity.ComplaintTimeline;
 import com.apartmentledger.operations.service.ComplaintService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -17,6 +18,7 @@ import java.util.UUID;
 @RestController
 @RequestMapping("/api/admin/helpdesk")
 @RequiredArgsConstructor
+@PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
 public class AdminHelpdeskController {
 
     private final ComplaintService complaintService;
@@ -32,32 +34,36 @@ public class AdminHelpdeskController {
     }
 
     @GetMapping("/complaints/{id}/timeline")
-    public ResponseEntity<List<ComplaintTimeline>> getTimeline(@PathVariable UUID id) {
-        return ResponseEntity.ok(complaintService.getComplaintTimeline(id));
+    public ResponseEntity<List<ComplaintTimeline>> getTimeline(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                @PathVariable UUID id) {
+        return ResponseEntity.ok(complaintService.getComplaintTimeline(principal.societyId(), id));
     }
 
     @PostMapping("/complaints/{id}/status")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Complaint> updateStatus(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                   @PathVariable UUID id,
                                                   @RequestBody Map<String, String> request) {
-        Complaint updated = complaintService.updateStatus(id, request.get("status"), request.get("note"), principal.userId(), "ADMIN");
+        Complaint updated = complaintService.updateStatus(principal.societyId(), id, request.get("status"), request.get("note"), principal.userId(), "ADMIN");
         return ResponseEntity.ok(updated);
     }
 
     @PostMapping("/complaints/{id}/assign")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Complaint> assignComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @PathVariable UUID id,
                                                      @RequestBody Map<String, String> request) {
         UUID assigneeId = UUID.fromString(request.get("adminId"));
-        Complaint updated = complaintService.assignComplaint(id, assigneeId, principal.userId());
+        Complaint updated = complaintService.assignComplaint(principal.societyId(), id, assigneeId, principal.userId());
         return ResponseEntity.ok(updated);
     }
 
     @PostMapping("/complaints/{id}/comment")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Void> addComment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                            @PathVariable UUID id,
                                            @RequestBody Map<String, String> request) {
-        complaintService.addComment(id, request.get("comment"), principal.userId(), "ADMIN");
+        complaintService.addComment(principal.societyId(), id, request.get("comment"), principal.userId(), "ADMIN");
         return ResponseEntity.ok().build();
     }
 }
