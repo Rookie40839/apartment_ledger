@@ -3,6 +3,7 @@ package com.apartmentledger.accounting.controller;
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import com.apartmentledger.accounting.dto.DefaulterReportResponse;
 import com.apartmentledger.accounting.dto.GenerateBillsRequest;
@@ -18,7 +19,6 @@ import com.apartmentledger.accounting.service.LedgerService;
 import com.apartmentledger.accounting.service.PaymentService;
 import com.apartmentledger.accounting.dto.ExpenseRequest;
 import com.apartmentledger.accounting.dto.ManualJournalRequest;
-import com.apartmentledger.accounting.dto.DefaulterReportResponse;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.JournalEntry;
 import com.apartmentledger.accounting.service.ExpenseService;
@@ -63,27 +63,24 @@ public class AdminAccountingController {
     private final AuthService authService; // Assuming we can get currentUser
 
     @PostMapping("/bills/generate")
-    public ResponseEntity<List<Bill>> generateBills(@RequestHeader("Authorization") String token, 
+    public ResponseEntity<List<Bill>> generateBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, 
                                                     @RequestBody GenerateBillsRequest request) {
-        // Extract Admin ID from token in a real app, hardcoding for now or passing it
-        // We will just use societyId from the request for now and a dummy admin UUID
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        List<Bill> bills = billingService.generateBills(request, adminId);
+        request.setSocietyId(principal.societyId());
+        List<Bill> bills = billingService.generateBills(request, principal.userId());
         return ResponseEntity.ok(bills);
     }
 
-    @GetMapping("/bills/{societyId}")
-    public ResponseEntity<List<Bill>> getBills(@PathVariable UUID societyId) {
-        return ResponseEntity.ok(billRepository.findBySocietyIdOrderByBillingMonthDesc(societyId));
+    @GetMapping("/bills")
+    public ResponseEntity<List<Bill>> getBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(billRepository.findBySocietyIdOrderByBillingMonthDesc(principal.societyId()));
     }
 
     @PostMapping("/bills/{billId}/void")
     public ResponseEntity<Void> voidBill(
             @PathVariable UUID billId,
             @RequestParam String reason,
-            @RequestParam UUID societyId) { // Need societyId to verify
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        billingService.voidBill(societyId, billId, reason, adminId);
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) { 
+        billingService.voidBill(principal.societyId(), billId, reason, principal.userId());
         return ResponseEntity.ok().build();
     }
 
@@ -91,34 +88,33 @@ public class AdminAccountingController {
     public ResponseEntity<Void> waiveLateFee(
             @PathVariable UUID billId,
             @RequestParam String reason,
-            @RequestParam UUID societyId) {
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        billingService.waiveLateFee(societyId, billId, reason, adminId);
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        billingService.waiveLateFee(principal.societyId(), billId, reason, principal.userId());
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/payments/offline")
-    public ResponseEntity<Payment> recordOfflinePayment(@RequestBody RecordPaymentRequest request) {
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        Payment payment = paymentService.recordOfflinePayment(request, adminId);
+    public ResponseEntity<Payment> recordOfflinePayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecordPaymentRequest request) {
+        request.setSocietyId(principal.societyId());
+        Payment payment = paymentService.recordOfflinePayment(request, principal.userId());
         return ResponseEntity.ok(payment);
     }
     
-    @GetMapping("/payments/{societyId}")
-    public ResponseEntity<List<Payment>> getPayments(@PathVariable UUID societyId) {
-        return ResponseEntity.ok(paymentRepository.findBySocietyIdOrderByPaymentDateDesc(societyId));
+    @GetMapping("/payments")
+    public ResponseEntity<List<Payment>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(paymentRepository.findBySocietyIdOrderByPaymentDateDesc(principal.societyId()));
     }
 
-    @GetMapping("/ledger/{societyId}/trial-balance")
-    public ResponseEntity<TrialBalanceResponse> getTrialBalance(@PathVariable UUID societyId) {
-        TrialBalanceResponse response = ledgerService.generateTrialBalance(societyId);
+    @GetMapping("/ledger/trial-balance")
+    public ResponseEntity<TrialBalanceResponse> getTrialBalance(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        TrialBalanceResponse response = ledgerService.generateTrialBalance(principal.societyId());
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/ledger/{societyId}/export")
-    public ResponseEntity<byte[]> exportLedger(@PathVariable UUID societyId) {
+    @GetMapping("/ledger/export")
+    public ResponseEntity<byte[]> exportLedger(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         try {
-            List<LedgerEntry> entries = ledgerEntryRepository.findBySocietyIdOrderByCreatedAtDesc(societyId);
+            List<LedgerEntry> entries = ledgerEntryRepository.findBySocietyIdOrderByCreatedAtDesc(principal.societyId());
             byte[] excelContent = excelExportService.generateLedgerExcel(entries);
 
             HttpHeaders headers = new HttpHeaders();
@@ -135,28 +131,27 @@ public class AdminAccountingController {
 
     // EXPENSES
     @PostMapping("/expenses")
-    public ResponseEntity<Expense> recordExpense(@RequestBody ExpenseRequest request) {
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        return ResponseEntity.ok(expenseService.recordExpense(request, adminId));
+    public ResponseEntity<Expense> recordExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ExpenseRequest request) {
+        request.setSocietyId(principal.societyId());
+        return ResponseEntity.ok(expenseService.recordExpense(request, principal.userId()));
     }
 
-    @GetMapping("/expenses/{societyId}")
-    public ResponseEntity<List<Expense>> getExpenses(@PathVariable UUID societyId) {
-        return ResponseEntity.ok(expenseService.getExpenses(societyId));
+    @GetMapping("/expenses")
+    public ResponseEntity<List<Expense>> getExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(expenseService.getExpenses(principal.societyId()));
     }
 
     @DeleteMapping("/expenses/{expenseId}")
-    public ResponseEntity<Void> deleteExpense(@PathVariable UUID expenseId, @RequestParam String reason) {
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        expenseService.softDeleteExpense(expenseId, adminId, reason);
+    public ResponseEntity<Void> deleteExpense(@PathVariable UUID expenseId, @RequestParam String reason, @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        expenseService.softDeleteExpense(expenseId, principal.userId(), reason);
         return ResponseEntity.ok().build();
     }
 
     // RECURRING EXPENSES
     @PostMapping("/expenses/recurring")
-    public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@RequestBody RecurringExpenseTemplateRequest request) {
+    public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecurringExpenseTemplateRequest request) {
         RecurringExpenseTemplate template = new RecurringExpenseTemplate();
-        template.setSocietyId(request.getSocietyId());
+        template.setSocietyId(principal.societyId());
         template.setCategoryId(request.getCategoryId());
         template.setTitle(request.getTitle());
         template.setDescription(request.getDescription());
@@ -170,9 +165,9 @@ public class AdminAccountingController {
         return ResponseEntity.ok(recurringTemplateRepository.save(template));
     }
 
-    @GetMapping("/expenses/recurring/{societyId}")
-    public ResponseEntity<List<RecurringExpenseTemplate>> getRecurringExpenses(@PathVariable UUID societyId) {
-        return ResponseEntity.ok(recurringTemplateRepository.findBySocietyIdAndActiveTrue(societyId));
+    @GetMapping("/expenses/recurring")
+    public ResponseEntity<List<RecurringExpenseTemplate>> getRecurringExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(recurringTemplateRepository.findBySocietyIdAndActiveTrue(principal.societyId()));
     }
 
     @PostMapping("/scheduler/recurring-expenses")
@@ -183,21 +178,21 @@ public class AdminAccountingController {
 
     // MANUAL JOURNAL
     @PostMapping("/journal")
-    public ResponseEntity<JournalEntry> recordManualJournal(@RequestBody ManualJournalRequest request) {
-        UUID adminId = ((ApartmentLedgerPrincipal) SecurityContextHolder.getContext().getAuthentication().getPrincipal()).userId();
-        return ResponseEntity.ok(manualJournalService.recordManualJournal(request, adminId));
+    public ResponseEntity<JournalEntry> recordManualJournal(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ManualJournalRequest request) {
+        request.setSocietyId(principal.societyId());
+        return ResponseEntity.ok(manualJournalService.recordManualJournal(request, principal.userId()));
     }
 
     // REPORTS
-    @GetMapping("/reports/defaulters/{societyId}")
-    public ResponseEntity<List<DefaulterReportResponse>> getDefaultersReport(@PathVariable UUID societyId) {
-        return ResponseEntity.ok(reportService.getDefaultersReport(societyId));
+    @GetMapping("/reports/defaulters")
+    public ResponseEntity<List<DefaulterReportResponse>> getDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(reportService.getDefaultersReport(principal.societyId()));
     }
 
-    @GetMapping("/reports/defaulters/{societyId}/export")
-    public ResponseEntity<byte[]> exportDefaultersReport(@PathVariable UUID societyId) {
+    @GetMapping("/reports/defaulters/export")
+    public ResponseEntity<byte[]> exportDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         try {
-            List<DefaulterReportResponse> defaulters = reportService.getDefaultersReport(societyId);
+            List<DefaulterReportResponse> defaulters = reportService.getDefaultersReport(principal.societyId());
             byte[] excelContent = excelExportService.generateDefaultersListExcel(defaulters);
 
             HttpHeaders headers = new HttpHeaders();
@@ -212,15 +207,15 @@ public class AdminAccountingController {
         }
     }
 
-    @GetMapping("/reports/collections/{societyId}")
-    public ResponseEntity<List<CollectionReportResponse>> getCollectionReport(@PathVariable UUID societyId) {
-        return ResponseEntity.ok(reportService.getCollectionReport(societyId));
+    @GetMapping("/reports/collections")
+    public ResponseEntity<List<CollectionReportResponse>> getCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(reportService.getCollectionReport(principal.societyId()));
     }
 
-    @GetMapping("/reports/collections/{societyId}/export")
-    public ResponseEntity<byte[]> exportCollectionReport(@PathVariable UUID societyId) {
+    @GetMapping("/reports/collections/export")
+    public ResponseEntity<byte[]> exportCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         try {
-            List<CollectionReportResponse> collections = reportService.getCollectionReport(societyId);
+            List<CollectionReportResponse> collections = reportService.getCollectionReport(principal.societyId());
             byte[] excelContent = excelExportService.generateCollectionReportExcel(collections);
 
             HttpHeaders headers = new HttpHeaders();

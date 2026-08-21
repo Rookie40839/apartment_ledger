@@ -15,6 +15,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -46,6 +47,9 @@ public class BillingServiceTest {
     @Mock
     private LedgerService ledgerService;
 
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
     @InjectMocks
     private BillingService billingService;
 
@@ -61,6 +65,7 @@ public class BillingServiceTest {
         BillingConfig config = new BillingConfig();
         config.setSocietyId(societyId);
         config.setDefaultMaintenancePaise(500000L); // 5000 rs
+        config.setDueDayOfMonth(10); // Prevent NPE from auto-unboxing null Integer
 
         Flat flat1 = new Flat();
         flat1.setId(UUID.randomUUID());

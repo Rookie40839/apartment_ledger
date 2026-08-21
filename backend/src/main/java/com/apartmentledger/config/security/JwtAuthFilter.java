@@ -15,6 +15,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
+import com.apartmentledger.config.TenantStatementInspector;
 
 import java.io.IOException;
 import java.util.List;
@@ -38,26 +39,35 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
         String token = extractToken(request);
 
-        if (token != null) {
-            try {
-                Claims claims = jwtService.parseToken(token);
-                ApartmentLedgerPrincipal principal = jwtService.extractPrincipal(claims);
+        try {
+            if (token != null) {
+                try {
+                    Claims claims = jwtService.parseToken(token);
+                    ApartmentLedgerPrincipal principal = jwtService.extractPrincipal(claims);
 
-                UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
-                        principal,
-                        null,
-                        List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()))
-                );
-                authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
-                SecurityContextHolder.getContext().setAuthentication(authToken);
+                    UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
+                            principal,
+                            null,
+                            List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()))
+                    );
+                    authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
+                    SecurityContextHolder.getContext().setAuthentication(authToken);
 
-            } catch (JwtException ex) {
-                log.debug("JWT validation failed: {}", ex.getMessage());
-                // Don't set auth — Spring Security will return 401
+                    // Set tenant ID for RLS
+                    if (principal.societyId() != null) {
+                        TenantStatementInspector.setTenantId(principal.societyId().toString());
+                    }
+
+                } catch (JwtException ex) {
+                    log.debug("JWT validation failed: {}", ex.getMessage());
+                    // Don't set auth — Spring Security will return 401
+                }
             }
-        }
 
-        filterChain.doFilter(request, response);
+            filterChain.doFilter(request, response);
+        } finally {
+            TenantStatementInspector.clear();
+        }
     }
 
     private String extractToken(HttpServletRequest request) {

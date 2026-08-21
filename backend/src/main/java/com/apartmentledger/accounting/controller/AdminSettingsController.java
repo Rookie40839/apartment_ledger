@@ -8,6 +8,8 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
+import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 
 @RestController
 @RequestMapping("/api/admin/settings")
@@ -16,8 +18,9 @@ public class AdminSettingsController {
 
     private final BillingConfigRepository billingConfigRepository;
 
-    @GetMapping("/billing/{societyId}")
-    public ResponseEntity<BillingConfig> getBillingConfig(@PathVariable UUID societyId) {
+    @GetMapping("/billing")
+    public ResponseEntity<BillingConfig> getBillingConfig(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        UUID societyId = principal.societyId();
         Optional<BillingConfig> config = billingConfigRepository.findBySocietyId(societyId);
         return config.map(ResponseEntity::ok)
                 .orElseGet(() -> {

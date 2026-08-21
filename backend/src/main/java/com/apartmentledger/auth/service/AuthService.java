@@ -3,6 +3,7 @@ package com.apartmentledger.auth.service;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
+import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
 import com.apartmentledger.config.security.JwtService;
 import lombok.RequiredArgsConstructor;
@@ -10,12 +11,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
-import java.util.HexFormat;
 import java.util.UUID;
 
 @Slf4j
@@ -96,7 +92,7 @@ public class AuthService {
      */
     @Transactional
     public TokenResponse refreshToken(RefreshTokenRequest request) {
-        String tokenHash = sha256(request.refreshToken());
+        String tokenHash = HashUtils.sha256(request.refreshToken());
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new UnauthorizedException("Invalid refresh token"));
 
@@ -135,7 +131,7 @@ public class AuthService {
      */
     @Transactional
     public void logout(String refreshToken) {
-        String tokenHash = sha256(refreshToken);
+        String tokenHash = HashUtils.sha256(refreshToken);
         refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token -> {
             token.setRevoked(true);
             refreshTokenRepository.save(token);
@@ -179,22 +175,12 @@ public class AuthService {
         RefreshToken entity = RefreshToken.builder()
                 .userId(userId)
                 .userType(userType)
-                .tokenHash(sha256(refreshToken))
+                .tokenHash(HashUtils.sha256(refreshToken))
                 .expiresAt(Instant.now().plusMillis(604_800_000L)) // 7 days
                 .revoked(false)
                 .build();
         refreshTokenRepository.save(entity);
 
         return new TokenResponse(accessToken, refreshToken, role, userType, societyId);
-    }
-
-    private String sha256(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
     }
 }

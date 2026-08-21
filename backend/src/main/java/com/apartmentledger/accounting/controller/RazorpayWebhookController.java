@@ -54,7 +54,7 @@ public class RazorpayWebhookController {
                     paymentService.recordPayment(
                             billId,
                             BigDecimal.valueOf(amountInPaise),
-                            "RAZORPAY_ONLINE",
+                            "ONLINE",
                             rzpPaymentId,
                             LocalDate.now()
                     );

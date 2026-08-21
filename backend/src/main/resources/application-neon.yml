@@ -1,0 +1,30 @@
+# --- Neon Serverless PostgreSQL Profile ---
+# Activate with: SPRING_PROFILES_ACTIVE=neon
+# Or: ./mvnw spring-boot:run -Dspring-boot.run.profiles=neon
+
+spring:
+  datasource:
+    url: jdbc:postgresql://${NEON_HOST}/${NEON_DB:apartmentledger}?sslmode=require
+    username: ${NEON_USER}
+    password: ${NEON_PASSWORD}
+    driver-class-name: org.postgresql.Driver
+    hikari:
+      maximum-pool-size: 5
+      minimum-idle: 1
+      connection-timeout: 20000
+      # Neon serverless may idle connections - keep them fresh
+      max-lifetime: 600000
+      keepalive-time: 30000
+
+  jpa:
+    show-sql: true
+    properties:
+      hibernate:
+        format_sql: true
+
+logging:
+  level:
+    com.apartmentledger: DEBUG
+    org.springframework.security: DEBUG
+    org.hibernate.SQL: DEBUG
+    org.hibernate.type.descriptor.sql.BasicBinder: TRACE

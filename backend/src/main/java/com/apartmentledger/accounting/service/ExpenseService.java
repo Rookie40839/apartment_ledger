@@ -42,8 +42,8 @@ public class ExpenseService {
         LedgerEntry entry = ledgerService.recordEntry(
                 request.getSocietyId(),
                 null,
-                "SOCIETY",
-                "SOCIETY_EXPENSE",
+                null,
+                "EXPENSE",
                 "DEBIT",
                 request.getAmountPaise(),
                 request.getDescription(),
@@ -70,12 +70,12 @@ public class ExpenseService {
         LedgerEntry reversal = ledgerService.recordEntry(
                 expense.getSocietyId(),
                 null,
-                "SOCIETY",
-                "SOCIETY_EXPENSE_REVERSAL",
+                null,
+                "EXPENSE",
                 "CREDIT",
                 expense.getAmountPaise(),
                 "Reversal of expense: " + reason,
-                "EXPENSE",
+                "REVERSAL",
                 expense.getId(),
                 adminId
         );

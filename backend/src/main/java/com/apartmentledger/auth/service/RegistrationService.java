@@ -3,6 +3,7 @@ package com.apartmentledger.auth.service;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
+import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -217,7 +218,7 @@ public class RegistrationService {
     // --- Invite validation ---
 
     private InviteToken validateInviteToken(String rawToken) {
-        String tokenHash = sha256(rawToken);
+        String tokenHash = HashUtils.sha256(rawToken);
         InviteToken invite = inviteTokenRepository.findByTokenHash(tokenHash)
                 .orElseThrow(() -> new BadRequestException("Invalid invite token"));
 
@@ -230,15 +231,5 @@ public class RegistrationService {
         }
 
         return invite;
-    }
-
-    private String sha256(String input) {
-        try {
-            java.security.MessageDigest digest = java.security.MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(java.nio.charset.StandardCharsets.UTF_8));
-            return java.util.HexFormat.of().formatHex(hash);
-        } catch (java.security.NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
     }
 }

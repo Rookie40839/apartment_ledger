@@ -5,6 +5,8 @@ import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.dto.RazorpayOrderRequest;
 import com.apartmentledger.accounting.dto.RazorpayOrderResponse;
 import com.apartmentledger.accounting.service.RazorpayService;
+import com.apartmentledger.auth.entity.Resident;
+import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -22,14 +24,17 @@ import java.util.UUID;
 public class ResidentAccountingController {
 
     private final BillRepository billRepository;
+    private final ResidentRepository residentRepository;
     private final RazorpayService razorpayService;
     
     @Value("${app.razorpay.key-id}")
     private String razorpayKeyId;
 
-    @GetMapping("/bills/flat/{flatId}")
-    public ResponseEntity<List<Bill>> getMyBills(@PathVariable UUID flatId) {
-        return ResponseEntity.ok(billRepository.findByFlatIdOrderByBillingMonthDesc(flatId));
+    @GetMapping("/bills/flat")
+    public ResponseEntity<List<Bill>> getMyBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        Resident resident = residentRepository.findById(principal.userId())
+                .orElseThrow(() -> new RuntimeException("Resident not found"));
+        return ResponseEntity.ok(billRepository.findByFlatIdOrderByBillingMonthDesc(resident.getFlatId()));
     }
 
     @PostMapping("/payments/create-order")
