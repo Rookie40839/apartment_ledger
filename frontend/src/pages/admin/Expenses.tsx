@@ -23,7 +23,7 @@ export const Expenses: React.FC = () => {
 
   const fetchExpenses = async () => {
     try {
-      const response = await fetch(`/api/admin/accounting/expenses/${societyId}`, {
+      const response = await fetch(`/api/admin/accounting/expenses`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!response.ok) throw new Error('Failed to fetch expenses');

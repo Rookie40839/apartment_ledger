@@ -26,7 +26,7 @@ export const RecordPayment: React.FC = () => {
   useEffect(() => {
     const fetchBills = async () => {
       try {
-        const response = await fetch(`/api/admin/accounting/bills/${societyId}`, {
+        const response = await fetch(`/api/admin/accounting/bills`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!response.ok) throw new Error('Failed to fetch bills');

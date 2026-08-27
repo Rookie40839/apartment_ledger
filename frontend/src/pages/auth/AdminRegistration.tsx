@@ -41,7 +41,13 @@ export const AdminRegistration: React.FC = () => {
       });
       navigate('/login', { state: { message: 'Registration successful! Please login.' } });
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Registration failed');
+      const data = err.response?.data;
+      if (data?.errors) {
+        const errorMessages = Object.entries(data.errors).map(([field, msg]) => `${field}: ${msg}`).join(', ');
+        setError(`Validation failed: ${errorMessages}`);
+      } else {
+        setError(data?.message || 'Registration failed');
+      }
     } finally {
       setLoading(false);
     }

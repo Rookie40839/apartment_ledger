@@ -11,7 +11,8 @@ export const ResidentRegistration: React.FC = () => {
   const [searchParams] = useSearchParams();
   const token = searchParams.get('token') || '';
 
-  const [step, setStep] = useState<1 | 2>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [locationMatch, setLocationMatch] = useState<'GREEN' | 'YELLOW' | 'RED' | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -45,7 +46,7 @@ export const ResidentRegistration: React.FC = () => {
     setLoading(true);
 
     try {
-      await api.post('/residents/register', {
+      const response = await api.post('/residents/register', {
         token,
         fullName,
         email,
@@ -57,9 +58,16 @@ export const ResidentRegistration: React.FC = () => {
         lng: gps.lng,
         locationAccuracyM: Math.round(gps.acc)
       });
-      navigate('/login', { state: { message: 'Resident registration successful! You can now login.' } });
+      setLocationMatch(response.data.locationMatch);
+      setStep(3);
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Registration failed');
+      const data = err.response?.data;
+      if (data?.errors) {
+        const errorMessages = Object.entries(data.errors).map(([field, msg]) => `${field}: ${msg}`).join(', ');
+        setError(`Validation failed: ${errorMessages}`);
+      } else {
+        setError(data?.message || 'Registration failed');
+      }
     } finally {
       setLoading(false);
     }
@@ -80,11 +88,12 @@ export const ResidentRegistration: React.FC = () => {
       <div className="flex justify-between items-center mb-6">
         <div>
           <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Resident Registration</h2>
-          <p className="text-[var(--color-neutral-500)]">Step {step} of 2</p>
+          <p className="text-[var(--color-neutral-500)]">Step {step} of 3</p>
         </div>
         <div className="flex gap-1">
           <div className={`h-2 w-8 rounded-full ${step >= 1 ? 'bg-[var(--color-primary-500)]' : 'bg-[var(--color-neutral-200)]'}`}></div>
           <div className={`h-2 w-8 rounded-full ${step >= 2 ? 'bg-[var(--color-primary-500)]' : 'bg-[var(--color-neutral-200)]'}`}></div>
+          <div className={`h-2 w-8 rounded-full ${step >= 3 ? 'bg-[var(--color-primary-500)]' : 'bg-[var(--color-neutral-200)]'}`}></div>
         </div>
       </div>
 
@@ -144,6 +153,52 @@ export const ResidentRegistration: React.FC = () => {
             <Button type="submit" isLoading={loading} disabled={!gps}>Complete Registration</Button>
           </div>
         </form>
+      )}
+
+      {step === 3 && (
+        <div className="text-center animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
+          {locationMatch === 'GREEN' && (
+            <div className="bg-green-50 border border-green-200 rounded-xl p-6">
+              <div className="bg-green-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-green-800 mb-2">Location Verified</h3>
+              <p className="text-green-700">Your captured location perfectly matches the society's registered address.</p>
+            </div>
+          )}
+
+          {locationMatch === 'YELLOW' && (
+            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
+              <div className="bg-yellow-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-yellow-800 mb-2">Location Warning</h3>
+              <p className="text-yellow-700">Your captured location has a slight accuracy error compared to the society's address, but registration is complete. Administration might review this later.</p>
+            </div>
+          )}
+
+          {locationMatch === 'RED' && (
+            <div className="bg-red-50 border border-red-200 rounded-xl p-6">
+              <div className="bg-red-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
+                </svg>
+              </div>
+              <h3 className="text-xl font-bold text-red-800 mb-2">Location Alert</h3>
+              <p className="text-red-700">Your captured location is more than 100m away from the society's registered address. Registration is complete, but admin approval may be required before full access.</p>
+            </div>
+          )}
+
+          <div className="pt-4">
+            <Button onClick={() => navigate('/login', { state: { message: 'Resident registration successful! You can now login.' } })} className="w-full">
+              Go to Login
+            </Button>
+          </div>
+        </div>
       )}
     </div>
   );

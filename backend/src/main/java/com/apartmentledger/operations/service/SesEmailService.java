@@ -7,17 +7,24 @@ import org.springframework.stereotype.Service;
 import software.amazon.awssdk.services.ses.SesClient;
 import software.amazon.awssdk.services.ses.model.*;
 
+import java.util.Optional;
+
 @Service
 @RequiredArgsConstructor
 @Slf4j
 public class SesEmailService {
 
-    private final SesClient sesClient;
+    private final Optional<SesClient> sesClient;
 
-    @Value("${aws.ses.from-email}")
+    @Value("${app.aws.ses.from-email}")
     private String fromEmail;
 
     public void sendEmail(String toEmail, String subject, String htmlBody) {
+        if (sesClient.isEmpty()) {
+            log.warn("AWS SES is disabled. Mock sending email to {}: {}", toEmail, subject);
+            return;
+        }
+
         try {
             SendEmailRequest request = SendEmailRequest.builder()
                     .source(fromEmail)
@@ -30,7 +37,7 @@ public class SesEmailService {
                             .build())
                     .build();
 
-            sesClient.sendEmail(request);
+            sesClient.get().sendEmail(request);
             log.info("Email sent to {}", toEmail);
         } catch (SesException e) {
             log.error("Failed to send email to {}", toEmail, e);

@@ -9,7 +9,7 @@ export const ManageBills: React.FC = () => {
 
   const fetchBills = async () => {
     try {
-      const response = await fetch(`/api/admin/accounting/bills/${societyId}`, {
+      const response = await fetch(`/api/admin/accounting/bills`, {
         headers: {
           'Authorization': `Bearer ${token}`
         }

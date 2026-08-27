@@ -41,7 +41,15 @@ public class BillingService {
     @Transactional
     public List<Bill> generateBills(GenerateBillsRequest request, UUID adminId) {
         BillingConfig config = billingConfigRepository.findBySocietyId(request.getSocietyId())
-                .orElseThrow(() -> new RuntimeException("Billing configuration not found for society"));
+                .orElseGet(() -> {
+                    BillingConfig newConfig = new BillingConfig();
+                    newConfig.setSocietyId(request.getSocietyId());
+                    newConfig.setDefaultMaintenancePaise(500000L); // Default ₹5000
+                    newConfig.setDueDayOfMonth(10);
+                    newConfig.setLateFeeType("FLAT");
+                    newConfig.setLateFeeValuePaise(50000L); // ₹500
+                    return billingConfigRepository.save(newConfig);
+                });
 
         List<Flat> flats = flatRepository.findBySocietyId(request.getSocietyId());
         

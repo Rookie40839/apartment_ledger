@@ -61,7 +61,13 @@ export const SocietyRegistration: React.FC = () => {
       // Registration successful, navigate to login with a success message
       navigate('/login', { state: { message: 'Registration successful! Please login with your admin account.' } });
     } catch (err: any) {
-      setError(err.response?.data?.message || 'Failed to register society');
+      const data = err.response?.data;
+      if (data?.errors) {
+        const errorMessages = Object.entries(data.errors).map(([field, msg]) => `${field}: ${msg}`).join(', ');
+        setError(`Validation failed: ${errorMessages}`);
+      } else {
+        setError(data?.message || 'Failed to register society');
+      }
     } finally {
       setLoading(false);
     }

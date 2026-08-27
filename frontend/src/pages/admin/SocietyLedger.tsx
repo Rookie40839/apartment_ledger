@@ -10,7 +10,7 @@ export const SocietyLedger: React.FC = () => {
   useEffect(() => {
     const fetchTrialBalance = async () => {
       try {
-        const response = await fetch(`/api/admin/accounting/ledger/${societyId}/trial-balance`, {
+        const response = await fetch(`/api/admin/accounting/ledger/trial-balance`, {
           headers: {
             'Authorization': `Bearer ${token}`
           }
