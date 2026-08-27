@@ -27,7 +27,6 @@ import { AdminCommunity } from './pages/admin/AdminCommunity';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { AdminAuditLog } from './pages/admin/AdminAuditLog';
 import { ResidentDashboard } from './pages/resident/ResidentDashboard';
-import { ResidentDashboard } from './pages/resident/ResidentDashboard';
 
 function App() {
   return (

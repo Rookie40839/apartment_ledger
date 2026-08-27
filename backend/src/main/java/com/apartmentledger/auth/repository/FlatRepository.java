@@ -12,11 +12,9 @@ public interface FlatRepository extends JpaRepository<Flat, UUID> {
 
     List<Flat> findBySocietyId(UUID societyId);
 
-    java.util.Optional<Flat> findByAptCodeAndSocietyId(String aptCode, UUID societyId);
-
     long countBySocietyId(UUID societyId);
 
-    long countBySocietyIdAndIsActiveTrue(UUID societyId);
+    long countBySocietyIdAndStatus(UUID societyId, String status);
 
     List<Flat> findBySocietyIdAndStatus(UUID societyId, String status);
 

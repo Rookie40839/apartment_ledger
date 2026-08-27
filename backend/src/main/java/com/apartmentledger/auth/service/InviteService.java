@@ -3,15 +3,13 @@ package com.apartmentledger.auth.service;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
+import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.nio.charset.StandardCharsets;
-import java.security.MessageDigest;
-import java.security.NoSuchAlgorithmException;
 import java.time.Instant;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
@@ -58,7 +56,7 @@ public class InviteService {
 
         // Generate raw token and hash
         String rawToken = UUID.randomUUID().toString();
-        String tokenHash = sha256(rawToken);
+        String tokenHash = HashUtils.sha256(rawToken);
 
         // Pre-assign APT code for resident invites
         String preAssignedAptCode = null;
@@ -159,13 +157,4 @@ public class InviteService {
         log.info("Invite revoked: {} (role: {})", invite.getEmail(), invite.getTargetRole());
     }
 
-    private String sha256(String input) {
-        try {
-            MessageDigest digest = MessageDigest.getInstance("SHA-256");
-            byte[] hash = digest.digest(input.getBytes(StandardCharsets.UTF_8));
-            return HexFormat.of().formatHex(hash);
-        } catch (NoSuchAlgorithmException e) {
-            throw new IllegalStateException("SHA-256 not available", e);
-        }
-    }
 }

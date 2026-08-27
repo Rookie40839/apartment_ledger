@@ -60,6 +60,7 @@ app:
     yellow-threshold-m: 1000
 
   aws:
+    enabled: ${APP_AWS_ENABLED:false}
     region: ${AWS_REGION:eu-north-1}
     s3:
       bucket-name: ${AWS_S3_BUCKET:apartment-ledger-docs-dev}
