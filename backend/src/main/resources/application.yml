@@ -4,7 +4,7 @@ spring:
 
   # --- DataSource ---
   datasource:
-    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5432}/${POSTGRES_DB:apartmentledger}
+    url: jdbc:postgresql://${POSTGRES_HOST:localhost}:${POSTGRES_PORT:5433}/${POSTGRES_DB:apartmentledger}
     username: ${POSTGRES_USER:aluser}
     password: ${POSTGRES_PASSWORD:alpass123}
     driver-class-name: org.postgresql.Driver

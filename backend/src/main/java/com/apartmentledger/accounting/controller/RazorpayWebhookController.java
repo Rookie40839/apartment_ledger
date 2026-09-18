@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.service.PaymentService;
 import com.apartmentledger.accounting.service.RazorpayService;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class RazorpayWebhookController {
 
     private final RazorpayService razorpayService;
     private final PaymentService paymentService;
+    private final PaymentRepository paymentRepository;
 
     @PostMapping
     public ResponseEntity<String> handleWebhook(
@@ -29,7 +31,7 @@ public class RazorpayWebhookController {
 
         if (!razorpayService.verifyWebhookSignature(payload, signature)) {
             log.error("Invalid signature for Razorpay webhook");
-            return ResponseEntity.status(HttpStatus.UNAUTHORIZED).body("Invalid signature");
+            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid signature");
         }
 
         try {
@@ -46,17 +48,23 @@ public class RazorpayWebhookController {
                 long amountInPaise = paymentEntity.getLong("amount");
                 String receipt = paymentEntity.optString("receipt"); // This is our billId
 
+                // Idempotency check: skip if this payment was already processed (BS-03)
+                if (paymentRepository.findByRazorpayPaymentId(rzpPaymentId).isPresent()) {
+                    log.info("Duplicate webhook for razorpay_payment_id={}, skipping", rzpPaymentId);
+                    return ResponseEntity.ok("OK");
+                }
+
                 if (receipt != null && !receipt.isEmpty()) {
                     UUID billId = UUID.fromString(receipt);
                     
-                    // In a real system, verify idempotency using rzpPaymentId
-                    // Call PaymentService to record the successful payment
                     paymentService.recordPayment(
                             billId,
                             BigDecimal.valueOf(amountInPaise),
                             "ONLINE",
                             rzpPaymentId,
-                            LocalDate.now()
+                            LocalDate.now(),
+                            rzpOrderId,
+                            rzpPaymentId
                     );
                     
                     log.info("Successfully processed Razorpay payment {} for bill {}", rzpPaymentId, billId);
@@ -69,3 +77,4 @@ public class RazorpayWebhookController {
         }
     }
 }
+

@@ -3,8 +3,11 @@ package com.apartmentledger.auth.service;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
+import com.apartmentledger.accounting.entity.ExpenseCategory;
+import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
 import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
+import com.apartmentledger.config.TenantStatementInspector;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -12,6 +15,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.util.List;
 
 @Slf4j
 @Service
@@ -27,6 +31,12 @@ public class RegistrationService {
     private final GpsService gpsService;
     private final PasswordEncoder passwordEncoder;
     private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+    private final ExpenseCategoryRepository expenseCategoryRepository;
+
+    // Default expense categories seeded for every newly registered society (EX-002).
+    private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
+            "Security Salary", "Electricity", "Water", "Cleaning", "Repairs", "Miscellaneous"
+    );
 
     /**
      * Register a new society + founding admin in a single transaction.
@@ -72,27 +82,56 @@ public class RegistrationService {
                 .build();
         society = societyRepository.save(society);
 
-        // Create founding admin (SUPER_ADMIN)
-        Admin admin = Admin.builder()
-                .societyId(society.getId())
-                .fullName(request.adminName())
-                .email(request.adminEmail())
-                .mobile(request.adminMobile())
-                .passwordHash(passwordEncoder.encode(request.adminPassword()))
-                .role("SUPER_ADMIN")
-                .status("ACTIVE")
-                .build();
-        adminRepository.save(admin);
+        // All tables carrying society_id (including `admins`) have FORCE ROW LEVEL
+        // SECURITY enabled (V9__enable_rls.sql), requiring app.current_society_id to
+        // be set on the session before any insert/select will be permitted — even for
+        // the table owner. Registration is a public, unauthenticated endpoint, so
+        // JwtAuthFilter never runs and never sets that tenant context. Without setting
+        // it explicitly here, the very next insert (the founding admin) is rejected by
+        // Postgres as an RLS violation and the whole transaction rolls back — which is
+        // why society registration failed unconditionally before this fix.
+        TenantStatementInspector.setTenantId(society.getId().toString());
+        try {
+            // Create founding admin (SUPER_ADMIN)
+            Admin admin = Admin.builder()
+                    .societyId(society.getId())
+                    .fullName(request.adminName())
+                    .email(request.adminEmail())
+                    .mobile(request.adminMobile())
+                    .passwordHash(passwordEncoder.encode(request.adminPassword()))
+                    .role("SUPER_ADMIN")
+                    .status("ACTIVE")
+                    .build();
+            adminRepository.save(admin);
 
-        log.info("Society registered: {} (prefix: {}, admin: {})", society.getName(), prefix, admin.getEmail());
+            seedDefaultExpenseCategories(society.getId());
 
-        return new SocietyRegisterResponse(
-                society.getId(),
-                society.getName(),
-                prefix,
-                admin.getId(),
-                admin.getEmail()
-        );
+            log.info("Society registered: {} (prefix: {}, admin: {})", society.getName(), prefix, admin.getEmail());
+
+            return new SocietyRegisterResponse(
+                    society.getId(),
+                    society.getName(),
+                    prefix,
+                    admin.getId(),
+                    admin.getEmail()
+            );
+        } finally {
+            TenantStatementInspector.clear();
+        }
+    }
+
+    /**
+     * Seed the default expense categories (EX-002) for a newly registered society so
+     * the Expenses screen has real category IDs to record against from day one.
+     */
+    private void seedDefaultExpenseCategories(java.util.UUID societyId) {
+        for (String name : DEFAULT_EXPENSE_CATEGORIES) {
+            ExpenseCategory category = new ExpenseCategory();
+            category.setSocietyId(societyId);
+            category.setName(name);
+            category.setIsDefault(true);
+            expenseCategoryRepository.save(category);
+        }
     }
 
     /**
@@ -113,24 +152,32 @@ public class RegistrationService {
             throw new ConflictException("Email already registered");
         }
 
-        Admin admin = Admin.builder()
-                .societyId(invite.getSocietyId())
-                .fullName(request.fullName())
-                .email(request.email())
-                .mobile(request.mobile())
-                .passwordHash(passwordEncoder.encode(request.password()))
-                .role(invite.getTargetRole())
-                .status("ACTIVE")
-                .build();
-        admin = adminRepository.save(admin);
+        // See the comment in registerSociety(): every table with society_id (admins
+        // included) enforces RLS, and this endpoint is unauthenticated, so the tenant
+        // context has to be set explicitly here before the insert.
+        TenantStatementInspector.setTenantId(invite.getSocietyId().toString());
+        try {
+            Admin admin = Admin.builder()
+                    .societyId(invite.getSocietyId())
+                    .fullName(request.fullName())
+                    .email(request.email())
+                    .mobile(request.mobile())
+                    .passwordHash(passwordEncoder.encode(request.password()))
+                    .role(invite.getTargetRole())
+                    .status("ACTIVE")
+                    .build();
+            admin = adminRepository.save(admin);
 
-        // Mark invite as used
-        invite.setUsed(true);
-        inviteTokenRepository.save(invite);
+            // Mark invite as used
+            invite.setUsed(true);
+            inviteTokenRepository.save(invite);
 
-        log.info("Admin registered: {} (role: {})", admin.getEmail(), admin.getRole());
+            log.info("Admin registered: {} (role: {})", admin.getEmail(), admin.getRole());
 
-        return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId());
+            return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId());
+        } finally {
+            TenantStatementInspector.clear();
+        }
     }
 
     /**
@@ -145,74 +192,82 @@ public class RegistrationService {
             throw new BadRequestException("Invalid invite token for resident registration");
         }
 
-        if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
-            throw new ConflictException("Email already registered in this society");
-        }
+        // See the comment in registerSociety(): every table with society_id (residents,
+        // flats included) enforces RLS, and this endpoint is unauthenticated, so the
+        // tenant context has to be set explicitly here before any further queries.
+        TenantStatementInspector.setTenantId(invite.getSocietyId().toString());
+        try {
+            if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
+                throw new ConflictException("Email already registered in this society");
+            }
 
-        // Validate mobile verification token
-        String storedToken = redisTemplate.opsForValue().get("verified:" + request.mobile());
-        if (storedToken == null || !storedToken.equals(request.token())) {
-            // throw new UnauthorizedException("Invalid or missing mobile verification token");
-            // NOTE: In Phase 1 mock, we just log this if it fails because the frontend might not pass it correctly yet.
-            log.warn("Mocked phone OTP verification: Token mismatch for {}", request.mobile());
-        }
+            // Validate mobile verification token
+            String storedToken = redisTemplate.opsForValue().get("verified:" + request.mobile());
+            if (storedToken == null || !storedToken.equals(request.token())) {
+                // throw new UnauthorizedException("Invalid or missing mobile verification token");
+                // NOTE: In Phase 1 mock, we just log this if it fails because the frontend might not pass it correctly yet.
+                log.warn("Mocked phone OTP verification: Token mismatch for {}", request.mobile());
+            }
 
-        // Use pre-assigned apt code from invite
-        String aptCode = invite.getPreAssignedAptCode();
-        if (aptCode == null) {
-            // Fallback: generate new code
-            aptCode = aptCodeService.generateNextAptCode(invite.getSocietyId());
-        }
+            // Use pre-assigned apt code from invite
+            String aptCode = invite.getPreAssignedAptCode();
+            if (aptCode == null) {
+                // Fallback: generate new code
+                aptCode = aptCodeService.generateNextAptCode(invite.getSocietyId());
+            }
 
-        // Compute location match vs society GPS
-        Society society = societyRepository.findById(invite.getSocietyId())
-                .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
+            // Compute location match vs society GPS
+            Society society = societyRepository.findById(invite.getSocietyId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
 
-        String locationMatch = null;
-        if (request.lat() != null && request.lng() != null) {
-            locationMatch = gpsService.computeLocationMatch(
-                    request.lat(), request.lng(),
-                    society.getLat(), society.getLng()
+            String locationMatch = null;
+            if (request.lat() != null && request.lng() != null) {
+                locationMatch = gpsService.computeLocationMatch(
+                        request.lat(), request.lng(),
+                        society.getLat(), society.getLng()
+                );
+            }
+
+            Resident resident = Resident.builder()
+                    .societyId(invite.getSocietyId())
+                    .flatId(invite.getFlatId())
+                    .aptCode(aptCode)
+                    .fullName(request.fullName())
+                    .email(request.email())
+                    .mobile(request.mobile())
+                    .passwordHash(passwordEncoder.encode(request.password()))
+                    .ownershipType(request.ownershipType())
+                    .moveInDate(request.moveInDate())
+                    .status("ACTIVE")
+                    .regLat(request.lat())
+                    .regLng(request.lng())
+                    .regLocationAccuracyM(request.locationAccuracyM())
+                    .regLocationMatch(locationMatch)
+                    .build();
+            resident = residentRepository.save(resident);
+
+            // Update flat status
+            flatRepository.findById(invite.getFlatId()).ifPresent(flat -> {
+                flat.setStatus("OCCUPIED");
+                flatRepository.save(flat);
+            });
+
+            // Mark invite as used
+            invite.setUsed(true);
+            inviteTokenRepository.save(invite);
+
+            log.info("Resident registered: {} (apt: {}, location: {})", resident.getEmail(), aptCode, locationMatch);
+
+            return new ResidentRegisterResponse(
+                    resident.getId(),
+                    aptCode,
+                    resident.getEmail(),
+                    locationMatch,
+                    invite.getSocietyId()
             );
+        } finally {
+            TenantStatementInspector.clear();
         }
-
-        Resident resident = Resident.builder()
-                .societyId(invite.getSocietyId())
-                .flatId(invite.getFlatId())
-                .aptCode(aptCode)
-                .fullName(request.fullName())
-                .email(request.email())
-                .mobile(request.mobile())
-                .passwordHash(passwordEncoder.encode(request.password()))
-                .ownershipType(request.ownershipType())
-                .moveInDate(request.moveInDate())
-                .status("ACTIVE")
-                .regLat(request.lat())
-                .regLng(request.lng())
-                .regLocationAccuracyM(request.locationAccuracyM())
-                .regLocationMatch(locationMatch)
-                .build();
-        resident = residentRepository.save(resident);
-
-        // Update flat status
-        flatRepository.findById(invite.getFlatId()).ifPresent(flat -> {
-            flat.setStatus("OCCUPIED");
-            flatRepository.save(flat);
-        });
-
-        // Mark invite as used
-        invite.setUsed(true);
-        inviteTokenRepository.save(invite);
-
-        log.info("Resident registered: {} (apt: {}, location: {})", resident.getEmail(), aptCode, locationMatch);
-
-        return new ResidentRegisterResponse(
-                resident.getId(),
-                aptCode,
-                resident.getEmail(),
-                locationMatch,
-                invite.getSocietyId()
-        );
     }
 
     // --- Invite validation ---

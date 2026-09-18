@@ -1,0 +1,1294 @@
+diff --git a/frontend/src/layouts/AdminLayout.tsx b/frontend/src/layouts/AdminLayout.tsx
+index b74c9ca..e1b03c5 100644
+--- a/frontend/src/layouts/AdminLayout.tsx
++++ b/frontend/src/layouts/AdminLayout.tsx
+@@ -1,12 +1,23 @@
+ import React from 'react';
+-import { Outlet, Link, useNavigate } from 'react-router-dom';
++import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../contexts/AuthContext';
+ import { AdBanner } from '../components/AdBanner';
++import { NotificationBell } from '../components/NotificationBell';
+ 
+ export const AdminLayout: React.FC = () => {
+   const { logout, role } = useAuth();
+   const navigate = useNavigate();
+ 
++  // NavLink's isActive replaces the old hardcoded <Link> styling, which always
++  // painted the Dashboard item as active and every other item as inactive
++  // regardless of the current route.
++  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
++    `flex items-center px-3 py-2 rounded-lg transition-colors ${
++      isActive
++        ? 'bg-[var(--color-primary-800)] text-white'
++        : 'text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)]'
++    }`;
++
+   const handleLogout = () => {
+     logout();
+     navigate('/login');
+@@ -27,91 +38,91 @@ export const AdminLayout: React.FC = () => {
+         </div>
+         
+         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+-          <Link to="/admin/dashboard" className="flex items-center px-3 py-2 bg-[var(--color-primary-800)] text-white rounded-lg transition-colors hover:bg-[var(--color-primary-700)]">
++          <NavLink to="/admin/dashboard" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+             </svg>
+             Dashboard
+-          </Link>
+-          <Link to="/admin/flats" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/flats" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
+             </svg>
+             Flats
+-          </Link>
+-          <Link to="/admin/invites" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/invites" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z" />
+             </svg>
+             Invites
+-          </Link>
+-          <Link to="/admin/billing/generate" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/billing/generate" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
+             </svg>
+             Generate Bills
+-          </Link>
+-          <Link to="/admin/billing/manage" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/billing/manage" className={navLinkClass}>
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z" />
+             </svg>
+             Manage Bills
+-          </Link>
+-          <Link to="/admin/ledger" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/ledger" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+             </svg>
+             Society Ledger
+-          </Link>
+-          <Link to="/admin/accounting/expenses" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/accounting/expenses" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+             </svg>
+             Expenses
+-          </Link>
+-          <Link to="/admin/accounting/payments/record" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/accounting/payments/record" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z" />
+             </svg>
+             Record Payment
+-          </Link>
+-          <Link to="/admin/accounting/reports" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/accounting/reports" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+             </svg>
+             Accounting Reports
+-          </Link>
+-          <Link to="/admin/community" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/community" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
+             </svg>
+             Community
+-          </Link>
+-          <Link to="/admin/helpdesk" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/helpdesk" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+             </svg>
+             Helpdesk
+-          </Link>
+-          <Link to="/admin/documents" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/documents" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+             </svg>
+             Documents
+-          </Link>
+-          <Link to="/admin/settings" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/settings" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.065 2.572c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.572 1.065c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.065-2.572c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z" />
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 12a3 3 0 11-6 0 3 3 0 016 0z" />
+             </svg>
+             Settings
+-          </Link>
+-          <Link to="/admin/audit" className="flex items-center px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/admin/audit" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12l2 2 4-4m5.618-4.016A11.955 11.955 0 0112 2.944a11.955 11.955 0 01-8.618 3.04A12.02 12.02 0 003 9c0 5.591 3.824 10.29 9 11.622 5.176-1.332 9-6.03 9-11.622 0-1.042-.133-2.052-.382-3.016z" />
+             </svg>
+             Audit Log
+-          </Link>
++          </NavLink>
+         </nav>
+ 
+         <div className="p-4 border-t border-[var(--color-primary-800)]">
+@@ -132,11 +143,7 @@ export const AdminLayout: React.FC = () => {
+         {/* Top Header */}
+         <header className="h-16 bg-white border-b border-[var(--color-neutral-200)] flex items-center justify-end px-6 shrink-0">
+           <div className="flex items-center gap-4">
+-            <button className="text-[var(--color-neutral-400)] hover:text-[var(--color-primary-600)] transition-colors">
+-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+-              </svg>
+-            </button>
++            <NotificationBell />
+             <div className="w-8 h-8 rounded-full bg-[var(--color-primary-100)] text-[var(--color-primary-700)] flex items-center justify-center font-bold text-sm">
+               AD
+             </div>
+diff --git a/frontend/src/layouts/ResidentLayout.tsx b/frontend/src/layouts/ResidentLayout.tsx
+index 747bc25..0eccea5 100644
+--- a/frontend/src/layouts/ResidentLayout.tsx
++++ b/frontend/src/layouts/ResidentLayout.tsx
+@@ -1,12 +1,21 @@
+ import React from 'react';
+-import { Outlet, Link, useNavigate } from 'react-router-dom';
++import { Outlet, NavLink, useNavigate } from 'react-router-dom';
+ import { useAuth } from '../contexts/AuthContext';
+ import { AdBanner } from '../components/AdBanner';
++import { NotificationBell } from '../components/NotificationBell';
+ 
+ export const ResidentLayout: React.FC = () => {
+   const { logout } = useAuth();
+   const navigate = useNavigate();
+ 
++  // See AdminLayout.tsx — same hardcoded-active-link bug fixed the same way.
++  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
++    `flex items-center px-3 py-2 rounded-lg transition-colors ${
++      isActive
++        ? 'bg-[var(--color-primary-50)] text-[var(--color-primary-700)] font-medium'
++        : 'text-[var(--color-neutral-600)] hover:text-[var(--color-primary-700)] hover:bg-[var(--color-primary-50)]'
++    }`;
++
+   const handleLogout = () => {
+     logout();
+     navigate('/login');
+@@ -26,36 +35,36 @@ export const ResidentLayout: React.FC = () => {
+         </div>
+         
+         <nav className="flex-1 p-4 space-y-1 overflow-y-auto">
+-          <Link to="/dashboard" className="flex items-center px-3 py-2 bg-[var(--color-primary-50)] text-[var(--color-primary-700)] font-medium rounded-lg transition-colors">
++          <NavLink to="/dashboard" className={navLinkClass}>
+             <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6" />
+             </svg>
+             My Home
+-          </Link>
+-          <Link to="/resident/dues" className="flex items-center px-3 py-2 text-[var(--color-neutral-600)] hover:text-[var(--color-primary-700)] hover:bg-[var(--color-primary-50)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/resident/dues" className={navLinkClass}>
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z" />
+             </svg>
+             My Dues
+-          </Link>
+-          <Link to="/resident/complaints" className="flex items-center px-3 py-2 text-[var(--color-neutral-600)] hover:text-[var(--color-primary-700)] hover:bg-[var(--color-primary-50)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/resident/complaints" className={navLinkClass}>
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z" />
+             </svg>
+             Complaints
+-          </Link>
+-          <Link to="/resident/documents" className="flex items-center px-3 py-2 text-[var(--color-neutral-600)] hover:text-[var(--color-primary-700)] hover:bg-[var(--color-primary-50)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/resident/documents" className={navLinkClass}>
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+             </svg>
+             Documents
+-          </Link>
+-          <Link to="/resident/community" className="flex items-center px-3 py-2 text-[var(--color-neutral-600)] hover:text-[var(--color-primary-700)] hover:bg-[var(--color-primary-50)] rounded-lg transition-colors">
++          </NavLink>
++          <NavLink to="/resident/community" className={navLinkClass}>
+              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M11 5.882V19.24a1.76 1.76 0 01-3.417.592l-2.147-6.15M18 13a3 3 0 100-6M5.436 13.683A4.001 4.001 0 017 6h1.832c4.1 0 7.625-1.234 9.168-3v14c-1.543-1.766-5.067-3-9.168-3H7a3.988 3.988 0 01-1.564-.317z" />
+             </svg>
+             Community
+-          </Link>
++          </NavLink>
+         </nav>
+ 
+         <div className="p-4 border-t border-[var(--color-neutral-200)]">
+@@ -79,12 +88,7 @@ export const ResidentLayout: React.FC = () => {
+             <span className="inline-flex items-center px-2.5 py-0.5 rounded-md text-sm font-medium bg-[var(--color-accent-100)] text-[var(--color-accent-800)] font-mono border border-[var(--color-accent-200)] shadow-sm">
+               APT: GRE0001
+             </span>
+-            <button className="text-[var(--color-neutral-400)] hover:text-[var(--color-primary-600)] transition-colors relative">
+-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
+-              </svg>
+-              <span className="absolute top-0 right-0 block h-2 w-2 rounded-full ring-2 ring-white bg-red-500"></span>
+-            </button>
++            <NotificationBell />
+             <div className="w-9 h-9 rounded-full bg-[var(--color-primary-100)] text-[var(--color-primary-700)] flex items-center justify-center font-bold text-sm border-2 border-[var(--color-primary-200)]">
+               RE
+             </div>
+diff --git a/frontend/src/pages/admin/FlatManagement.tsx b/frontend/src/pages/admin/FlatManagement.tsx
+index 8aa7c8d..157829e 100644
+--- a/frontend/src/pages/admin/FlatManagement.tsx
++++ b/frontend/src/pages/admin/FlatManagement.tsx
+@@ -3,6 +3,15 @@ import api from '../../services/api';
+ import { Button } from '../../components/ui/Button';
+ import { Input } from '../../components/ui/Input';
+ 
++interface FlatResident {
++  id: string;
++  fullName: string;
++  email: string;
++  aptCode: string;
++  ownershipType: string;
++  status: string;
++}
++
+ interface Flat {
+   id: string;
+   flatNumber: string;
+@@ -10,6 +19,7 @@ interface Flat {
+   floor: number;
+   status: string;
+   createdAt: string;
++  residents: FlatResident[];
+ }
+ 
+ export const FlatManagement: React.FC = () => {
+@@ -115,6 +125,7 @@ export const FlatManagement: React.FC = () => {
+                 <th className="py-3 px-4 font-medium">Block</th>
+                 <th className="py-3 px-4 font-medium">Floor</th>
+                 <th className="py-3 px-4 font-medium">Status</th>
++                <th className="py-3 px-4 font-medium">Resident(s)</th>
+               </tr>
+             </thead>
+             <tbody>
+@@ -128,6 +139,20 @@ export const FlatManagement: React.FC = () => {
+                       {flat.status}
+                     </span>
+                   </td>
++                  <td className="py-3 px-4">
++                    {flat.residents && flat.residents.length > 0 ? (
++                      <div className="space-y-1">
++                        {flat.residents.map(r => (
++                          <div key={r.id} className="text-xs">
++                            <span className="font-medium text-[var(--color-neutral-900)]">{r.fullName}</span>
++                            <span className="text-[var(--color-neutral-500)]"> ({r.ownershipType}, {r.aptCode})</span>
++                          </div>
++                        ))}
++                      </div>
++                    ) : (
++                      <span className="text-xs text-[var(--color-neutral-400)]">No resident mapped</span>
++                    )}
++                  </td>
+                 </tr>
+               ))}
+             </tbody>
+diff --git a/frontend/src/pages/admin/Expenses.tsx b/frontend/src/pages/admin/Expenses.tsx
+index c44412a..f3751dd 100644
+--- a/frontend/src/pages/admin/Expenses.tsx
++++ b/frontend/src/pages/admin/Expenses.tsx
+@@ -4,15 +4,24 @@ import { Button } from '../../components/ui/Button';
+ import { Input } from '../../components/ui/Input';
+ import { Modal } from '../../components/ui/Modal';
+ 
++interface ExpenseCategory {
++  id: string;
++  name: string;
++}
++
+ export const Expenses: React.FC = () => {
+   const { societyId, token } = useAuth();
+   const [expenses, setExpenses] = useState<any[]>([]);
++  const [categories, setCategories] = useState<ExpenseCategory[]>([]);
+   const [loading, setLoading] = useState(true);
+   const [error, setError] = useState('');
+   
+   const [isModalOpen, setIsModalOpen] = useState(false);
++  // categoryId used to be hardcoded to a fake UUID that no society ever actually
++  // had a row for, so every "Add Expense" failed an FK constraint on the backend.
++  // It's now populated from the real categories fetched below.
+   const [formData, setFormData] = useState({
+-    categoryId: '00000000-0000-0000-0000-000000000001', // Mock category
++    categoryId: '',
+     expenseDate: new Date().toISOString().split('T')[0],
+     amount: '',
+     vendor: '',
+@@ -36,14 +45,36 @@ export const Expenses: React.FC = () => {
+     }
+   };
+ 
++  const fetchCategories = async () => {
++    try {
++      const response = await fetch(`/api/admin/accounting/expenses/categories`, {
++        headers: { 'Authorization': `Bearer ${token}` }
++      });
++      if (!response.ok) throw new Error('Failed to fetch expense categories');
++      const data: ExpenseCategory[] = await response.json();
++      setCategories(data);
++      setFormData(prev => (prev.categoryId ? prev : { ...prev, categoryId: data[0]?.id || '' }));
++    } catch (err: any) {
++      setError(err.message);
++    }
++  };
++
+   useEffect(() => {
+-    if (societyId) fetchExpenses();
++    if (societyId) {
++      fetchExpenses();
++      fetchCategories();
++    }
+   }, [societyId]);
+ 
+   const handleSubmit = async (e: React.FormEvent) => {
+     e.preventDefault();
+     setSubmitting(true);
+     try {
++      if (!formData.categoryId) {
++        alert('Please select a category');
++        setSubmitting(false);
++        return;
++      }
+       const payload = {
+         societyId,
+         categoryId: formData.categoryId,
+@@ -130,6 +161,20 @@ export const Expenses: React.FC = () => {
+ 
+       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add Expense">
+         <form onSubmit={handleSubmit} className="space-y-4">
++          <div>
++            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Category</label>
++            <select
++              required
++              value={formData.categoryId}
++              onChange={(e) => setFormData({ ...formData, categoryId: e.target.value })}
++              className="w-full px-4 py-2 bg-[var(--color-neutral-50)] border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent outline-none transition-all"
++            >
++              <option value="" disabled>Select a category</option>
++              {categories.map(c => (
++                <option key={c.id} value={c.id}>{c.name}</option>
++              ))}
++            </select>
++          </div>
+           <div>
+             <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Date</label>
+             <Input
+diff --git a/frontend/src/pages/auth/Login.tsx b/frontend/src/pages/auth/Login.tsx
+index 8a3751d..55bd37d 100644
+--- a/frontend/src/pages/auth/Login.tsx
++++ b/frontend/src/pages/auth/Login.tsx
+@@ -179,29 +179,6 @@ export const Login: React.FC = () => {
+           )}
+         </div>
+       )}
+-
+-      {/* Google SSO Placeholder */}
+-      <div className="mt-8">
+-        <div className="relative">
+-          <div className="absolute inset-0 flex items-center">
+-            <div className="w-full border-t border-[var(--color-neutral-200)]"></div>
+-          </div>
+-          <div className="relative flex justify-center text-sm">
+-            <span className="px-2 bg-white text-[var(--color-neutral-500)]">Or continue with</span>
+-          </div>
+-        </div>
+-        <div className="mt-6">
+-          <button type="button" className="w-full inline-flex justify-center py-2.5 px-4 border border-[var(--color-neutral-300)] rounded-lg shadow-sm bg-white text-sm font-medium text-[var(--color-neutral-700)] hover:bg-[var(--color-neutral-50)] focus:outline-none focus:ring-2 focus:ring-offset-2 focus:ring-[var(--color-primary-500)] transition-colors">
+-            <svg className="w-5 h-5 mr-2" viewBox="0 0 24 24" fill="none" xmlns="http://www.w3.org/2000/svg">
+-              <path d="M22.56 12.25c0-.78-.07-1.53-.2-2.25H12v4.26h5.92c-.26 1.37-1.04 2.53-2.21 3.31v2.77h3.57c2.08-1.92 3.28-4.74 3.28-8.09z" fill="#4285F4"/>
+-              <path d="M12 23c2.97 0 5.46-.98 7.28-2.66l-3.57-2.77c-.98.66-2.23 1.06-3.71 1.06-2.86 0-5.29-1.93-6.16-4.53H2.18v2.84C3.99 20.53 7.7 23 12 23z" fill="#34A853"/>
+-              <path d="M5.84 14.09c-.22-.66-.35-1.36-.35-2.09s.13-1.43.35-2.09V7.07H2.18C1.43 8.55 1 10.22 1 12s.43 3.45 1.18 4.93l2.85-2.22.81-.62z" fill="#FBBC05"/>
+-              <path d="M12 5.38c1.62 0 3.06.56 4.21 1.64l3.15-3.15C17.45 2.09 14.97 1 12 1 7.7 1 3.99 3.47 2.18 7.07l3.66 2.84c.87-2.6 3.3-4.53 6.16-4.53z" fill="#EA4335"/>
+-            </svg>
+-            Google
+-          </button>
+-        </div>
+-      </div>
+     </div>
+   );
+ };
+diff --git a/backend/src/main/java/com/apartmentledger/auth/dto/FlatResponse.java b/backend/src/main/java/com/apartmentledger/auth/dto/FlatResponse.java
+index e9d5cd7..a1eebf7 100644
+--- a/backend/src/main/java/com/apartmentledger/auth/dto/FlatResponse.java
++++ b/backend/src/main/java/com/apartmentledger/auth/dto/FlatResponse.java
+@@ -1,6 +1,7 @@
+ package com.apartmentledger.auth.dto;
+ 
+ import java.time.Instant;
++import java.util.List;
+ import java.util.UUID;
+ 
+ public record FlatResponse(
+@@ -9,5 +10,17 @@ public record FlatResponse(
+         String block,
+         Integer floor,
+         String status,
+-        Instant createdAt
+-) {}
++        Instant createdAt,
++        List<FlatResidentSummary> residents
++) {
++    // Admin's Flat Management screen previously had no way to show who lives where —
++    // Resident.flatId existed in the DB all along, but FlatResponse never surfaced it.
++    public record FlatResidentSummary(
++            UUID id,
++            String fullName,
++            String email,
++            String aptCode,
++            String ownershipType,
++            String status
++    ) {}
++}
+diff --git a/backend/src/main/java/com/apartmentledger/auth/service/FlatService.java b/backend/src/main/java/com/apartmentledger/auth/service/FlatService.java
+index 9484c79..d7333c4 100644
+--- a/backend/src/main/java/com/apartmentledger/auth/service/FlatService.java
++++ b/backend/src/main/java/com/apartmentledger/auth/service/FlatService.java
+@@ -64,13 +64,19 @@ public class FlatService {
+     }
+ 
+     private FlatResponse toResponse(Flat flat) {
++        List<FlatResponse.FlatResidentSummary> residents = residentRepository.findByFlatId(flat.getId()).stream()
++                .map(r -> new FlatResponse.FlatResidentSummary(
++                        r.getId(), r.getFullName(), r.getEmail(), r.getAptCode(), r.getOwnershipType(), r.getStatus()))
++                .collect(Collectors.toList());
++
+         return new FlatResponse(
+                 flat.getId(),
+                 flat.getFlatNumber(),
+                 flat.getBlock(),
+                 flat.getFloor(),
+                 flat.getStatus(),
+-                flat.getCreatedAt()
++                flat.getCreatedAt(),
++                residents
+         );
+     }
+ 
+diff --git a/backend/src/main/java/com/apartmentledger/auth/service/RegistrationService.java b/backend/src/main/java/com/apartmentledger/auth/service/RegistrationService.java
+index bf557d6..eb6982f 100644
+--- a/backend/src/main/java/com/apartmentledger/auth/service/RegistrationService.java
++++ b/backend/src/main/java/com/apartmentledger/auth/service/RegistrationService.java
+@@ -3,8 +3,11 @@ package com.apartmentledger.auth.service;
+ import com.apartmentledger.auth.dto.*;
+ import com.apartmentledger.auth.entity.*;
+ import com.apartmentledger.auth.repository.*;
++import com.apartmentledger.accounting.entity.ExpenseCategory;
++import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
+ import com.apartmentledger.common.HashUtils;
+ import com.apartmentledger.common.exception.*;
++import com.apartmentledger.config.TenantStatementInspector;
+ import lombok.RequiredArgsConstructor;
+ import lombok.extern.slf4j.Slf4j;
+ import org.springframework.security.crypto.password.PasswordEncoder;
+@@ -12,6 +15,7 @@ import org.springframework.stereotype.Service;
+ import org.springframework.transaction.annotation.Transactional;
+ 
+ import java.math.BigDecimal;
++import java.util.List;
+ 
+ @Slf4j
+ @Service
+@@ -27,6 +31,12 @@ public class RegistrationService {
+     private final GpsService gpsService;
+     private final PasswordEncoder passwordEncoder;
+     private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
++    private final ExpenseCategoryRepository expenseCategoryRepository;
++
++    // Default expense categories seeded for every newly registered society (EX-002).
++    private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
++            "Security Salary", "Electricity", "Water", "Cleaning", "Repairs", "Miscellaneous"
++    );
+ 
+     /**
+      * Register a new society + founding admin in a single transaction.
+@@ -72,27 +82,56 @@ public class RegistrationService {
+                 .build();
+         society = societyRepository.save(society);
+ 
+-        // Create founding admin (SUPER_ADMIN)
+-        Admin admin = Admin.builder()
+-                .societyId(society.getId())
+-                .fullName(request.adminName())
+-                .email(request.adminEmail())
+-                .mobile(request.adminMobile())
+-                .passwordHash(passwordEncoder.encode(request.adminPassword()))
+-                .role("SUPER_ADMIN")
+-                .status("ACTIVE")
+-                .build();
+-        adminRepository.save(admin);
+-
+-        log.info("Society registered: {} (prefix: {}, admin: {})", society.getName(), prefix, admin.getEmail());
++        // All tables carrying society_id (including `admins`) have FORCE ROW LEVEL
++        // SECURITY enabled (V9__enable_rls.sql), requiring app.current_society_id to
++        // be set on the session before any insert/select will be permitted — even for
++        // the table owner. Registration is a public, unauthenticated endpoint, so
++        // JwtAuthFilter never runs and never sets that tenant context. Without setting
++        // it explicitly here, the very next insert (the founding admin) is rejected by
++        // Postgres as an RLS violation and the whole transaction rolls back — which is
++        // why society registration failed unconditionally before this fix.
++        TenantStatementInspector.setTenantId(society.getId().toString());
++        try {
++            // Create founding admin (SUPER_ADMIN)
++            Admin admin = Admin.builder()
++                    .societyId(society.getId())
++                    .fullName(request.adminName())
++                    .email(request.adminEmail())
++                    .mobile(request.adminMobile())
++                    .passwordHash(passwordEncoder.encode(request.adminPassword()))
++                    .role("SUPER_ADMIN")
++                    .status("ACTIVE")
++                    .build();
++            adminRepository.save(admin);
++
++            seedDefaultExpenseCategories(society.getId());
++
++            log.info("Society registered: {} (prefix: {}, admin: {})", society.getName(), prefix, admin.getEmail());
++
++            return new SocietyRegisterResponse(
++                    society.getId(),
++                    society.getName(),
++                    prefix,
++                    admin.getId(),
++                    admin.getEmail()
++            );
++        } finally {
++            TenantStatementInspector.clear();
++        }
++    }
+ 
+-        return new SocietyRegisterResponse(
+-                society.getId(),
+-                society.getName(),
+-                prefix,
+-                admin.getId(),
+-                admin.getEmail()
+-        );
++    /**
++     * Seed the default expense categories (EX-002) for a newly registered society so
++     * the Expenses screen has real category IDs to record against from day one.
++     */
++    private void seedDefaultExpenseCategories(java.util.UUID societyId) {
++        for (String name : DEFAULT_EXPENSE_CATEGORIES) {
++            ExpenseCategory category = new ExpenseCategory();
++            category.setSocietyId(societyId);
++            category.setName(name);
++            category.setIsDefault(true);
++            expenseCategoryRepository.save(category);
++        }
+     }
+ 
+     /**
+@@ -113,24 +152,32 @@ public class RegistrationService {
+             throw new ConflictException("Email already registered");
+         }
+ 
+-        Admin admin = Admin.builder()
+-                .societyId(invite.getSocietyId())
+-                .fullName(request.fullName())
+-                .email(request.email())
+-                .mobile(request.mobile())
+-                .passwordHash(passwordEncoder.encode(request.password()))
+-                .role(invite.getTargetRole())
+-                .status("ACTIVE")
+-                .build();
+-        admin = adminRepository.save(admin);
+-
+-        // Mark invite as used
+-        invite.setUsed(true);
+-        inviteTokenRepository.save(invite);
+-
+-        log.info("Admin registered: {} (role: {})", admin.getEmail(), admin.getRole());
+-
+-        return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId());
++        // See the comment in registerSociety(): every table with society_id (admins
++        // included) enforces RLS, and this endpoint is unauthenticated, so the tenant
++        // context has to be set explicitly here before the insert.
++        TenantStatementInspector.setTenantId(invite.getSocietyId().toString());
++        try {
++            Admin admin = Admin.builder()
++                    .societyId(invite.getSocietyId())
++                    .fullName(request.fullName())
++                    .email(request.email())
++                    .mobile(request.mobile())
++                    .passwordHash(passwordEncoder.encode(request.password()))
++                    .role(invite.getTargetRole())
++                    .status("ACTIVE")
++                    .build();
++            admin = adminRepository.save(admin);
++
++            // Mark invite as used
++            invite.setUsed(true);
++            inviteTokenRepository.save(invite);
++
++            log.info("Admin registered: {} (role: {})", admin.getEmail(), admin.getRole());
++
++            return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId());
++        } finally {
++            TenantStatementInspector.clear();
++        }
+     }
+ 
+     /**
+@@ -145,74 +192,82 @@ public class RegistrationService {
+             throw new BadRequestException("Invalid invite token for resident registration");
+         }
+ 
+-        if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
+-            throw new ConflictException("Email already registered in this society");
+-        }
++        // See the comment in registerSociety(): every table with society_id (residents,
++        // flats included) enforces RLS, and this endpoint is unauthenticated, so the
++        // tenant context has to be set explicitly here before any further queries.
++        TenantStatementInspector.setTenantId(invite.getSocietyId().toString());
++        try {
++            if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
++                throw new ConflictException("Email already registered in this society");
++            }
+ 
+-        // Validate mobile verification token
+-        String storedToken = redisTemplate.opsForValue().get("verified:" + request.mobile());
+-        if (storedToken == null || !storedToken.equals(request.token())) {
+-            // throw new UnauthorizedException("Invalid or missing mobile verification token");
+-            // NOTE: In Phase 1 mock, we just log this if it fails because the frontend might not pass it correctly yet.
+-            log.warn("Mocked phone OTP verification: Token mismatch for {}", request.mobile());
+-        }
++            // Validate mobile verification token
++            String storedToken = redisTemplate.opsForValue().get("verified:" + request.mobile());
++            if (storedToken == null || !storedToken.equals(request.token())) {
++                // throw new UnauthorizedException("Invalid or missing mobile verification token");
++                // NOTE: In Phase 1 mock, we just log this if it fails because the frontend might not pass it correctly yet.
++                log.warn("Mocked phone OTP verification: Token mismatch for {}", request.mobile());
++            }
+ 
+-        // Use pre-assigned apt code from invite
+-        String aptCode = invite.getPreAssignedAptCode();
+-        if (aptCode == null) {
+-            // Fallback: generate new code
+-            aptCode = aptCodeService.generateNextAptCode(invite.getSocietyId());
+-        }
++            // Use pre-assigned apt code from invite
++            String aptCode = invite.getPreAssignedAptCode();
++            if (aptCode == null) {
++                // Fallback: generate new code
++                aptCode = aptCodeService.generateNextAptCode(invite.getSocietyId());
++            }
++
++            // Compute location match vs society GPS
++            Society society = societyRepository.findById(invite.getSocietyId())
++                    .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
+ 
+-        // Compute location match vs society GPS
+-        Society society = societyRepository.findById(invite.getSocietyId())
+-                .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
++            String locationMatch = null;
++            if (request.lat() != null && request.lng() != null) {
++                locationMatch = gpsService.computeLocationMatch(
++                        request.lat(), request.lng(),
++                        society.getLat(), society.getLng()
++                );
++            }
+ 
+-        String locationMatch = null;
+-        if (request.lat() != null && request.lng() != null) {
+-            locationMatch = gpsService.computeLocationMatch(
+-                    request.lat(), request.lng(),
+-                    society.getLat(), society.getLng()
++            Resident resident = Resident.builder()
++                    .societyId(invite.getSocietyId())
++                    .flatId(invite.getFlatId())
++                    .aptCode(aptCode)
++                    .fullName(request.fullName())
++                    .email(request.email())
++                    .mobile(request.mobile())
++                    .passwordHash(passwordEncoder.encode(request.password()))
++                    .ownershipType(request.ownershipType())
++                    .moveInDate(request.moveInDate())
++                    .status("ACTIVE")
++                    .regLat(request.lat())
++                    .regLng(request.lng())
++                    .regLocationAccuracyM(request.locationAccuracyM())
++                    .regLocationMatch(locationMatch)
++                    .build();
++            resident = residentRepository.save(resident);
++
++            // Update flat status
++            flatRepository.findById(invite.getFlatId()).ifPresent(flat -> {
++                flat.setStatus("OCCUPIED");
++                flatRepository.save(flat);
++            });
++
++            // Mark invite as used
++            invite.setUsed(true);
++            inviteTokenRepository.save(invite);
++
++            log.info("Resident registered: {} (apt: {}, location: {})", resident.getEmail(), aptCode, locationMatch);
++
++            return new ResidentRegisterResponse(
++                    resident.getId(),
++                    aptCode,
++                    resident.getEmail(),
++                    locationMatch,
++                    invite.getSocietyId()
+             );
++        } finally {
++            TenantStatementInspector.clear();
+         }
+-
+-        Resident resident = Resident.builder()
+-                .societyId(invite.getSocietyId())
+-                .flatId(invite.getFlatId())
+-                .aptCode(aptCode)
+-                .fullName(request.fullName())
+-                .email(request.email())
+-                .mobile(request.mobile())
+-                .passwordHash(passwordEncoder.encode(request.password()))
+-                .ownershipType(request.ownershipType())
+-                .moveInDate(request.moveInDate())
+-                .status("ACTIVE")
+-                .regLat(request.lat())
+-                .regLng(request.lng())
+-                .regLocationAccuracyM(request.locationAccuracyM())
+-                .regLocationMatch(locationMatch)
+-                .build();
+-        resident = residentRepository.save(resident);
+-
+-        // Update flat status
+-        flatRepository.findById(invite.getFlatId()).ifPresent(flat -> {
+-            flat.setStatus("OCCUPIED");
+-            flatRepository.save(flat);
+-        });
+-
+-        // Mark invite as used
+-        invite.setUsed(true);
+-        inviteTokenRepository.save(invite);
+-
+-        log.info("Resident registered: {} (apt: {}, location: {})", resident.getEmail(), aptCode, locationMatch);
+-
+-        return new ResidentRegisterResponse(
+-                resident.getId(),
+-                aptCode,
+-                resident.getEmail(),
+-                locationMatch,
+-                invite.getSocietyId()
+-        );
+     }
+ 
+     // --- Invite validation ---
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/service/PaymentService.java b/backend/src/main/java/com/apartmentledger/accounting/service/PaymentService.java
+index 635a8fd..2b10ddf 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/service/PaymentService.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/service/PaymentService.java
+@@ -69,7 +69,10 @@ public class PaymentService {
+         }
+         billRepository.save(bill);
+ 
+-        // Record Credit Ledger Entry (Payment Received)
++        // Record the paired ledger entries for the payment: CREDIT bank (cash now
++        // held) and DEBIT accounts receivable (clearing what the flat owed). Only the
++        // CREDIT side was recorded before, which — combined with the unpaired bill
++        // entry — left the trial balance permanently unbalanced.
+         ledgerService.recordEntry(
+                 savedPayment.getSocietyId(),
+                 savedPayment.getFlatId(),
+@@ -82,6 +85,18 @@ public class PaymentService {
+                 savedPayment.getId(),
+                 adminId
+         );
++        ledgerService.recordEntry(
++                savedPayment.getSocietyId(),
++                savedPayment.getFlatId(),
++                savedPayment.getAptCode(),
++                "ACCOUNTS_RECEIVABLE",
++                "DEBIT",
++                savedPayment.getAmountPaise(),
++                "Payment received via " + savedPayment.getPaymentMethod() + (savedPayment.getReferenceId() != null ? " Ref: " + savedPayment.getReferenceId() : ""),
++                "PAYMENT",
++                savedPayment.getId(),
++                adminId
++        );
+ 
+         residentRepository.findByFlatId(savedPayment.getFlatId()).stream().findFirst().ifPresent(resident -> {
+             eventPublisher.publishEvent(new com.apartmentledger.accounting.event.PaymentReceivedEvent(
+@@ -122,7 +137,9 @@ public class PaymentService {
+         else bill.setStatus("PARTIALLY_PAID");
+         billRepository.save(bill);
+         
++        // Paired entries — see recordOfflinePayment() above for why both sides matter.
+         ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "BANK", "CREDIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
++        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "ACCOUNTS_RECEIVABLE", "DEBIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
+         return savedPayment;
+     }
+ }
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java b/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java
+index 9a5155b..70e3822 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/service/ExpenseService.java
+@@ -44,7 +44,9 @@ public class ExpenseService {
+ 
+         expense = expenseRepository.save(expense);
+ 
+-        // Auto-generate Ledger Entry for Expense (Debit)
++        // Paired double-entry: DEBIT the expense account, CREDIT bank (cash paid out).
++        // Previously only the DEBIT side was recorded here, same class of bug as the
++        // unpaired bill/payment entries — see BillingService.generateBills().
+         LedgerEntry entry = ledgerService.recordEntry(
+                 request.getSocietyId(),
+                 null,
+@@ -57,6 +59,18 @@ public class ExpenseService {
+                 expense.getId(),
+                 adminId
+         );
++        ledgerService.recordEntry(
++                request.getSocietyId(),
++                null,
++                null,
++                "BANK",
++                "CREDIT",
++                request.getAmountPaise(),
++                request.getDescription(),
++                "EXPENSE",
++                expense.getId(),
++                adminId
++        );
+ 
+         // Budget check per BS-05 line 1269:
+         // Compare total monthly expenses for category to expense_categories.monthly_budget_paise.
+@@ -95,7 +109,7 @@ public class ExpenseService {
+ 
+         expense.setDeleted(true);
+ 
+-        // Generate Reversal Ledger Entry (Credit)
++        // Generate paired reversal ledger entries (both sides of the original expense)
+         LedgerEntry reversal = ledgerService.recordEntry(
+                 expense.getSocietyId(),
+                 null,
+@@ -108,6 +122,18 @@ public class ExpenseService {
+                 expense.getId(),
+                 adminId
+         );
++        ledgerService.recordEntry(
++                expense.getSocietyId(),
++                null,
++                null,
++                "BANK",
++                "DEBIT",
++                expense.getAmountPaise(),
++                "Reversal of expense: " + reason,
++                "REVERSAL",
++                expense.getId(),
++                adminId
++        );
+ 
+         expense.setReversalLedgerEntryId(reversal.getId());
+         expenseRepository.save(expense);
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/service/BillingService.java b/backend/src/main/java/com/apartmentledger/accounting/service/BillingService.java
+index 3dfc9b7..4838f9a 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/service/BillingService.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/service/BillingService.java
+@@ -91,7 +91,11 @@ public class BillingService {
+ 
+             Bill savedBill = billRepository.save(bill);
+ 
+-            // Create ledger entry
++            // Double-entry pair for the bill: DEBIT the income account (amount now
++            // owed) and CREDIT accounts receivable (amount the flat now owes the
++            // society). Previously only the DEBIT side was recorded, so totalDebits
++            // permanently outran totalCredits on the trial balance by the sum of every
++            // bill ever issued — this pairing is what LD-001 requires.
+             ledgerService.recordEntry(
+                 request.getSocietyId(),
+                 flat.getId(),
+@@ -104,6 +108,18 @@ public class BillingService {
+                 savedBill.getId(),
+                 adminId
+             );
++            ledgerService.recordEntry(
++                request.getSocietyId(),
++                flat.getId(),
++                aptCode,
++                "ACCOUNTS_RECEIVABLE",
++                "CREDIT",
++                amount,
++                "Maintenance bill for " + request.getBillingMonth().getMonth() + " " + request.getBillingMonth().getYear(),
++                "BILL",
++                savedBill.getId(),
++                adminId
++            );
+ 
+             residentRepository.findByFlatId(flat.getId()).stream().findFirst().ifPresent(resident -> {
+                 eventPublisher.publishEvent(new com.apartmentledger.accounting.event.BillGeneratedEvent(
+@@ -145,7 +161,8 @@ public class BillingService {
+         bill.setVoidAt(ZonedDateTime.now());
+         billRepository.save(bill);
+ 
+-        // Reverse the original ledger entries
++        // Reverse the original ledger entries (both sides — see generateBills() for
++        // why the bill now records a paired DEBIT/CREDIT).
+         ledgerService.recordEntry(
+                 bill.getSocietyId(),
+                 bill.getFlatId(),
+@@ -158,13 +175,29 @@ public class BillingService {
+                 bill.getId(),
+                 adminId
+         );
++        ledgerService.recordEntry(
++                bill.getSocietyId(),
++                bill.getFlatId(),
++                bill.getAptCode(),
++                "ACCOUNTS_RECEIVABLE",
++                "DEBIT", // REVERSAL OF CREDIT
++                bill.getBaseAmountPaise(),
++                "Reversal of voided maintenance bill",
++                "BILL_VOID",
++                bill.getId(),
++                adminId
++        );
+ 
+         if (bill.getLateFeePaise() > 0) {
++            // NOTE: account type here is "LATE_FEE" to match the type AccountingScheduler
++            // used when the fee was originally applied (was previously "LATE_FEE_INCOME",
++            // a typo that meant this reversal never actually offset the original entry
++            // in per-account balances).
+             ledgerService.recordEntry(
+                     bill.getSocietyId(),
+                     bill.getFlatId(),
+                     bill.getAptCode(),
+-                    "LATE_FEE_INCOME",
++                    "LATE_FEE",
+                     "CREDIT", // REVERSAL OF DEBIT
+                     bill.getLateFeePaise(),
+                     "Reversal of voided late fee",
+@@ -172,6 +205,18 @@ public class BillingService {
+                     bill.getId(),
+                 adminId
+             );
++            ledgerService.recordEntry(
++                    bill.getSocietyId(),
++                    bill.getFlatId(),
++                    bill.getAptCode(),
++                    "ACCOUNTS_RECEIVABLE",
++                    "DEBIT", // REVERSAL OF CREDIT
++                    bill.getLateFeePaise(),
++                    "Reversal of voided late fee",
++                    "BILL_VOID",
++                    bill.getId(),
++                adminId
++            );
+         }
+     }
+ 
+@@ -218,12 +263,13 @@ public class BillingService {
+         waiver.setWaivedBy(adminId);
+         lateFeeWaiverRepository.save(waiver);
+ 
+-        // Reverse late fee in ledger
++        // Reverse late fee in ledger (both sides — see AccountingScheduler.processLateFees()
++        // for the paired DEBIT/CREDIT recorded when the fee was originally applied).
+         ledgerService.recordEntry(
+                 bill.getSocietyId(),
+                 bill.getFlatId(),
+                 bill.getAptCode(),
+-                "LATE_FEE_INCOME",
++                "LATE_FEE",
+                 "CREDIT",
+                 oldLateFee,
+                 "Waiver of late fee. Reason: " + waiveReason,
+@@ -231,5 +277,17 @@ public class BillingService {
+                 bill.getId(),
+                 adminId
+         );
++        ledgerService.recordEntry(
++                bill.getSocietyId(),
++                bill.getFlatId(),
++                bill.getAptCode(),
++                "ACCOUNTS_RECEIVABLE",
++                "DEBIT",
++                oldLateFee,
++                "Waiver of late fee. Reason: " + waiveReason,
++                "LATE_FEE_WAIVER",
++                bill.getId(),
++                adminId
++        );
+     }
+ }
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/service/AccountingScheduler.java b/backend/src/main/java/com/apartmentledger/accounting/service/AccountingScheduler.java
+index 427fac9..94f7257 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/service/AccountingScheduler.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/service/AccountingScheduler.java
+@@ -87,7 +87,9 @@ public class AccountingScheduler {
+                                 bill.setStatus("OVERDUE");
+                                 billRepository.save(bill);
+ 
+-                                // Record Late Fee in Ledger
++                                // Record Late Fee in Ledger (paired DEBIT/CREDIT — see
++                                // BillingService.generateBills() for why unpaired entries
++                                // broke the trial balance).
+                                 ledgerService.recordEntry(
+                                         societyId,
+                                         bill.getFlatId(),
+@@ -100,6 +102,18 @@ public class AccountingScheduler {
+                                         bill.getId(),
+                                         null // System user
+                                 );
++                                ledgerService.recordEntry(
++                                        societyId,
++                                        bill.getFlatId(),
++                                        bill.getAptCode(),
++                                        "ACCOUNTS_RECEIVABLE",
++                                        "CREDIT",
++                                        lateFee,
++                                        "Late fee applied for " + bill.getBillingMonth(),
++                                        "BILL",
++                                        bill.getId(),
++                                        null // System user
++                                );
+                                 log.info("Applied late fee of {} to bill {}", lateFee, bill.getId());
+                             }
+                         }
+diff --git a/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java b/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java
+index f512a91..acd594e 100644
+--- a/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java
++++ b/backend/src/main/java/com/apartmentledger/accounting/controller/AdminAccountingController.java
+@@ -20,7 +20,9 @@ import com.apartmentledger.accounting.service.PaymentService;
+ import com.apartmentledger.accounting.dto.ExpenseRequest;
+ import com.apartmentledger.accounting.dto.ManualJournalRequest;
+ import com.apartmentledger.accounting.entity.Expense;
++import com.apartmentledger.accounting.entity.ExpenseCategory;
+ import com.apartmentledger.accounting.entity.JournalEntry;
++import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
+ import com.apartmentledger.accounting.service.ExpenseService;
+ import com.apartmentledger.accounting.service.ManualJournalService;
+ import com.apartmentledger.accounting.service.ReportService;
+@@ -57,7 +59,8 @@ public class AdminAccountingController {
+     private final LedgerEntryRepository ledgerEntryRepository;
+     private final BillRepository billRepository;
+     private final PaymentRepository paymentRepository;
+-    private final ExpenseService expenseService;
++    private final ExpenseService expenseService;
++    private final ExpenseCategoryRepository expenseCategoryRepository;
+     private final ManualJournalService manualJournalService;
+     private final ReportService reportService;
+     private final ExcelExportService excelExportService;
+@@ -137,6 +140,32 @@ public class AdminAccountingController {
+         }
+     }
+ 
++    // EXPENSE CATEGORIES
++    // The frontend previously hardcoded a fake categoryId that never existed for any
++    // real society (no expense_categories row -> every "Add Expense" failed the FK
++    // constraint). This endpoint lets it fetch the society's real categories instead;
++    // RegistrationService now seeds the default set (EX-002) when a society registers.
++    private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
++            "Security Salary", "Electricity", "Water", "Cleaning", "Repairs", "Miscellaneous");
++
++    @GetMapping("/expenses/categories")
++    public ResponseEntity<List<ExpenseCategory>> getExpenseCategories(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
++        List<ExpenseCategory> categories = expenseCategoryRepository.findBySocietyId(principal.societyId());
++        if (categories.isEmpty()) {
++            // Defensive fallback for societies registered before this fix (which never
++            // got default categories seeded) so the Expenses screen isn't permanently stuck.
++            for (String name : DEFAULT_EXPENSE_CATEGORIES) {
++                ExpenseCategory category = new ExpenseCategory();
++                category.setSocietyId(principal.societyId());
++                category.setName(name);
++                category.setIsDefault(true);
++                expenseCategoryRepository.save(category);
++            }
++            categories = expenseCategoryRepository.findBySocietyId(principal.societyId());
++        }
++        return ResponseEntity.ok(categories);
++    }
++
+     // EXPENSES
+     @PostMapping("/expenses")
+     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+diff --git a/frontend/src/components/NotificationBell.tsx b/frontend/src/components/NotificationBell.tsx
+new file mode 100644
+index 0000000..c784328
+--- /dev/null
++++ b/frontend/src/components/NotificationBell.tsx
+@@ -0,0 +1,112 @@
++import React, { useEffect, useRef, useState } from 'react';
++import { useNavigate } from 'react-router-dom';
++import api from '../services/api';
++
++interface NotificationItem {
++  id: string;
++  title: string;
++  body: string;
++  link?: string;
++  isRead: boolean;
++  createdAt: string;
++}
++
++// The bell icon in both AdminLayout and ResidentLayout previously had no onClick
++// handler at all — it just sat there. This wires it up to the existing
++// GET /api/operations/notifications/unread + POST /{id}/read endpoints, which had
++// no frontend consumer anywhere in the app before this.
++export const NotificationBell: React.FC = () => {
++  const [open, setOpen] = useState(false);
++  const [notifications, setNotifications] = useState<NotificationItem[]>([]);
++  const [loading, setLoading] = useState(false);
++  const [error, setError] = useState('');
++  const containerRef = useRef<HTMLDivElement>(null);
++  const navigate = useNavigate();
++
++  const fetchUnread = async () => {
++    setLoading(true);
++    setError('');
++    try {
++      const res = await api.get('/operations/notifications/unread');
++      setNotifications(res.data);
++    } catch (err: any) {
++      setError('Failed to load notifications');
++    } finally {
++      setLoading(false);
++    }
++  };
++
++  useEffect(() => {
++    fetchUnread();
++    const interval = setInterval(fetchUnread, 60000); // light polling for unread count
++    return () => clearInterval(interval);
++  }, []);
++
++  useEffect(() => {
++    const handleClickOutside = (e: MouseEvent) => {
++      if (containerRef.current && !containerRef.current.contains(e.target as Node)) {
++        setOpen(false);
++      }
++    };
++    document.addEventListener('mousedown', handleClickOutside);
++    return () => document.removeEventListener('mousedown', handleClickOutside);
++  }, []);
++
++  const handleSelect = async (n: NotificationItem) => {
++    try {
++      await api.post(`/operations/notifications/${n.id}/read`);
++      setNotifications(prev => prev.filter(item => item.id !== n.id));
++    } catch (err) {
++      // Non-fatal — the notification stays in the list if marking-read fails.
++    }
++    setOpen(false);
++    if (n.link) {
++      navigate(n.link);
++    }
++  };
++
++  return (
++    <div className="relative" ref={containerRef}>
++      <button
++        onClick={() => setOpen(prev => !prev)}
++        className="relative text-[var(--color-neutral-400)] hover:text-[var(--color-primary-600)] transition-colors"
++        aria-label="Notifications"
++      >
++        <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
++          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
++        </svg>
++        {notifications.length > 0 && (
++          <span className="absolute -top-1 -right-1 bg-red-500 text-white text-[10px] leading-none rounded-full h-4 w-4 flex items-center justify-center">
++            {notifications.length > 9 ? '9+' : notifications.length}
++          </span>
++        )}
++      </button>
++
++      {open && (
++        <div className="absolute right-0 mt-2 w-80 bg-white border border-[var(--color-neutral-200)] rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
++          <div className="px-4 py-3 border-b border-[var(--color-neutral-200)] font-semibold text-sm text-[var(--color-neutral-900)]">
++            Notifications
++          </div>
++          {loading ? (
++            <div className="p-4 text-sm text-[var(--color-neutral-500)] text-center">Loading...</div>
++          ) : error ? (
++            <div className="p-4 text-sm text-red-600 text-center">{error}</div>
++          ) : notifications.length === 0 ? (
++            <div className="p-4 text-sm text-[var(--color-neutral-500)] text-center">You're all caught up.</div>
++          ) : (
++            notifications.map(n => (
++              <button
++                key={n.id}
++                onClick={() => handleSelect(n)}
++                className="w-full text-left px-4 py-3 border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)] last:border-b-0"
++              >
++                <p className="text-sm font-medium text-[var(--color-neutral-900)]">{n.title}</p>
++                <p className="text-xs text-[var(--color-neutral-500)] mt-0.5">{n.body}</p>
++              </button>
++            ))
++          )}
++        </div>
++      )}
++    </div>
++  );
++};
+diff --git a/backend/src/main/resources/db/migration/V17__exempt_invite_tokens_from_rls.sql b/backend/src/main/resources/db/migration/V17__exempt_invite_tokens_from_rls.sql
+new file mode 100644
+index 0000000..02fed47
+--- /dev/null
++++ b/backend/src/main/resources/db/migration/V17__exempt_invite_tokens_from_rls.sql
+@@ -0,0 +1,17 @@
++-- V9__enable_rls.sql looped over every table with a society_id column and force-enabled
++-- row level security, gated on the session variable app.current_society_id.
++--
++-- invite_tokens is looked up by its random, unique token_hash during registration
++-- (POST /api/admin/register, POST /api/residents/register) — endpoints that are
++-- deliberately public, before the caller has authenticated into any society. At that
++-- point app.current_society_id has never been set on the connection, so the RLS policy
++-- silently filtered the SELECT down to zero rows and every invite lookup failed with
++-- "Invalid invite token" regardless of whether the token was valid.
++--
++-- The token_hash uniqueness + expiry + used-flag checks in
++-- RegistrationService.validateInviteToken() are the actual access control for this
++-- table (the same reasoning that already excluded `societies` itself from the V9 loop),
++-- so RLS is dropped here rather than working around it with a chicken-and-egg tenant
++-- context.
++ALTER TABLE invite_tokens NO FORCE ROW LEVEL SECURITY;
++ALTER TABLE invite_tokens DISABLE ROW LEVEL SECURITY;
+diff --git a/backend/src/main/java/com/apartmentledger/config/DatabaseSeeder.java b/backend/src/main/java/com/apartmentledger/config/DatabaseSeeder.java
+index 0265050..3476258 100644
+--- a/backend/src/main/java/com/apartmentledger/config/DatabaseSeeder.java
++++ b/backend/src/main/java/com/apartmentledger/config/DatabaseSeeder.java
+@@ -72,6 +72,23 @@ public class DatabaseSeeder implements CommandLineRunner {
+                 .build();
+         society = societyRepository.save(society);
+ 
++        // Same RLS bootstrap problem as RegistrationService.registerSociety(): every
++        // table with society_id (admins, flats, residents, expense_categories, notices
++        // all included) has FORCE ROW LEVEL SECURITY, gated on app.current_society_id.
++        // This seeder runs as a CommandLineRunner at application startup — there's no
++        // HTTP request, no JwtAuthFilter, so that session variable is never set and
++        // every insert below (starting with the admin) would be rejected by Postgres,
++        // crashing startup on the very first empty-DB boot.
++        com.apartmentledger.config.TenantStatementInspector.setTenantId(society.getId().toString());
++        try {
++            seedRemainingDemoData(society);
++        } finally {
++            com.apartmentledger.config.TenantStatementInspector.clear();
++        }
++    }
++
++    private void seedRemainingDemoData(Society society) {
++
+         // 2. Create Super Admin User
+         Admin admin = Admin.builder()
+                 .societyId(society.getId())

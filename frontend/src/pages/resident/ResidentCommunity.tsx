@@ -1,30 +1,24 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { Megaphone, Users, MessageCircle, BarChart2, Vote } from 'lucide-react';
+import { Megaphone, Users, MessageCircle } from 'lucide-react';
 
 export const ResidentCommunity: React.FC = () => {
   const [activeTab, setActiveTab] = useState('notices');
-  const { token, societyId } = useAuth();
+  const { token } = useAuth();
   
   // Notice Board state
   const [notices, setNotices] = useState<any[]>([]);
   // Discussions state
   const [discussions, setDiscussions] = useState<any[]>([]);
-  // Polls state
-  const [polls, setPolls] = useState<any[]>([]);
   // Meetings state
   const [meetings, setMeetings] = useState<any[]>([]);
-  // Elections state
-  const [elections, setElections] = useState<any[]>([]);
   
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (activeTab === 'notices') fetchNotices();
     if (activeTab === 'discussions') fetchDiscussions();
-    if (activeTab === 'polls') fetchPolls();
     if (activeTab === 'meetings') fetchMeetings();
-    if (activeTab === 'elections') fetchElections();
   }, [activeTab]);
 
   const fetchNotices = async () => {
@@ -42,28 +36,12 @@ export const ResidentCommunity: React.FC = () => {
       if (res.ok) setDiscussions(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
-  
-  const fetchPolls = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/community/polls', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setPolls(await res.json());
-    } catch (e) { console.error(e); } finally { setLoading(false); }
-  };
 
   const fetchMeetings = async () => {
     setLoading(true);
     try {
       const res = await fetch('/api/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setMeetings(await res.json());
-    } catch (e) { console.error(e); } finally { setLoading(false); }
-  };
-
-  const fetchElections = async () => {
-    setLoading(true);
-    try {
-      const res = await fetch('/api/community/elections', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setElections(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
@@ -89,18 +67,6 @@ export const ResidentCommunity: React.FC = () => {
             onClick={() => setActiveTab('discussions')}
           >
             <MessageCircle size={18} /> Discussions
-          </button>
-          <button 
-            className={`pb-2 flex items-center gap-2 ${activeTab === 'polls' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-            onClick={() => setActiveTab('polls')}
-          >
-            <BarChart2 size={18} /> Polls
-          </button>
-          <button 
-            className={`pb-2 flex items-center gap-2 ${activeTab === 'elections' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-            onClick={() => setActiveTab('elections')}
-          >
-            <Vote size={18} /> Elections
           </button>
         </div>
       </div>
@@ -146,35 +112,6 @@ export const ResidentCommunity: React.FC = () => {
                     <h3 className="font-semibold text-lg">{d.title}</h3>
                     <p className="text-sm text-gray-500 mb-2">By {d.authorName} on {new Date(d.createdAt).toLocaleDateString()}</p>
                     <p className="text-gray-700">{d.body}</p>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {activeTab === 'polls' && (
-              <div className="space-y-4">
-                {polls.length === 0 ? <p className="text-gray-500">No active polls.</p> : polls.map(p => (
-                  <div key={p.id} className="p-4 border rounded-lg hover:shadow-sm transition-shadow">
-                    <h3 className="font-semibold text-lg">{p.question}</h3>
-                    <div className="mt-4 space-y-2">
-                        {p.options && p.options.map((opt: any) => (
-                            <button key={opt.id} className="w-full text-left p-3 border rounded hover:bg-gray-50">
-                                {opt.optionText}
-                            </button>
-                        ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {activeTab === 'elections' && (
-              <div className="space-y-4">
-                {elections.length === 0 ? <p className="text-gray-500">No active elections.</p> : elections.map(e => (
-                  <div key={e.id} className="p-4 border rounded-lg hover:shadow-sm transition-shadow">
-                    <h3 className="font-semibold text-lg">{e.title}</h3>
-                    <p className="text-sm text-gray-500 mb-2">Status: {e.status}</p>
-                    <p className="text-gray-700">{e.description}</p>
                   </div>
                 ))}
               </div>

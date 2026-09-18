@@ -11,5 +11,6 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findBySocietyIdOrderByPaymentDateDesc(UUID societyId);
     List<Payment> findByBillIdOrderByPaymentDateDesc(UUID billId);
     Optional<Payment> findByRazorpayOrderId(String razorpayOrderId);
+    Optional<Payment> findByRazorpayPaymentId(String razorpayPaymentId);
     boolean existsByBillIdAndAmountPaiseAndCreatedAtAfter(UUID billId, Long amountPaise, java.time.ZonedDateTime after);
 }

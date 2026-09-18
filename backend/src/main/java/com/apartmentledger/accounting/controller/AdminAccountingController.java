@@ -20,7 +20,9 @@ import com.apartmentledger.accounting.service.PaymentService;
 import com.apartmentledger.accounting.dto.ExpenseRequest;
 import com.apartmentledger.accounting.dto.ManualJournalRequest;
 import com.apartmentledger.accounting.entity.Expense;
+import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.entity.JournalEntry;
+import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
 import com.apartmentledger.accounting.service.ExpenseService;
 import com.apartmentledger.accounting.service.ManualJournalService;
 import com.apartmentledger.accounting.service.ReportService;
@@ -58,6 +60,7 @@ public class AdminAccountingController {
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
     private final ExpenseService expenseService;
+    private final ExpenseCategoryRepository expenseCategoryRepository;
     private final ManualJournalService manualJournalService;
     private final ReportService reportService;
     private final ExcelExportService excelExportService;
@@ -135,6 +138,32 @@ public class AdminAccountingController {
         } catch (Exception e) {
             return ResponseEntity.internalServerError().build();
         }
+    }
+
+    // EXPENSE CATEGORIES
+    // The frontend previously hardcoded a fake categoryId that never existed for any
+    // real society (no expense_categories row -> every "Add Expense" failed the FK
+    // constraint). This endpoint lets it fetch the society's real categories instead;
+    // RegistrationService now seeds the default set (EX-002) when a society registers.
+    private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
+            "Security Salary", "Electricity", "Water", "Cleaning", "Repairs", "Miscellaneous");
+
+    @GetMapping("/expenses/categories")
+    public ResponseEntity<List<ExpenseCategory>> getExpenseCategories(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        List<ExpenseCategory> categories = expenseCategoryRepository.findBySocietyId(principal.societyId());
+        if (categories.isEmpty()) {
+            // Defensive fallback for societies registered before this fix (which never
+            // got default categories seeded) so the Expenses screen isn't permanently stuck.
+            for (String name : DEFAULT_EXPENSE_CATEGORIES) {
+                ExpenseCategory category = new ExpenseCategory();
+                category.setSocietyId(principal.societyId());
+                category.setName(name);
+                category.setIsDefault(true);
+                expenseCategoryRepository.save(category);
+            }
+            categories = expenseCategoryRepository.findBySocietyId(principal.societyId());
+        }
+        return ResponseEntity.ok(categories);
     }
 
     // EXPENSES

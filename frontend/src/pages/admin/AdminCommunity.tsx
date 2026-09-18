@@ -1,23 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import { Megaphone, Users, MessageCircle, BarChart2, Vote, Plus } from 'lucide-react';
+import { Megaphone, Users, MessageCircle, Plus, Pin, Lock } from 'lucide-react';
 
 export const AdminCommunity: React.FC = () => {
   const [activeTab, setActiveTab] = useState('notices');
   const { token } = useAuth();
   
   const [notices, setNotices] = useState<any[]>([]);
-  const [polls, setPolls] = useState<any[]>([]);
+  const [discussions, setDiscussions] = useState<any[]>([]);
   const [meetings, setMeetings] = useState<any[]>([]);
-  const [elections, setElections] = useState<any[]>([]);
   
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
     if (activeTab === 'notices') fetchNotices();
-    if (activeTab === 'polls') fetchPolls();
+    if (activeTab === 'discussions') fetchDiscussions();
     if (activeTab === 'meetings') fetchMeetings();
-    if (activeTab === 'elections') fetchElections();
   }, [activeTab]);
 
   const fetchNotices = async () => {
@@ -28,11 +26,11 @@ export const AdminCommunity: React.FC = () => {
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
-  const fetchPolls = async () => {
+  const fetchDiscussions = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/admin/polls', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setPolls(await res.json());
+      const res = await fetch('/api/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
+      if (res.ok) setDiscussions(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
@@ -44,12 +42,24 @@ export const AdminCommunity: React.FC = () => {
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
-  const fetchElections = async () => {
-    setLoading(true);
+  const togglePinDiscussion = async (id: string) => {
     try {
-      const res = await fetch('/api/community/elections', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setElections(await res.json());
-    } catch (e) { console.error(e); } finally { setLoading(false); }
+      const res = await fetch(`/api/community/admin/discussions/${id}/pin`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) fetchDiscussions();
+    } catch (e) { console.error(e); }
+  };
+
+  const toggleCloseDiscussion = async (id: string) => {
+    try {
+      const res = await fetch(`/api/community/admin/discussions/${id}/close`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${token}` }
+      });
+      if (res.ok) fetchDiscussions();
+    } catch (e) { console.error(e); }
   };
 
   return (
@@ -75,16 +85,10 @@ export const AdminCommunity: React.FC = () => {
             <Users size={18} /> Meetings
           </button>
           <button 
-            className={`pb-2 flex items-center gap-2 ${activeTab === 'polls' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-            onClick={() => setActiveTab('polls')}
+            className={`pb-2 flex items-center gap-2 ${activeTab === 'discussions' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
+            onClick={() => setActiveTab('discussions')}
           >
-            <BarChart2 size={18} /> Polls
-          </button>
-          <button 
-            className={`pb-2 flex items-center gap-2 ${activeTab === 'elections' ? 'border-b-2 border-blue-600 text-blue-600' : 'text-gray-500 hover:text-gray-700'}`}
-            onClick={() => setActiveTab('elections')}
-          >
-            <Vote size={18} /> Elections
+            <MessageCircle size={18} /> Discussions
           </button>
         </div>
       </div>
@@ -123,32 +127,34 @@ export const AdminCommunity: React.FC = () => {
               </div>
             )}
 
-            {activeTab === 'polls' && (
+            {activeTab === 'discussions' && (
               <div className="space-y-4">
-                {polls.length === 0 ? <p className="text-gray-500">No active polls.</p> : polls.map(p => (
-                  <div key={p.id} className="p-4 border rounded-lg hover:shadow-sm transition-shadow">
-                    <h3 className="font-semibold text-lg">{p.question}</h3>
-                    <div className="mt-4 space-y-2">
-                        {p.options && p.options.map((opt: any) => (
-                            <div key={opt.id} className="w-full text-left p-3 border rounded flex justify-between">
-                                <span>{opt.optionText}</span>
-                                <span className="font-semibold">{opt.voteCount} votes</span>
-                            </div>
-                        ))}
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {activeTab === 'elections' && (
-              <div className="space-y-4">
-                {elections.length === 0 ? <p className="text-gray-500">No active elections.</p> : elections.map(e => (
-                  <div key={e.id} className="p-4 border rounded-lg hover:shadow-sm transition-shadow flex justify-between items-center">
+                {discussions.length === 0 ? <p className="text-gray-500">No active discussions.</p> : discussions.map(d => (
+                  <div key={d.id} className="p-4 border rounded-lg hover:shadow-sm transition-shadow flex justify-between items-start">
                     <div>
-                        <h3 className="font-semibold text-lg">{e.title}</h3>
-                        <p className="text-sm text-gray-500 mb-2">Status: {e.status}</p>
-                        <p className="text-gray-700">{e.description}</p>
+                      <h3 className="font-semibold text-lg flex items-center gap-2">
+                        {d.title}
+                        {d.pinned && <span className="bg-blue-100 text-blue-800 text-xs px-2 py-0.5 rounded flex items-center gap-1"><Pin size={12}/> PINNED</span>}
+                        {d.closed && <span className="bg-gray-100 text-gray-800 text-xs px-2 py-0.5 rounded flex items-center gap-1"><Lock size={12}/> CLOSED</span>}
+                      </h3>
+                      <p className="text-sm text-gray-500 mb-2">By {d.authorName} on {new Date(d.createdAt).toLocaleDateString()}</p>
+                      <p className="text-gray-700">{d.body}</p>
+                    </div>
+                    <div className="flex gap-2">
+                      <button 
+                        onClick={() => togglePinDiscussion(d.id)} 
+                        className="px-2 py-1 text-xs border rounded hover:bg-gray-50"
+                        title={d.pinned ? 'Unpin' : 'Pin'}
+                      >
+                        {d.pinned ? 'Unpin' : 'Pin'}
+                      </button>
+                      <button 
+                        onClick={() => toggleCloseDiscussion(d.id)} 
+                        className="px-2 py-1 text-xs border rounded hover:bg-gray-50"
+                        title={d.closed ? 'Reopen' : 'Close'}
+                      >
+                        {d.closed ? 'Reopen' : 'Close'}
+                      </button>
                     </div>
                   </div>
                 ))}

@@ -69,13 +69,28 @@ public class PaymentService {
         }
         billRepository.save(bill);
 
-        // Record Credit Ledger Entry (Payment Received)
+        // Record the paired ledger entries for the payment: CREDIT bank (cash now
+        // held) and DEBIT accounts receivable (clearing what the flat owed). Only the
+        // CREDIT side was recorded before, which — combined with the unpaired bill
+        // entry — left the trial balance permanently unbalanced.
         ledgerService.recordEntry(
                 savedPayment.getSocietyId(),
                 savedPayment.getFlatId(),
                 savedPayment.getAptCode(),
                 "BANK",
                 "CREDIT",
+                savedPayment.getAmountPaise(),
+                "Payment received via " + savedPayment.getPaymentMethod() + (savedPayment.getReferenceId() != null ? " Ref: " + savedPayment.getReferenceId() : ""),
+                "PAYMENT",
+                savedPayment.getId(),
+                adminId
+        );
+        ledgerService.recordEntry(
+                savedPayment.getSocietyId(),
+                savedPayment.getFlatId(),
+                savedPayment.getAptCode(),
+                "ACCOUNTS_RECEIVABLE",
+                "DEBIT",
                 savedPayment.getAmountPaise(),
                 "Payment received via " + savedPayment.getPaymentMethod() + (savedPayment.getReferenceId() != null ? " Ref: " + savedPayment.getReferenceId() : ""),
                 "PAYMENT",
@@ -98,7 +113,8 @@ public class PaymentService {
         return savedPayment;
     }
     @Transactional
-    public Payment recordPayment(UUID billId, java.math.BigDecimal amount, String method, String refId, java.time.LocalDate date) {
+    public Payment recordPayment(UUID billId, java.math.BigDecimal amount, String method, String refId, java.time.LocalDate date,
+                                  String rzpOrderId, String rzpPaymentId) {
         Bill bill = billRepository.findById(billId).orElseThrow(() -> new RuntimeException("Bill not found"));
         Payment payment = new Payment();
         payment.setSocietyId(bill.getSocietyId());
@@ -109,6 +125,8 @@ public class PaymentService {
         payment.setPaymentMethod(method);
         payment.setPaymentDate(date);
         payment.setReferenceId(refId);
+        payment.setRazorpayOrderId(rzpOrderId);
+        payment.setRazorpayPaymentId(rzpPaymentId);
         payment.setStatus("CONFIRMED");
         // No admin id for webhook
         Payment savedPayment = paymentRepository.save(payment);
@@ -119,7 +137,9 @@ public class PaymentService {
         else bill.setStatus("PARTIALLY_PAID");
         billRepository.save(bill);
         
+        // Paired entries — see recordOfflinePayment() above for why both sides matter.
         ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "BANK", "CREDIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
+        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "ACCOUNTS_RECEIVABLE", "DEBIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
         return savedPayment;
     }
 }

@@ -2,8 +2,10 @@ package com.apartmentledger.accounting.service;
 
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
+import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
+import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.config.TenantStatementInspector;
@@ -14,6 +16,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,6 +29,7 @@ public class AccountingScheduler {
     private final BillRepository billRepository;
     private final BillingConfigRepository billingConfigRepository;
     private final LedgerService ledgerService;
+    private final LedgerEntryRepository ledgerEntryRepository;
     private final SocietyRepository societyRepository;
     private final TransactionTemplate transactionTemplate;
 
@@ -47,10 +52,28 @@ public class AccountingScheduler {
                     }
 
                     // Find all unpaid bills that are past due
-                    List<Bill> overdueBills = billRepository.findBySocietyIdAndStatusIn(societyId, List.of("PENDING", "PARTIALLY_PAID"));
+                    List<Bill> overdueBills = billRepository.findBySocietyIdAndStatusIn(societyId, List.of("PENDING", "PARTIALLY_PAID", "OVERDUE"));
 
                     for (Bill bill : overdueBills) {
-                        if (bill.getDueDate().isBefore(today) && bill.getLateFeePaise() == 0) {
+                        if (!bill.getDueDate().isBefore(today)) {
+                            continue;
+                        }
+
+                        // Monthly recurring late fee: check if a late fee was already applied
+                        // within the last 30 days by looking at ledger entries
+                        boolean canApplyLateFee = true;
+                        if (bill.getLateFeePaise() > 0) {
+                            List<LedgerEntry> lateFeeEntries = ledgerEntryRepository
+                                    .findByReferenceTypeAndReferenceId("BILL", bill.getId());
+                            ZonedDateTime thirtyDaysAgo = ZonedDateTime.now().minusDays(30);
+                            canApplyLateFee = lateFeeEntries.stream()
+                                    .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "DEBIT".equals(e.getEntryType()))
+                                    .max(Comparator.comparing(LedgerEntry::getCreatedAt))
+                                    .map(e -> e.getCreatedAt().isBefore(thirtyDaysAgo))
+                                    .orElse(true);
+                        }
+
+                        if (canApplyLateFee) {
                             long lateFee = 0;
                             if ("FLAT".equals(config.getLateFeeType())) {
                                 lateFee = config.getLateFeeValuePaise();
@@ -59,18 +82,32 @@ public class AccountingScheduler {
                             }
 
                             if (lateFee > 0) {
-                                bill.setLateFeePaise(lateFee);
-                                bill.setTotalPaise(bill.getBaseAmountPaise() + lateFee);
+                                bill.setLateFeePaise(bill.getLateFeePaise() + lateFee);
+                                bill.setTotalPaise(bill.getBaseAmountPaise() + bill.getLateFeePaise());
                                 bill.setStatus("OVERDUE");
                                 billRepository.save(bill);
 
-                                // Record Late Fee in Ledger
+                                // Record Late Fee in Ledger (paired DEBIT/CREDIT — see
+                                // BillingService.generateBills() for why unpaired entries
+                                // broke the trial balance).
                                 ledgerService.recordEntry(
                                         societyId,
                                         bill.getFlatId(),
                                         bill.getAptCode(),
                                         "LATE_FEE",
                                         "DEBIT",
+                                        lateFee,
+                                        "Late fee applied for " + bill.getBillingMonth(),
+                                        "BILL",
+                                        bill.getId(),
+                                        null // System user
+                                );
+                                ledgerService.recordEntry(
+                                        societyId,
+                                        bill.getFlatId(),
+                                        bill.getAptCode(),
+                                        "ACCOUNTS_RECEIVABLE",
+                                        "CREDIT",
                                         lateFee,
                                         "Late fee applied for " + bill.getBillingMonth(),
                                         "BILL",
@@ -89,3 +126,4 @@ public class AccountingScheduler {
         log.info("Finished Late Fee Processing Job");
     }
 }
+

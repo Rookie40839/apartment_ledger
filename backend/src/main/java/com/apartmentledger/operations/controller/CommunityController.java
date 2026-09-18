@@ -1,15 +1,8 @@
 package com.apartmentledger.operations.controller;
 
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
-import com.apartmentledger.operations.dto.ElectionRequest;
-import com.apartmentledger.operations.dto.ElectionResponse;
-import com.apartmentledger.operations.dto.NominationRequest;
-import com.apartmentledger.operations.dto.PollRequest;
-import com.apartmentledger.operations.dto.PollResponse;
 import com.apartmentledger.operations.entity.*;
 import com.apartmentledger.operations.service.CommunityService;
-import com.apartmentledger.operations.service.ElectionService;
-import com.apartmentledger.operations.service.PollService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,8 +18,6 @@ import java.util.UUID;
 public class CommunityController {
 
     private final CommunityService communityService;
-    private final PollService pollService;
-    private final ElectionService electionService;
 
     // --- Notices ---
 
@@ -117,80 +108,6 @@ public class CommunityController {
     @PostMapping("/admin/discussions/{id}/close")
     public ResponseEntity<Void> toggleCloseDiscussion(@PathVariable UUID id) {
         communityService.toggleCloseDiscussion(id);
-        return ResponseEntity.ok().build();
-    }
-
-    // --- Polls ---
-
-    @PostMapping("/admin/polls")
-    public ResponseEntity<PollResponse> createPoll(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                   @RequestBody PollRequest request) {
-        return ResponseEntity.ok(pollService.createPoll(principal.societyId(), principal.userId(), request));
-    }
-
-    @GetMapping("/admin/polls")
-    public ResponseEntity<List<PollResponse>> getAllPolls(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        return ResponseEntity.ok(pollService.getAllPolls(principal.societyId()));
-    }
-
-    @GetMapping("/polls")
-    public ResponseEntity<List<PollResponse>> getActivePolls(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        return ResponseEntity.ok(pollService.getActivePolls(principal.societyId(), principal.userId()));
-    }
-
-    @PostMapping("/resident/polls/{pollId}/vote/{optionId}")
-    public ResponseEntity<PollResponse> votePoll(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                 @PathVariable UUID pollId,
-                                                 @PathVariable UUID optionId) {
-        return ResponseEntity.ok(pollService.vote(pollId, optionId, principal.userId()));
-    }
-
-    @PostMapping("/admin/polls/{pollId}/close")
-    public ResponseEntity<Void> closePoll(@PathVariable UUID pollId) {
-        pollService.closePoll(pollId);
-        return ResponseEntity.ok().build();
-    }
-
-    // --- Elections ---
-
-    @PostMapping("/admin/elections")
-    public ResponseEntity<ElectionResponse> createElection(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                           @RequestBody ElectionRequest request) {
-        return ResponseEntity.ok(electionService.createElection(principal.societyId(), principal.userId(), request));
-    }
-
-    @GetMapping("/elections")
-    public ResponseEntity<List<ElectionResponse>> getElections(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        return ResponseEntity.ok(electionService.getElections(principal.societyId(), principal.userId()));
-    }
-
-    @PostMapping("/admin/elections/{electionId}/status")
-    public ResponseEntity<Void> updateElectionStatus(@PathVariable UUID electionId, @RequestParam String status) {
-        electionService.updateStatus(electionId, status);
-        return ResponseEntity.ok().build();
-    }
-
-    @PostMapping("/resident/elections/{electionId}/positions/{positionId}/nominate")
-    public ResponseEntity<Void> submitNomination(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                 @PathVariable UUID electionId,
-                                                 @PathVariable UUID positionId,
-                                                 @RequestBody NominationRequest request) {
-        electionService.submitNomination(electionId, positionId, principal.userId(), request);
-        return ResponseEntity.ok().build();
-    }
-
-    @PostMapping("/admin/elections/nominations/{nominationId}/status")
-    public ResponseEntity<Void> updateNominationStatus(@PathVariable UUID nominationId, @RequestParam String status) {
-        electionService.updateNominationStatus(nominationId, status);
-        return ResponseEntity.ok().build();
-    }
-
-    @PostMapping("/resident/elections/{electionId}/positions/{positionId}/nominations/{nominationId}/vote")
-    public ResponseEntity<Void> voteElection(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                             @PathVariable UUID electionId,
-                                             @PathVariable UUID positionId,
-                                             @PathVariable UUID nominationId) {
-        electionService.vote(electionId, positionId, nominationId, principal.userId());
         return ResponseEntity.ok().build();
     }
 }

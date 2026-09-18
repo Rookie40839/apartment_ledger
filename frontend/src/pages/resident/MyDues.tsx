@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
-import useRazorpay from 'react-razorpay';
+import { useRazorpay } from 'react-razorpay';
 
 export const MyDues: React.FC = () => {
   const { flatId, token } = useAuth();
@@ -8,7 +8,7 @@ export const MyDues: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [isProcessing, setIsProcessing] = useState(false);
-  const [Razorpay] = useRazorpay();
+  const { Razorpay } = useRazorpay();
 
   useEffect(() => {
     const fetchMyBills = async () => {

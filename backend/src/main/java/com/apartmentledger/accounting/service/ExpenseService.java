@@ -12,6 +12,9 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -20,6 +23,7 @@ import java.util.UUID;
 public class ExpenseService {
 
     private final ExpenseRepository expenseRepository;
+    private final ExpenseCategoryRepository expenseCategoryRepository;
     private final LedgerService ledgerService;
 
     @Transactional
@@ -40,7 +44,9 @@ public class ExpenseService {
 
         expense = expenseRepository.save(expense);
 
-        // Auto-generate Ledger Entry for Expense (Debit)
+        // Paired double-entry: DEBIT the expense account, CREDIT bank (cash paid out).
+        // Previously only the DEBIT side was recorded here, same class of bug as the
+        // unpaired bill/payment entries — see BillingService.generateBills().
         LedgerEntry entry = ledgerService.recordEntry(
                 request.getSocietyId(),
                 null,
@@ -53,6 +59,33 @@ public class ExpenseService {
                 expense.getId(),
                 adminId
         );
+        ledgerService.recordEntry(
+                request.getSocietyId(),
+                null,
+                null,
+                "BANK",
+                "CREDIT",
+                request.getAmountPaise(),
+                request.getDescription(),
+                "EXPENSE",
+                expense.getId(),
+                adminId
+        );
+
+        // Budget check per BS-05 line 1269:
+        // Compare total monthly expenses for category to expense_categories.monthly_budget_paise.
+        // If exceeded, set warningBudgetExceeded = true (does not block save).
+        LocalDate expDate = request.getExpenseDate();
+        LocalDate firstDayOfMonth = expDate.withDayOfMonth(1);
+        LocalDate lastDayOfMonth = expDate.withDayOfMonth(expDate.lengthOfMonth());
+
+        Long currentMonthTotal = expenseRepository.sumAmountByCategoryIdAndExpenseDateBetweenAndDeletedFalse(
+                request.getCategoryId(), firstDayOfMonth, lastDayOfMonth);
+
+        var categoryOpt = expenseCategoryRepository.findById(request.getCategoryId());
+        if (categoryOpt.isPresent() && categoryOpt.get().getMonthlyBudgetPaise() != null && currentMonthTotal > categoryOpt.get().getMonthlyBudgetPaise()) {
+            expense.setWarningBudgetExceeded(true);
+        }
 
         return expense;
     }
@@ -76,13 +109,25 @@ public class ExpenseService {
 
         expense.setDeleted(true);
 
-        // Generate Reversal Ledger Entry (Credit)
+        // Generate paired reversal ledger entries (both sides of the original expense)
         LedgerEntry reversal = ledgerService.recordEntry(
                 expense.getSocietyId(),
                 null,
                 null,
                 "EXPENSE",
                 "CREDIT",
+                expense.getAmountPaise(),
+                "Reversal of expense: " + reason,
+                "REVERSAL",
+                expense.getId(),
+                adminId
+        );
+        ledgerService.recordEntry(
+                expense.getSocietyId(),
+                null,
+                null,
+                "BANK",
+                "DEBIT",
                 expense.getAmountPaise(),
                 "Reversal of expense: " + reason,
                 "REVERSAL",

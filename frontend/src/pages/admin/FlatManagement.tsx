@@ -3,6 +3,15 @@ import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
+interface FlatResident {
+  id: string;
+  fullName: string;
+  email: string;
+  aptCode: string;
+  ownershipType: string;
+  status: string;
+}
+
 interface Flat {
   id: string;
   flatNumber: string;
@@ -10,6 +19,7 @@ interface Flat {
   floor: number;
   status: string;
   createdAt: string;
+  residents: FlatResident[];
 }
 
 export const FlatManagement: React.FC = () => {
@@ -115,6 +125,7 @@ export const FlatManagement: React.FC = () => {
                 <th className="py-3 px-4 font-medium">Block</th>
                 <th className="py-3 px-4 font-medium">Floor</th>
                 <th className="py-3 px-4 font-medium">Status</th>
+                <th className="py-3 px-4 font-medium">Resident(s)</th>
               </tr>
             </thead>
             <tbody>
@@ -127,6 +138,20 @@ export const FlatManagement: React.FC = () => {
                     <span className="inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium bg-blue-100 text-blue-800">
                       {flat.status}
                     </span>
+                  </td>
+                  <td className="py-3 px-4">
+                    {flat.residents && flat.residents.length > 0 ? (
+                      <div className="space-y-1">
+                        {flat.residents.map(r => (
+                          <div key={r.id} className="text-xs">
+                            <span className="font-medium text-[var(--color-neutral-900)]">{r.fullName}</span>
+                            <span className="text-[var(--color-neutral-500)]"> ({r.ownershipType}, {r.aptCode})</span>
+                          </div>
+                        ))}
+                      </div>
+                    ) : (
+                      <span className="text-xs text-[var(--color-neutral-400)]">No resident mapped</span>
+                    )}
                   </td>
                 </tr>
               ))}

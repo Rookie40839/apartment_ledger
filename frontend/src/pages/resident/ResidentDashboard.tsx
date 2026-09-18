@@ -11,7 +11,7 @@ interface ResidentDashboardData {
 }
 
 export const ResidentDashboard: React.FC = () => {
-  const { token, user } = useAuth();
+  const { token } = useAuth();
   const [data, setData] = useState<ResidentDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -72,7 +72,7 @@ export const ResidentDashboard: React.FC = () => {
       <div className="flex justify-between items-center bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)]">
         <div>
           <h1 className="text-2xl font-bold text-[var(--color-neutral-900)]">
-            {getGreeting()}, {user?.name || 'Resident'}!
+            {getGreeting()}, Resident!
           </h1>
           <p className="text-[var(--color-neutral-500)] mt-1">Here is what is happening in your society today.</p>
         </div>

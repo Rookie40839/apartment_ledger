@@ -64,13 +64,19 @@ public class FlatService {
     }
 
     private FlatResponse toResponse(Flat flat) {
+        List<FlatResponse.FlatResidentSummary> residents = residentRepository.findByFlatId(flat.getId()).stream()
+                .map(r -> new FlatResponse.FlatResidentSummary(
+                        r.getId(), r.getFullName(), r.getEmail(), r.getAptCode(), r.getOwnershipType(), r.getStatus()))
+                .collect(Collectors.toList());
+
         return new FlatResponse(
                 flat.getId(),
                 flat.getFlatNumber(),
                 flat.getBlock(),
                 flat.getFloor(),
                 flat.getStatus(),
-                flat.getCreatedAt()
+                flat.getCreatedAt(),
+                residents
         );
     }
 

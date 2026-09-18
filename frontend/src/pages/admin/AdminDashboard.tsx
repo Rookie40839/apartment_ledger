@@ -190,7 +190,7 @@ export const AdminDashboard: React.FC = () => {
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} />
                 <YAxis axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} tickFormatter={(value) => `₹${value}`} />
                 <Tooltip 
-                  formatter={(value: number) => [`₹${value}`, undefined]}
+                  formatter={(value: any) => `₹${value}`}
                   contentStyle={{borderRadius: '8px', border: '1px solid var(--color-neutral-200)'}}
                 />
                 <Legend />
@@ -211,7 +211,7 @@ export const AdminDashboard: React.FC = () => {
                 <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} />
                 <YAxis axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} tickFormatter={(value) => `₹${value}`} />
                 <Tooltip 
-                  formatter={(value: number) => [`₹${value}`, undefined]}
+                  formatter={(value: any) => `₹${value}`}
                   contentStyle={{borderRadius: '8px', border: '1px solid var(--color-neutral-200)'}}
                 />
                 <Legend />

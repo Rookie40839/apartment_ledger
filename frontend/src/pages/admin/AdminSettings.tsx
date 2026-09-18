@@ -2,8 +2,8 @@ import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 
 export const AdminSettings: React.FC = () => {
-  const { token, user } = useAuth();
-  const [societyId, setSocietyId] = useState<string>(''); // In a real app this comes from context or auth
+  const { token, societyId: authSocietyId } = useAuth();
+  const [societyId, setSocietyId] = useState<string>('');
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
@@ -16,11 +16,8 @@ export const AdminSettings: React.FC = () => {
   });
 
   useEffect(() => {
-    // Dummy society ID for now, just fetch first or hardcode
-    // To make it dynamic we'd extract societyId from user token
     const fetchConfig = async () => {
-      // Just hardcoding the same dummy UUID used across controllers for now
-      const id = '00000000-0000-0000-0000-000000000001'; 
+      const id = authSocietyId || '00000000-0000-0000-0000-000000000001'; 
       setSocietyId(id);
       
       try {

@@ -4,9 +4,11 @@ import com.apartmentledger.accounting.dto.GenerateBillsRequest;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.entity.FlatBillingConfig;
+import com.apartmentledger.accounting.entity.LateFeeWaiver;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.FlatBillingConfigRepository;
+import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
 import com.apartmentledger.auth.entity.Flat;
 import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.FlatRepository;
@@ -36,6 +38,7 @@ public class BillingService {
     private final FlatRepository flatRepository;
     private final ResidentRepository residentRepository;
     private final LedgerService ledgerService;
+    private final LateFeeWaiverRepository lateFeeWaiverRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Transactional
@@ -88,13 +91,29 @@ public class BillingService {
 
             Bill savedBill = billRepository.save(bill);
 
-            // Create ledger entry
+            // Double-entry pair for the bill: DEBIT the income account (amount now
+            // owed) and CREDIT accounts receivable (amount the flat now owes the
+            // society). Previously only the DEBIT side was recorded, so totalDebits
+            // permanently outran totalCredits on the trial balance by the sum of every
+            // bill ever issued — this pairing is what LD-001 requires.
             ledgerService.recordEntry(
                 request.getSocietyId(),
                 flat.getId(),
                 aptCode,
                 "MAINTENANCE_INCOME",
                 "DEBIT",
+                amount,
+                "Maintenance bill for " + request.getBillingMonth().getMonth() + " " + request.getBillingMonth().getYear(),
+                "BILL",
+                savedBill.getId(),
+                adminId
+            );
+            ledgerService.recordEntry(
+                request.getSocietyId(),
+                flat.getId(),
+                aptCode,
+                "ACCOUNTS_RECEIVABLE",
+                "CREDIT",
                 amount,
                 "Maintenance bill for " + request.getBillingMonth().getMonth() + " " + request.getBillingMonth().getYear(),
                 "BILL",
@@ -132,8 +151,8 @@ public class BillingService {
         if ("VOID".equals(bill.getStatus())) {
             throw new BadRequestException("Bill is already voided");
         }
-        if (bill.getAmountPaidPaise() > 0) {
-            throw new BadRequestException("Cannot void a bill that has partial or full payments. Refund first.");
+        if ("PAID".equals(bill.getStatus())) {
+            throw new BadRequestException("Cannot void a paid bill. Create a reversal journal entry instead.");
         }
 
         bill.setStatus("VOID");
@@ -142,7 +161,8 @@ public class BillingService {
         bill.setVoidAt(ZonedDateTime.now());
         billRepository.save(bill);
 
-        // Reverse the original ledger entries
+        // Reverse the original ledger entries (both sides — see generateBills() for
+        // why the bill now records a paired DEBIT/CREDIT).
         ledgerService.recordEntry(
                 bill.getSocietyId(),
                 bill.getFlatId(),
@@ -155,14 +175,42 @@ public class BillingService {
                 bill.getId(),
                 adminId
         );
+        ledgerService.recordEntry(
+                bill.getSocietyId(),
+                bill.getFlatId(),
+                bill.getAptCode(),
+                "ACCOUNTS_RECEIVABLE",
+                "DEBIT", // REVERSAL OF CREDIT
+                bill.getBaseAmountPaise(),
+                "Reversal of voided maintenance bill",
+                "BILL_VOID",
+                bill.getId(),
+                adminId
+        );
 
         if (bill.getLateFeePaise() > 0) {
+            // NOTE: account type here is "LATE_FEE" to match the type AccountingScheduler
+            // used when the fee was originally applied (was previously "LATE_FEE_INCOME",
+            // a typo that meant this reversal never actually offset the original entry
+            // in per-account balances).
             ledgerService.recordEntry(
                     bill.getSocietyId(),
                     bill.getFlatId(),
                     bill.getAptCode(),
-                    "LATE_FEE_INCOME",
+                    "LATE_FEE",
                     "CREDIT", // REVERSAL OF DEBIT
+                    bill.getLateFeePaise(),
+                    "Reversal of voided late fee",
+                    "BILL_VOID",
+                    bill.getId(),
+                adminId
+            );
+            ledgerService.recordEntry(
+                    bill.getSocietyId(),
+                    bill.getFlatId(),
+                    bill.getAptCode(),
+                    "ACCOUNTS_RECEIVABLE",
+                    "DEBIT", // REVERSAL OF CREDIT
                     bill.getLateFeePaise(),
                     "Reversal of voided late fee",
                     "BILL_VOID",
@@ -202,15 +250,39 @@ public class BillingService {
             bill.setStatus("PARTIALLY_PAID");
         }
         
+        bill.setLateFeeWaiveReason(waiveReason);
         billRepository.save(bill);
 
-        // Reverse late fee
+        // Persist waiver record to late_fee_waivers table (BS-04)
+        LateFeeWaiver waiver = new LateFeeWaiver();
+        waiver.setSocietyId(bill.getSocietyId());
+        waiver.setBillId(bill.getId());
+        waiver.setAptCode(bill.getAptCode());
+        waiver.setWaivedAmountPaise(oldLateFee);
+        waiver.setReason(waiveReason);
+        waiver.setWaivedBy(adminId);
+        lateFeeWaiverRepository.save(waiver);
+
+        // Reverse late fee in ledger (both sides — see AccountingScheduler.processLateFees()
+        // for the paired DEBIT/CREDIT recorded when the fee was originally applied).
         ledgerService.recordEntry(
                 bill.getSocietyId(),
                 bill.getFlatId(),
                 bill.getAptCode(),
-                "LATE_FEE_INCOME",
+                "LATE_FEE",
                 "CREDIT",
+                oldLateFee,
+                "Waiver of late fee. Reason: " + waiveReason,
+                "LATE_FEE_WAIVER",
+                bill.getId(),
+                adminId
+        );
+        ledgerService.recordEntry(
+                bill.getSocietyId(),
+                bill.getFlatId(),
+                bill.getAptCode(),
+                "ACCOUNTS_RECEIVABLE",
+                "DEBIT",
                 oldLateFee,
                 "Waiver of late fee. Reason: " + waiveReason,
                 "LATE_FEE_WAIVER",
