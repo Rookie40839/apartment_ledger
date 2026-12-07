@@ -19,6 +19,7 @@ import com.apartmentledger.config.TenantStatementInspector;
 
 import java.io.IOException;
 import java.util.List;
+import java.util.stream.Collectors;
 
 /**
  * JWT authentication filter.
@@ -45,10 +46,15 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                     Claims claims = jwtService.parseToken(token);
                     ApartmentLedgerPrincipal principal = jwtService.extractPrincipal(claims);
 
+                    // Build one ROLE_ authority per role in the array
+                    List<SimpleGrantedAuthority> authorities = principal.roles().stream()
+                            .map(r -> new SimpleGrantedAuthority("ROLE_" + r))
+                            .collect(Collectors.toList());
+
                     UsernamePasswordAuthenticationToken authToken = new UsernamePasswordAuthenticationToken(
                             principal,
                             null,
-                            List.of(new SimpleGrantedAuthority("ROLE_" + principal.role()))
+                            authorities
                     );
                     authToken.setDetails(new WebAuthenticationDetailsSource().buildDetails(request));
                     SecurityContextHolder.getContext().setAuthentication(authToken);

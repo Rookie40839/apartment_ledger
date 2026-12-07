@@ -21,7 +21,7 @@ export const AdminCommunity: React.FC = () => {
   const fetchNotices = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/notices', { headers: { 'Authorization': `Bearer ${token}` } });
+      const res = await fetch('/api/v1/community/notices', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setNotices(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
@@ -29,7 +29,7 @@ export const AdminCommunity: React.FC = () => {
   const fetchDiscussions = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
+      const res = await fetch('/api/v1/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setDiscussions(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
@@ -37,14 +37,14 @@ export const AdminCommunity: React.FC = () => {
   const fetchMeetings = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
+      const res = await fetch('/api/v1/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setMeetings(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
   const togglePinDiscussion = async (id: string) => {
     try {
-      const res = await fetch(`/api/community/admin/discussions/${id}/pin`, {
+      const res = await fetch(`/api/v1/community/admin/discussions/${id}/pin`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });
@@ -54,7 +54,7 @@ export const AdminCommunity: React.FC = () => {
 
   const toggleCloseDiscussion = async (id: string) => {
     try {
-      const res = await fetch(`/api/community/admin/discussions/${id}/close`, {
+      const res = await fetch(`/api/v1/community/admin/discussions/${id}/close`, {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${token}` }
       });

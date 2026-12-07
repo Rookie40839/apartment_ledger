@@ -12,6 +12,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -43,7 +44,8 @@ public class AuthService {
             if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
             }
-            return generateTokenPair(admin.getId(), admin.getSocietyId(), admin.getRole(), "ADMIN");
+            return generateTokenPair(admin.getId(), admin.getSocietyId(),
+                    List.of(admin.getRole()), "ADMIN", null);
         }
 
         // Fall back to resident login
@@ -56,7 +58,8 @@ public class AuthService {
             if (!passwordEncoder.matches(request.password(), resident.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
             }
-            return generateTokenPair(resident.getId(), resident.getSocietyId(), "RESIDENT", "RESIDENT");
+            return generateTokenPair(resident.getId(), resident.getSocietyId(),
+                    List.of("RESIDENT"), "RESIDENT", resident.getFlatId());
         }
 
         throw new UnauthorizedException("Invalid credentials");
@@ -109,21 +112,24 @@ public class AuthService {
         String userType = stored.getUserType();
         UUID userId = stored.getUserId();
         UUID societyId;
-        String role;
+        List<String> roles;
+        UUID flatId;
 
         if ("ADMIN".equals(userType)) {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
             societyId = admin.getSocietyId();
-            role = admin.getRole();
+            roles = List.of(admin.getRole());
+            flatId = null;
         } else {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
             societyId = resident.getSocietyId();
-            role = "RESIDENT";
+            roles = List.of("RESIDENT");
+            flatId = resident.getFlatId();
         }
 
-        return generateTokenPair(userId, societyId, role, userType);
+        return generateTokenPair(userId, societyId, roles, userType, flatId);
     }
 
     /**
@@ -167,9 +173,10 @@ public class AuthService {
 
     // --- Internal helpers ---
 
-    private TokenResponse generateTokenPair(UUID userId, UUID societyId, String role, String userType) {
-        String accessToken = jwtService.generateAccessToken(userId, societyId, role, userType);
-        String refreshToken = jwtService.generateRefreshToken(userId, societyId, role, userType);
+    private TokenResponse generateTokenPair(UUID userId, UUID societyId,
+                                            List<String> roles, String userType, UUID flatId) {
+        String accessToken = jwtService.generateAccessToken(userId, societyId, roles, userType, flatId);
+        String refreshToken = jwtService.generateRefreshToken(userId, societyId, roles, userType, flatId);
 
         // Store refresh token hash
         RefreshToken entity = RefreshToken.builder()
@@ -181,6 +188,8 @@ public class AuthService {
                 .build();
         refreshTokenRepository.save(entity);
 
-        return new TokenResponse(accessToken, refreshToken, role, userType, societyId);
+        // Return primary role for backward compat with frontend
+        String primaryRole = roles != null && !roles.isEmpty() ? roles.get(0) : null;
+        return new TokenResponse(accessToken, refreshToken, primaryRole, userType, societyId);
     }
 }

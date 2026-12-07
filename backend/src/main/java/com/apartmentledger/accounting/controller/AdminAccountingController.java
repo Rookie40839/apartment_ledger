@@ -1,7 +1,17 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.dto.BalanceSheetResponse;
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
+import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
+import com.apartmentledger.accounting.dto.GenerateBillsResponse;
+import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
 import com.apartmentledger.accounting.entity.LedgerEntry;
+import com.apartmentledger.accounting.service.PdfReceiptService;
+import com.apartmentledger.auth.entity.Flat;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.common.exception.ForbiddenException;
+import com.apartmentledger.common.exception.ResourceNotFoundException;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
@@ -45,10 +55,12 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
+import com.apartmentledger.config.security.SecurityUtils;
+
 // Baseline: any admin-tier role (including read-only AUDITOR) may hit this controller.
 // Individual mutating endpoints below narrow this further to exclude AUDITOR.
 @RestController
-@RequestMapping("/api/admin/accounting")
+@RequestMapping(value = "/api/v1/admin/accounting", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
 public class AdminAccountingController {
@@ -64,6 +76,8 @@ public class AdminAccountingController {
     private final ManualJournalService manualJournalService;
     private final ReportService reportService;
     private final ExcelExportService excelExportService;
+    private final PdfReceiptService pdfReceiptService;
+    private final FlatRepository flatRepository;
     private final AccountingScheduler accountingScheduler;
     private final RecurringExpenseTemplateRepository recurringTemplateRepository;
     private final RecurringExpenseService recurringExpenseService;
@@ -71,15 +85,17 @@ public class AdminAccountingController {
 
     @PostMapping("/bills/generate")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
-    public ResponseEntity<List<Bill>> generateBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, 
-                                                    @RequestBody GenerateBillsRequest request) {
+    public ResponseEntity<GenerateBillsResponse> generateBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, 
+                                                               @RequestBody GenerateBillsRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
         request.setSocietyId(principal.societyId());
-        List<Bill> bills = billingService.generateBills(request, principal.userId());
-        return ResponseEntity.ok(bills);
+        return ResponseEntity.ok(billingService.generateBills(request, principal.userId()));
     }
 
     @GetMapping("/bills")
-    public ResponseEntity<List<Bill>> getBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<List<Bill>> getBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                               @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         return ResponseEntity.ok(billRepository.findBySocietyIdOrderByBillingMonthDesc(principal.societyId()));
     }
 
@@ -106,23 +122,55 @@ public class AdminAccountingController {
     @PostMapping("/payments/offline")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Payment> recordOfflinePayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecordPaymentRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
         request.setSocietyId(principal.societyId());
         Payment payment = paymentService.recordOfflinePayment(request, principal.userId());
         return ResponseEntity.ok(payment);
     }
     
     @GetMapping("/payments")
-    public ResponseEntity<List<Payment>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<List<Payment>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                     @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         return ResponseEntity.ok(paymentRepository.findBySocietyIdOrderByPaymentDateDesc(principal.societyId()));
     }
 
+    @GetMapping(value = "/payments/{id}/receipt", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> getPaymentReceipt(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                    @PathVariable UUID id) {
+        Payment payment = paymentRepository.findById(id)
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+        if (!payment.getSocietyId().equals(principal.societyId())) {
+            throw new ForbiddenException("Payment does not belong to your society");
+        }
+        Bill bill = billRepository.findById(payment.getBillId()).orElse(null);
+        byte[] pdf = pdfReceiptService.generateReceipt(payment, bill);
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDispositionFormData("inline", "receipt-" + id + ".pdf");
+        return ResponseEntity.ok().headers(headers).body(pdf);
+    }
+
+    @GetMapping("/ledger/flat/{flatId}")
+    public ResponseEntity<List<FlatLedgerEntryDto>> getFlatLedger(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                  @PathVariable UUID flatId) {
+        Flat flat = flatRepository.findById(flatId)
+                .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
+        if (!flat.getSocietyId().equals(principal.societyId())) {
+            throw new ForbiddenException("Flat does not belong to your society");
+        }
+        return ResponseEntity.ok(ledgerService.getFlatLedger(principal.societyId(), flatId));
+    }
+
     @GetMapping("/ledger/trial-balance")
-    public ResponseEntity<TrialBalanceResponse> getTrialBalance(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<TrialBalanceResponse> getTrialBalance(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         TrialBalanceResponse response = ledgerService.generateTrialBalance(principal.societyId());
         return ResponseEntity.ok(response);
     }
 
-    @GetMapping("/ledger/export")
+    @GetMapping(value = "/ledger/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     public ResponseEntity<byte[]> exportLedger(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         try {
             List<LedgerEntry> entries = ledgerEntryRepository.findBySocietyIdOrderByCreatedAtDesc(principal.societyId());
@@ -170,12 +218,15 @@ public class AdminAccountingController {
     @PostMapping("/expenses")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<Expense> recordExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ExpenseRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
         request.setSocietyId(principal.societyId());
         return ResponseEntity.ok(expenseService.recordExpense(request, principal.userId()));
     }
 
     @GetMapping("/expenses")
-    public ResponseEntity<List<Expense>> getExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<List<Expense>> getExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                     @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         return ResponseEntity.ok(expenseService.getExpenses(principal.societyId()));
     }
 
@@ -192,6 +243,7 @@ public class AdminAccountingController {
     @PostMapping("/expenses/recurring")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecurringExpenseTemplateRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
         RecurringExpenseTemplate template = new RecurringExpenseTemplate();
         template.setSocietyId(principal.societyId());
         template.setCategoryId(request.getCategoryId());
@@ -208,7 +260,9 @@ public class AdminAccountingController {
     }
 
     @GetMapping("/expenses/recurring")
-    public ResponseEntity<List<RecurringExpenseTemplate>> getRecurringExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<List<RecurringExpenseTemplate>> getRecurringExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                               @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         return ResponseEntity.ok(recurringTemplateRepository.findBySocietyIdAndActiveTrue(principal.societyId()));
     }
 
@@ -223,17 +277,20 @@ public class AdminAccountingController {
     @PostMapping("/journal")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<JournalEntry> recordManualJournal(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ManualJournalRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
         request.setSocietyId(principal.societyId());
         return ResponseEntity.ok(manualJournalService.recordManualJournal(request, principal.userId()));
     }
 
     // REPORTS
     @GetMapping("/reports/defaulters")
-    public ResponseEntity<List<DefaulterReportResponse>> getDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<List<DefaulterReportResponse>> getDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                             @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         return ResponseEntity.ok(reportService.getDefaultersReport(principal.societyId()));
     }
 
-    @GetMapping("/reports/defaulters/export")
+    @GetMapping(value = "/reports/defaulters/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     public ResponseEntity<byte[]> exportDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         try {
             List<DefaulterReportResponse> defaulters = reportService.getDefaultersReport(principal.societyId());
@@ -252,11 +309,27 @@ public class AdminAccountingController {
     }
 
     @GetMapping("/reports/collections")
-    public ResponseEntity<List<CollectionReportResponse>> getCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+    public ResponseEntity<List<CollectionReportResponse>> getCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                               @RequestParam(required = false) UUID societyId) {
+        SecurityUtils.validateSocietyAccess(principal, societyId);
         return ResponseEntity.ok(reportService.getCollectionReport(principal.societyId()));
     }
 
-    @GetMapping("/reports/collections/export")
+    @GetMapping("/reports/pnl")
+    public ResponseEntity<ProfitAndLossResponse> getProfitAndLoss(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return ResponseEntity.ok(ledgerService.getProfitAndLoss(principal.societyId(), from, to));
+    }
+
+    @GetMapping("/reports/balance-sheet")
+    public ResponseEntity<BalanceSheetResponse> getBalanceSheet(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(ledgerService.getBalanceSheet(principal.societyId()));
+    }
+
+    @GetMapping(value = "/reports/collections/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
     public ResponseEntity<byte[]> exportCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         try {
             List<CollectionReportResponse> collections = reportService.getCollectionReport(principal.societyId());

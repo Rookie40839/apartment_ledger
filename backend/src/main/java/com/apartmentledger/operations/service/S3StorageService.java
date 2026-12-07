@@ -58,7 +58,7 @@ public class S3StorageService {
                 .build();
 
         GetObjectPresignRequest presignRequest = GetObjectPresignRequest.builder()
-                .signatureDuration(Duration.ofHours(1))
+                .signatureDuration(Duration.ofMinutes(15))
                 .getObjectRequest(objectRequest)
                 .build();
 

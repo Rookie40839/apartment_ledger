@@ -16,7 +16,7 @@ export const GenerateBills: React.FC = () => {
     setError('');
 
     try {
-      const response = await fetch('/api/admin/accounting/bills/generate', {
+      const response = await fetch('/api/v1/admin/accounting/bills/generate', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
@@ -34,7 +34,7 @@ export const GenerateBills: React.FC = () => {
       }
 
       const data = await response.json();
-      setMessage(`Successfully generated ${data.length} bills for ${billingMonth}.`);
+      setMessage(`Successfully generated ${data.created} bills (${data.skippedExisting} skipped) for ${billingMonth}.`);
     } catch (err: any) {
       setError(err.message || 'An error occurred while generating bills.');
     } finally {

@@ -32,7 +32,7 @@ export const Expenses: React.FC = () => {
 
   const fetchExpenses = async () => {
     try {
-      const response = await fetch(`/api/admin/accounting/expenses`, {
+      const response = await fetch(`/api/v1/admin/accounting/expenses`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!response.ok) throw new Error('Failed to fetch expenses');
@@ -47,7 +47,7 @@ export const Expenses: React.FC = () => {
 
   const fetchCategories = async () => {
     try {
-      const response = await fetch(`/api/admin/accounting/expenses/categories`, {
+      const response = await fetch(`/api/v1/admin/accounting/expenses/categories`, {
         headers: { 'Authorization': `Bearer ${token}` }
       });
       if (!response.ok) throw new Error('Failed to fetch expense categories');
@@ -85,7 +85,7 @@ export const Expenses: React.FC = () => {
         invoiceFileName: formData.invoiceFileName
       };
       
-      const response = await fetch('/api/admin/accounting/expenses', {
+      const response = await fetch('/api/v1/admin/accounting/expenses', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

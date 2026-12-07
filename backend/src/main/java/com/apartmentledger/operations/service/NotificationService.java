@@ -1,13 +1,17 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.entity.Notification;
 import com.apartmentledger.operations.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -47,11 +51,30 @@ public class NotificationService {
         return notificationRepository.findByUserIdAndIsReadFalseOrderByCreatedAtDesc(userId);
     }
 
+    public Map<String, Object> getNotifications(UUID societyId, UUID userId, int page, int size) {
+        Page<Notification> paged = notificationRepository
+                .findBySocietyIdAndUserIdOrderByCreatedAtDesc(societyId, userId, PageRequest.of(page, size));
+        long unreadCount = notificationRepository.countBySocietyIdAndUserIdAndIsReadFalse(societyId, userId);
+        return Map.of(
+                "content", paged.getContent(),
+                "page", paged.getNumber(),
+                "size", paged.getSize(),
+                "totalElements", paged.getTotalElements(),
+                "totalPages", paged.getTotalPages(),
+                "unreadCount", unreadCount
+        );
+    }
+
     @Transactional
-    public void markAsRead(UUID notificationId) {
-        notificationRepository.findById(notificationId).ifPresent(notification -> {
-            notification.setRead(true);
-            notificationRepository.save(notification);
-        });
+    public void markAsRead(UUID societyId, UUID userId, UUID notificationId) {
+        Notification notification = notificationRepository.findByIdAndSocietyIdAndUserId(notificationId, societyId, userId)
+                .orElseThrow(() -> new ResourceNotFoundException("Notification not found"));
+        notification.setRead(true);
+        notificationRepository.save(notification);
+    }
+
+    @Transactional
+    public int markAllAsRead(UUID societyId, UUID userId) {
+        return notificationRepository.markAllAsRead(societyId, userId);
     }
 }

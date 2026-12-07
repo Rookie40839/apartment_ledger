@@ -9,7 +9,7 @@ import java.util.UUID;
 public class RazorpayOrderRequest {
     @NotNull(message = "Bill ID is required")
     private UUID billId;
-    
-    @NotNull(message = "Amount is required")
-    private BigDecimal amount; // in paise
+
+    // Ignored by server; amount is always derived from the bill.
+    private BigDecimal amount;
 }

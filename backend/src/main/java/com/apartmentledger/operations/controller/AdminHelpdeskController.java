@@ -6,6 +6,7 @@ import com.apartmentledger.operations.entity.Complaint;
 import com.apartmentledger.operations.entity.ComplaintTimeline;
 import com.apartmentledger.operations.service.ComplaintService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -16,7 +17,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/admin/helpdesk")
+@RequestMapping(value = "/api/v1/admin/helpdesk", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
 public class AdminHelpdeskController {
@@ -37,6 +38,12 @@ public class AdminHelpdeskController {
     public ResponseEntity<List<ComplaintTimeline>> getTimeline(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                                 @PathVariable UUID id) {
         return ResponseEntity.ok(complaintService.getComplaintTimeline(principal.societyId(), id));
+    }
+
+    @GetMapping("/complaints/{id}/attachments")
+    public ResponseEntity<List<Map<String, Object>>> getAttachments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                    @PathVariable UUID id) {
+        return ResponseEntity.ok(complaintService.getAttachmentsForAdmin(principal.societyId(), id));
     }
 
     @PostMapping("/complaints/{id}/status")

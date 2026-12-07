@@ -67,7 +67,7 @@ public class AccountingScheduler {
                                     .findByReferenceTypeAndReferenceId("BILL", bill.getId());
                             ZonedDateTime thirtyDaysAgo = ZonedDateTime.now().minusDays(30);
                             canApplyLateFee = lateFeeEntries.stream()
-                                    .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "DEBIT".equals(e.getEntryType()))
+                                    .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
                                     .max(Comparator.comparing(LedgerEntry::getCreatedAt))
                                     .map(e -> e.getCreatedAt().isBefore(thirtyDaysAgo))
                                     .orElse(true);
@@ -87,14 +87,12 @@ public class AccountingScheduler {
                                 bill.setStatus("OVERDUE");
                                 billRepository.save(bill);
 
-                                // Record Late Fee in Ledger (paired DEBIT/CREDIT — see
-                                // BillingService.generateBills() for why unpaired entries
-                                // broke the trial balance).
+                                // Record Late Fee in Ledger: Dr ACCOUNTS_RECEIVABLE / Cr LATE_FEE
                                 ledgerService.recordEntry(
                                         societyId,
                                         bill.getFlatId(),
                                         bill.getAptCode(),
-                                        "LATE_FEE",
+                                        "ACCOUNTS_RECEIVABLE",
                                         "DEBIT",
                                         lateFee,
                                         "Late fee applied for " + bill.getBillingMonth(),
@@ -106,7 +104,7 @@ public class AccountingScheduler {
                                         societyId,
                                         bill.getFlatId(),
                                         bill.getAptCode(),
-                                        "ACCOUNTS_RECEIVABLE",
+                                        "LATE_FEE",
                                         "CREDIT",
                                         lateFee,
                                         "Late fee applied for " + bill.getBillingMonth(),

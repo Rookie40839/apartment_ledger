@@ -50,11 +50,17 @@ public class TenantIsolationIT {
     @MockBean
     private ExpenseService expenseService;
     @MockBean
+    private com.apartmentledger.accounting.repository.ExpenseCategoryRepository expenseCategoryRepository;
+    @MockBean
     private ManualJournalService manualJournalService;
     @MockBean
     private ReportService reportService;
     @MockBean
     private ExcelExportService excelExportService;
+    @MockBean
+    private PdfReceiptService pdfReceiptService;
+    @MockBean
+    private com.apartmentledger.auth.repository.FlatRepository flatRepository;
     @MockBean
     private AccountingScheduler accountingScheduler;
     @MockBean
@@ -84,11 +90,29 @@ public class TenantIsolationIT {
         when(billRepository.findBySocietyIdOrderByBillingMonthDesc(societyA)).thenReturn(Collections.emptyList());
 
         // Attempt to access bills
-        mockMvc.perform(get("/api/admin/accounting/bills")
+        mockMvc.perform(get("/api/v1/admin/accounting/bills")
                 .contentType(MediaType.APPLICATION_JSON))
                 .andExpect(status().isOk());
                 
         // The fix is proven if the repository is called with societyA (from JWT) instead of any other society
         verify(billRepository).findBySocietyIdOrderByBillingMonthDesc(societyA);
+    }
+
+    @Test
+    void testTenantIsolation_AdminCannotAccessOtherSocietyDataViaParam() throws Exception {
+        UUID societyA = UUID.randomUUID();
+        UUID adminA = UUID.randomUUID();
+        UUID societyB = UUID.randomUUID();
+
+        ApartmentLedgerPrincipal principal = new ApartmentLedgerPrincipal(adminA, societyA, "ADMIN", "ADMIN");
+        UsernamePasswordAuthenticationToken auth = new UsernamePasswordAuthenticationToken(
+                principal, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
+        SecurityContextHolder.getContext().setAuthentication(auth);
+
+        // Attempt to access societyB data via param with token for societyA
+        mockMvc.perform(get("/api/v1/admin/accounting/bills")
+                .param("societyId", societyB.toString())
+                .contentType(MediaType.APPLICATION_JSON))
+                .andExpect(status().isForbidden());
     }
 }

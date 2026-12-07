@@ -1,6 +1,7 @@
 package com.apartmentledger.operations.service;
 
 import com.apartmentledger.common.audit.Auditable;
+import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.entity.*;
 import com.apartmentledger.operations.repository.*;
 import lombok.RequiredArgsConstructor;
@@ -21,6 +22,7 @@ public class CommunityService {
     private final MeetingRsvpRepository meetingRsvpRepository;
     private final DiscussionRepository discussionRepository;
     private final DiscussionReplyRepository discussionReplyRepository;
+    private final NoticeAcknowledgementRepository noticeAcknowledgementRepository;
     private final NotificationService notificationService;
 
     // --- Notices ---
@@ -54,11 +56,47 @@ public class CommunityService {
 
     @Auditable(module = "COMMUNITY", action = "ARCHIVE_NOTICE")
     @Transactional
-    public void archiveNotice(UUID noticeId) {
-        Notice notice = noticeRepository.findById(noticeId)
-                .orElseThrow(() -> new IllegalArgumentException("Notice not found"));
+    public void archiveNotice(UUID societyId, UUID noticeId) {
+        Notice notice = noticeRepository.findByIdAndSocietyId(noticeId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Notice not found"));
         notice.setArchived(true);
         noticeRepository.save(notice);
+    }
+
+    @Transactional
+    public long acknowledgeNotice(UUID societyId, UUID userId, UUID noticeId) {
+        noticeRepository.findByIdAndSocietyId(noticeId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Notice not found"));
+        if (!noticeAcknowledgementRepository.existsByNoticeIdAndUserId(noticeId, userId)) {
+            noticeAcknowledgementRepository.save(NoticeAcknowledgement.builder()
+                    .noticeId(noticeId)
+                    .societyId(societyId)
+                    .userId(userId)
+                    .build());
+        }
+        return noticeAcknowledgementRepository.countByNoticeId(noticeId);
+    }
+
+    public long getNoticeAcknowledgementCount(UUID societyId, UUID noticeId) {
+        noticeRepository.findByIdAndSocietyId(noticeId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Notice not found"));
+        return noticeAcknowledgementRepository.countByNoticeId(noticeId);
+    }
+
+    public java.util.Map<String, Object> getMeetingRsvpSummary(UUID societyId, UUID meetingId) {
+        meetingRepository.findByIdAndSocietyId(meetingId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meeting not found"));
+        List<MeetingRsvp> rsvps = meetingRsvpRepository.findByMeetingId(meetingId);
+        long attending = rsvps.stream().filter(r -> "ATTENDING".equals(r.getResponse())).count();
+        long notAttending = rsvps.stream().filter(r -> "NOT_ATTENDING".equals(r.getResponse())).count();
+        long maybe = rsvps.stream().filter(r -> "MAYBE".equals(r.getResponse())).count();
+        return java.util.Map.of(
+                "meetingId", meetingId,
+                "attending", attending,
+                "notAttending", notAttending,
+                "maybe", maybe,
+                "total", rsvps.size()
+        );
     }
 
     // --- Meetings ---
@@ -122,9 +160,9 @@ public class CommunityService {
     }
 
     @Transactional
-    public DiscussionReply replyToDiscussion(DiscussionReply reply, UUID authorId, String authorType) {
-        Discussion discussion = discussionRepository.findById(reply.getDiscussionId())
-                .orElseThrow(() -> new IllegalArgumentException("Discussion not found"));
+    public DiscussionReply replyToDiscussion(UUID societyId, DiscussionReply reply, UUID authorId, String authorType) {
+        Discussion discussion = discussionRepository.findByIdAndSocietyId(reply.getDiscussionId(), societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
         
         if (discussion.isClosed()) {
             throw new IllegalStateException("Discussion is closed");
@@ -141,18 +179,18 @@ public class CommunityService {
 
     @Auditable(module = "COMMUNITY", action = "PIN_DISCUSSION")
     @Transactional
-    public void togglePinDiscussion(UUID discussionId) {
-        Discussion discussion = discussionRepository.findById(discussionId)
-                .orElseThrow(() -> new IllegalArgumentException("Discussion not found"));
+    public void togglePinDiscussion(UUID societyId, UUID discussionId) {
+        Discussion discussion = discussionRepository.findByIdAndSocietyId(discussionId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
         discussion.setPinned(!discussion.isPinned());
         discussionRepository.save(discussion);
     }
 
     @Auditable(module = "COMMUNITY", action = "CLOSE_DISCUSSION")
     @Transactional
-    public void toggleCloseDiscussion(UUID discussionId) {
-        Discussion discussion = discussionRepository.findById(discussionId)
-                .orElseThrow(() -> new IllegalArgumentException("Discussion not found"));
+    public void toggleCloseDiscussion(UUID societyId, UUID discussionId) {
+        Discussion discussion = discussionRepository.findByIdAndSocietyId(discussionId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
         discussion.setClosed(!discussion.isClosed());
         discussionRepository.save(discussion);
     }

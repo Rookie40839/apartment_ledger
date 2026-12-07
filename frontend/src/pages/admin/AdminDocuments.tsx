@@ -23,7 +23,7 @@ export const AdminDocuments = () => {
 
   const fetchDocuments = async () => {
     try {
-      const response = await api.get('/admin/documents');
+      const response = await api.get('/operations/documents');
       setDocuments(response.data);
     } catch (error) {
       console.error('Failed to fetch documents', error);
@@ -42,16 +42,15 @@ export const AdminDocuments = () => {
 
     setUploading(true);
     try {
-      const objectKey = `documents/${Date.now()}-${file.name}`;
-      
-      // 1. Upload to S3
-      await uploadFileToS3(file, objectKey);
-      
+      // 1. Upload to S3 (server generates s3Key)
+      const s3Key = await uploadFileToS3(file);
+
       // 2. Save metadata to backend
-      await api.post('/admin/documents', {
+      await api.post('/operations/documents', {
         title,
         category,
-        s3Key: objectKey,
+        s3Key,
+        fileName: file.name,
         mimeType: file.type,
         sizeBytes: file.size
       });
@@ -148,7 +147,7 @@ export const AdminDocuments = () => {
                   </td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
                     <button onClick={async () => {
-                      const res = await api.get(`/resident/documents/${d.id}/download-url`);
+                      const res = await api.get(`/operations/documents/${d.id}/download`);
                       window.open(res.data.url, '_blank');
                     }} className="text-blue-600 hover:text-blue-900">
                       Download

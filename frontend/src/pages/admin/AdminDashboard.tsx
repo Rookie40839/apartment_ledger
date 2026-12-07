@@ -44,7 +44,7 @@ export const AdminDashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const response = await axios.get('/api/dashboard/admin', {
+        const response = await axios.get('/api/v1/dashboard/admin', {
           headers: { Authorization: `Bearer ${token}` }
         });
         setData(response.data);

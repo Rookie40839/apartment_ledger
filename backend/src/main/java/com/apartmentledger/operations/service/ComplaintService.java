@@ -2,12 +2,18 @@ package com.apartmentledger.operations.service;
 
 import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.ForbiddenException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
+import com.apartmentledger.operations.dto.CreateComplaintRequest;
 import com.apartmentledger.operations.dto.HelpdeskAnalyticsResponse;
 import com.apartmentledger.operations.entity.Complaint;
+import com.apartmentledger.operations.entity.ComplaintCategory;
 import com.apartmentledger.operations.entity.ComplaintTimeline;
+import com.apartmentledger.operations.entity.HelpdeskAttachment;
+import com.apartmentledger.operations.repository.ComplaintCategoryRepository;
 import com.apartmentledger.operations.repository.ComplaintRepository;
 import com.apartmentledger.operations.repository.ComplaintTimelineRepository;
+import com.apartmentledger.operations.repository.HelpdeskAttachmentRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,8 +32,62 @@ import java.util.stream.Collectors;
 public class ComplaintService {
 
     private final ComplaintRepository complaintRepository;
+    private final ComplaintCategoryRepository categoryRepository;
     private final ComplaintTimelineRepository timelineRepository;
+    private final HelpdeskAttachmentRepository attachmentRepository;
+    private final S3StorageService s3StorageService;
     private final NotificationService notificationService;
+
+    public List<ComplaintCategory> getCategories(UUID societyId) {
+        return categoryRepository.findBySocietyId(societyId);
+    }
+
+    public Map<String, String> getAttachmentUploadUrl(UUID societyId, String fileName, String contentType, long sizeBytes) {
+        if (contentType == null || !DocumentService.ALLOWED_CONTENT_TYPES.contains(contentType.toLowerCase())) {
+            throw new BadRequestException("Unsupported content type: " + contentType);
+        }
+        if (sizeBytes <= 0 || sizeBytes > DocumentService.MAX_FILE_SIZE_BYTES) {
+            throw new BadRequestException("File size must be between 1 byte and 5 MB");
+        }
+        String base = (fileName == null) ? "" : fileName.replace("\\", "/");
+        int lastSlash = base.lastIndexOf('/');
+        if (lastSlash >= 0) base = base.substring(lastSlash + 1);
+        String sanitized = base.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (sanitized.isBlank() || sanitized.equals(".") || sanitized.equals("..")) sanitized = "file";
+
+        String key = "societies/" + societyId + "/helpdesk/" + UUID.randomUUID() + "/" + sanitized;
+        String url = s3StorageService.generateUploadPresignedUrl(key, contentType);
+        return Map.of("url", url, "s3Key", key);
+    }
+
+    public List<Map<String, Object>> getAttachmentsForResident(UUID societyId, UUID residentId, UUID complaintId) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
+        if (!complaint.getSocietyId().equals(societyId) || !complaint.getResidentId().equals(residentId)) {
+            throw new ForbiddenException("Access denied to complaint attachments");
+        }
+        return toAttachmentResponses(complaintId);
+    }
+
+    public List<Map<String, Object>> getAttachmentsForAdmin(UUID societyId, UUID complaintId) {
+        Complaint complaint = complaintRepository.findById(complaintId)
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint not found"));
+        if (!complaint.getSocietyId().equals(societyId)) {
+            throw new ForbiddenException("Access denied to complaint attachments");
+        }
+        return toAttachmentResponses(complaintId);
+    }
+
+    private List<Map<String, Object>> toAttachmentResponses(UUID complaintId) {
+        return attachmentRepository.findByComplaintId(complaintId).stream()
+                .map(att -> Map.<String, Object>of(
+                        "id", att.getId(),
+                        "fileName", att.getFileName(),
+                        "s3Key", att.getS3Key(),
+                        "url", s3StorageService.generateDownloadPresignedUrl(att.getS3Key())
+                ))
+                .toList();
+    }
 
     public List<Complaint> getResidentComplaints(UUID residentId) {
         return complaintRepository.findByResidentIdOrderByCreatedAtDesc(residentId);
@@ -69,19 +129,49 @@ public class ComplaintService {
 
     @Auditable(module = "HELPDESK", action = "CREATE_COMPLAINT")
     @Transactional
-    public Complaint createComplaint(Complaint complaint, UUID residentId, String aptCode, UUID flatId) {
+    public Complaint createComplaint(UUID societyId, CreateComplaintRequest request, UUID residentId, String aptCode, UUID flatId) {
+        ComplaintCategory category = categoryRepository.findById(request.categoryId())
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint category not found"));
+        if (!category.getSocietyId().equals(societyId)) {
+            throw new ForbiddenException("Complaint category does not belong to your society");
+        }
+
+        List<String> keys = request.attachmentKeys() != null ? request.attachmentKeys() : List.of();
+        if (keys.size() > 3) {
+            throw new BadRequestException("At most 3 attachments are allowed");
+        }
+        String expectedPrefix = "societies/" + societyId + "/helpdesk/";
+        for (String key : keys) {
+            if (key == null || !key.startsWith(expectedPrefix) || key.contains("..")) {
+                throw new BadRequestException("Invalid attachment key: must be server-generated for this society");
+            }
+        }
+
+        Complaint complaint = new Complaint();
+        complaint.setSocietyId(societyId);
+        complaint.setCategoryId(request.categoryId());
+        complaint.setTitle(request.title());
+        complaint.setDescription(request.description());
         complaint.setResidentId(residentId);
         complaint.setAptCode(aptCode);
         complaint.setFlatId(flatId);
         complaint.setStatus("OPEN");
-        
-        // Generate ticket ID (Simple approach: TKT-UUID_prefix)
         complaint.setTicketId("TKT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
-        
+
         Complaint saved = complaintRepository.save(complaint);
-        
+
+        for (String key : keys) {
+            String fileName = key.substring(key.lastIndexOf('/') + 1);
+            attachmentRepository.save(HelpdeskAttachment.builder()
+                    .complaintId(saved.getId())
+                    .societyId(societyId)
+                    .s3Key(key)
+                    .fileName(fileName)
+                    .uploadedBy(residentId)
+                    .build());
+        }
+
         addTimelineEntry(saved.getId(), residentId, "RESIDENT", "STATUS_CHANGE", null, "OPEN", "Complaint logged");
-        
         return saved;
     }
 

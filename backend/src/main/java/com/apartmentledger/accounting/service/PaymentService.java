@@ -3,13 +3,17 @@ package com.apartmentledger.accounting.service;
 import com.apartmentledger.accounting.dto.RecordPaymentRequest;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
+import com.apartmentledger.accounting.entity.PaymentOrder;
 import com.apartmentledger.accounting.repository.BillRepository;
+import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
+import com.apartmentledger.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.UUID;
 
@@ -19,6 +23,7 @@ import java.util.UUID;
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final PaymentOrderRepository paymentOrderRepository;
     private final BillRepository billRepository;
     private final LedgerService ledgerService;
     private final com.apartmentledger.auth.repository.ResidentRepository residentRepository;
@@ -31,6 +36,19 @@ public class PaymentService {
 
         if (!bill.getSocietyId().equals(request.getSocietyId())) {
             throw new RuntimeException("Bill does not belong to this society");
+        }
+
+        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
+            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + ")");
+        }
+
+        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        if (request.getAmountPaise() == null || request.getAmountPaise() <= 0 || request.getAmountPaise() > outstanding) {
+            throw new BadRequestException("Payment amount must be > 0 and <= remaining outstanding (" + outstanding + ")");
+        }
+
+        if (request.getPaymentDate() == null || request.getPaymentDate().isAfter(LocalDate.now())) {
+            throw new BadRequestException("Payment date cannot be in the future");
         }
 
         Payment payment = new Payment();
@@ -69,16 +87,14 @@ public class PaymentService {
         }
         billRepository.save(bill);
 
-        // Record the paired ledger entries for the payment: CREDIT bank (cash now
-        // held) and DEBIT accounts receivable (clearing what the flat owed). Only the
-        // CREDIT side was recorded before, which — combined with the unpaired bill
-        // entry — left the trial balance permanently unbalanced.
+        // Record the paired ledger entries for the payment: DEBIT bank (cash now
+        // held) and CREDIT accounts receivable (clearing what the flat owed).
         ledgerService.recordEntry(
                 savedPayment.getSocietyId(),
                 savedPayment.getFlatId(),
                 savedPayment.getAptCode(),
                 "BANK",
-                "CREDIT",
+                "DEBIT",
                 savedPayment.getAmountPaise(),
                 "Payment received via " + savedPayment.getPaymentMethod() + (savedPayment.getReferenceId() != null ? " Ref: " + savedPayment.getReferenceId() : ""),
                 "PAYMENT",
@@ -90,7 +106,7 @@ public class PaymentService {
                 savedPayment.getFlatId(),
                 savedPayment.getAptCode(),
                 "ACCOUNTS_RECEIVABLE",
-                "DEBIT",
+                "CREDIT",
                 savedPayment.getAmountPaise(),
                 "Payment received via " + savedPayment.getPaymentMethod() + (savedPayment.getReferenceId() != null ? " Ref: " + savedPayment.getReferenceId() : ""),
                 "PAYMENT",
@@ -116,12 +132,23 @@ public class PaymentService {
     public Payment recordPayment(UUID billId, java.math.BigDecimal amount, String method, String refId, java.time.LocalDate date,
                                   String rzpOrderId, String rzpPaymentId) {
         Bill bill = billRepository.findById(billId).orElseThrow(() -> new RuntimeException("Bill not found"));
+
+        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
+            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + ")");
+        }
+
+        long amountPaise = amount.longValue();
+        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        if (amountPaise <= 0 || amountPaise > outstanding) {
+            throw new BadRequestException("Payment amount exceeds remaining outstanding (" + outstanding + ")");
+        }
+
         Payment payment = new Payment();
         payment.setSocietyId(bill.getSocietyId());
         payment.setBillId(bill.getId());
         payment.setFlatId(bill.getFlatId());
         payment.setAptCode(bill.getAptCode());
-        payment.setAmountPaise(amount.longValue());
+        payment.setAmountPaise(amountPaise);
         payment.setPaymentMethod(method);
         payment.setPaymentDate(date);
         payment.setReferenceId(refId);
@@ -129,17 +156,24 @@ public class PaymentService {
         payment.setRazorpayPaymentId(rzpPaymentId);
         payment.setStatus("CONFIRMED");
         // No admin id for webhook
-        Payment savedPayment = paymentRepository.save(payment);
-        
+        Payment savedPayment = paymentRepository.saveAndFlush(payment);
+
         long newPaidAmount = bill.getAmountPaidPaise() + savedPayment.getAmountPaise();
         bill.setAmountPaidPaise(newPaidAmount);
         if (newPaidAmount >= bill.getTotalPaise()) bill.setStatus("PAID");
         else bill.setStatus("PARTIALLY_PAID");
         billRepository.save(bill);
-        
-        // Paired entries — see recordOfflinePayment() above for why both sides matter.
-        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "BANK", "CREDIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
-        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "ACCOUNTS_RECEIVABLE", "DEBIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
+
+        if (rzpOrderId != null) {
+            paymentOrderRepository.findByRazorpayOrderId(rzpOrderId).ifPresent(order -> {
+                order.setStatus("PAID");
+                paymentOrderRepository.save(order);
+            });
+        }
+
+        // Paired entries: Dr BANK / Cr ACCOUNTS_RECEIVABLE
+        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "BANK", "DEBIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
+        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "ACCOUNTS_RECEIVABLE", "CREDIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
         return savedPayment;
     }
 }

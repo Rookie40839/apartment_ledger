@@ -11,7 +11,6 @@ import com.apartmentledger.operations.repository.NoticeRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 
-import java.math.BigDecimal;
 import java.time.OffsetDateTime;
 import java.util.UUID;
 
@@ -37,13 +36,13 @@ public class DashboardService {
                 .filter(c -> "OPEN".equals(c.getStatus()) || "IN_PROGRESS".equals(c.getStatus()))
                 .count());
 
-        // Sum overdue amount (bills with status PENDING or OVERDUE and past due date)
-        BigDecimal totalOverdue = billRepository.findBySocietyId(societyId).stream()
+        // Sum overdue amount in paise (bills with status PENDING or OVERDUE and past due date)
+        long totalOverduePaise = billRepository.findBySocietyId(societyId).stream()
                 .filter(b -> (!"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus())))
                 .filter(b -> b.getDueDate().isBefore(java.time.LocalDate.now()))
-                .map(b -> new BigDecimal(b.getTotalPaise() - b.getAmountPaidPaise()).divide(new BigDecimal(100)))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        res.setTotalOverdueAmount(totalOverdue);
+                .mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise())
+                .sum();
+        res.setTotalOverdueAmount(totalOverduePaise);
         
         // Pending approval count (if we have a mechanism for it, e.g., inactive residents waiting for approval)
         // For now, let's say it's residents with isActive = false but are not deleted
@@ -57,12 +56,12 @@ public class DashboardService {
     public ResidentDashboardResponse getResidentDashboard(UUID societyId, UUID flatId, UUID residentId) {
         ResidentDashboardResponse res = new ResidentDashboardResponse();
         
-        // Total unpaid amount for the flat
-        BigDecimal unpaid = billRepository.findByFlatId(flatId).stream()
+        // Total unpaid amount for the flat in paise
+        long unpaidPaise = billRepository.findByFlatId(flatId).stream()
                 .filter(b -> !"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus()))
-                .map(b -> new BigDecimal(b.getTotalPaise() - b.getAmountPaidPaise()).divide(new BigDecimal(100)))
-                .reduce(BigDecimal.ZERO, BigDecimal::add);
-        res.setTotalUnpaidAmount(unpaid);
+                .mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise())
+                .sum();
+        res.setTotalUnpaidAmount(unpaidPaise);
 
         // Pending complaints for resident
         res.setPendingComplaints(complaintRepository.findByResidentIdOrderByCreatedAtDesc(residentId).stream()
