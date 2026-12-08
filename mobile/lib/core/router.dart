@@ -14,7 +14,8 @@ import '../features/resident/dues/ledger_screen.dart';
 import '../features/helpdesk/complaint_detail_screen.dart';
 import '../features/helpdesk/complaints_screen.dart';
 import '../features/helpdesk/new_complaint_screen.dart';
-import '../shared/coming_soon.dart';
+import '../features/community/community_screen.dart';
+import '../features/documents/documents_screen.dart';
 import '../features/splash_screen.dart';
 
 const _publicPaths = {'/login', '/forgot'};
@@ -67,10 +68,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/resident/community', builder: (_, __) => const ComingSoon('Community')),
+            GoRoute(path: '/resident/community', builder: (_, __) => const CommunityScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/resident/documents', builder: (_, __) => const ComingSoon('Documents')),
+            GoRoute(path: '/resident/documents', builder: (_, __) => const DocumentsScreen()),
           ]),
         ],
       ),

@@ -1,10 +1,10 @@
 import 'dart:typed_data';
 
-import 'package:dio/dio.dart';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/storage_upload.dart';
 import 'helpdesk_repository.dart';
 
 const maxPhotoBytes = 5 * 1024 * 1024;
@@ -52,19 +52,7 @@ class AttachmentUploader {
   /// Uploads [photo] and returns the storage key to send with the complaint.
   Future<String> upload(PickedPhoto photo) async {
     final target = await _repo.uploadTarget(photo.name, photo.contentType, photo.bytes.length);
-    try {
-      // A bare Dio: the link is already signed, and must not carry our login token.
-      await Dio().put<void>(
-        target.url,
-        data: photo.bytes,
-        options: Options(headers: {
-          Headers.contentTypeHeader: photo.contentType,
-          Headers.contentLengthHeader: photo.bytes.length,
-        }),
-      );
-    } on DioException {
-      throw const ApiError('Could not upload the photo. Please try again.');
-    }
+    await putToPresignedUrl(target.url, photo.bytes, photo.contentType);
     return target.s3Key;
   }
 }

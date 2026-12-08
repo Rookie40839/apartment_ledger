@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
+import '../../core/jwt.dart';
 import '../../core/providers.dart';
 import '../../core/role.dart';
 import '../../core/token_store.dart';
@@ -10,10 +11,11 @@ final authRepositoryProvider =
     Provider<AuthRepository>((ref) => DioAuthRepository(ref.watch(apiClientProvider)));
 
 class Session {
-  const Session({required this.role, required this.userType, this.societyId});
+  const Session({required this.role, required this.userType, this.societyId, this.userId});
   final AppRole role;
   final String userType;
   final String? societyId;
+  final String? userId;
 }
 
 final sessionProvider =
@@ -37,7 +39,7 @@ class SessionNotifier extends AsyncNotifier<Session?> {
   static Session? _toSession(Tokens t) {
     final role = AppRole.parse(t.role);
     if (role == null) return null;
-    return Session(role: role, userType: t.userType, societyId: t.societyId);
+    return Session(role: role, userType: t.userType, societyId: t.societyId, userId: jwtSubject(t.access));
   }
 
   Future<void> login(String email, String password) async =>

@@ -29,6 +29,10 @@ enum AppRole {
   /// Auditors can read everything and change nothing.
   bool get canWrite => this != AppRole.auditor;
 
+  /// Only admins post notices, schedule meetings and manage documents; the server
+  /// refuses accountants and auditors, so the app does not offer them.
+  bool get canManageCommunity => this == AppRole.admin || this == AppRole.superAdmin;
+
   /// Everyone except residents works in the admin area.
   bool get isStaff => this != AppRole.resident;
 

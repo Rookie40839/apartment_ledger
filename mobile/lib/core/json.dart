@@ -17,3 +17,7 @@ String? jsonStrOrNull(Map<String, dynamic> j, String key) {
   final v = j[key];
   return v is String ? v : null;
 }
+
+/// Reads a boolean the server may name two ways (Lombok `isX` fields become `x`).
+bool jsonBool(Map<String, dynamic> j, String key, {String? alt}) =>
+    (j[key] ?? (alt == null ? null : j[alt])) == true;
