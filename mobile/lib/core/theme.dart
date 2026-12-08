@@ -27,6 +27,5 @@ ThemeData buildTheme() {
       foregroundColor: AppColors.neutral900,
       elevation: 0,
     ),
-    inputDecorationTheme: const InputDecorationTheme(border: OutlineInputBorder()),
   );
 }
