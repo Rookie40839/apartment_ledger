@@ -26,12 +26,23 @@ class MoreScreen extends ConsumerWidget {
           subtitle: const Text('Notices, meetings, discussions'),
           onTap: () => context.go('/admin/more/community'),
         ),
-        if (role?.canManageCommunity ?? false)
+        if (role?.canManageCommunity ?? false) ...[
+          ListTile(
+            leading: const Icon(Icons.apartment),
+            title: const Text('Flats and residents'),
+            onTap: () => context.go('/admin/more/flats'),
+          ),
+          ListTile(
+            leading: const Icon(Icons.person_add_alt),
+            title: const Text('Invites'),
+            onTap: () => context.go('/admin/more/invites'),
+          ),
           ListTile(
             leading: const Icon(Icons.folder_outlined),
             title: const Text('Documents'),
             onTap: () => context.go('/admin/more/documents'),
           ),
+        ],
         const Divider(),
         ListTile(
           leading: const Icon(Icons.logout),
