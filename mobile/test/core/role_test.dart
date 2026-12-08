@@ -23,6 +23,14 @@ void main() {
     }
   });
 
+  test('billing settings: admin, super admin and accountant may save; auditor and resident may not', () {
+    expect(AppRole.admin.canEditBillingSettings, isTrue);
+    expect(AppRole.superAdmin.canEditBillingSettings, isTrue);
+    expect(AppRole.accountant.canEditBillingSettings, isTrue);
+    expect(AppRole.auditor.canEditBillingSettings, isFalse);
+    expect(AppRole.resident.canEditBillingSettings, isFalse);
+  });
+
   test('everyone but residents is staff and lands in /admin', () {
     expect(AppRole.resident.isStaff, isFalse);
     expect(AppRole.resident.homePath, '/resident');

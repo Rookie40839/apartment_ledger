@@ -14,6 +14,8 @@ import '../features/admin/helpdesk/admin_helpdesk_screen.dart';
 import '../features/admin/more_screen.dart';
 import '../features/admin/people/flats_screen.dart';
 import '../features/admin/people/invites_screen.dart';
+import '../features/admin/settings/audit_log_screen.dart';
+import '../features/admin/settings/billing_settings_screen.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/dues/bill_detail_screen.dart';
@@ -108,6 +110,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 GoRoute(path: 'invites', builder: (_, __) => const InvitesScreen()),
                 GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
                 GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
+                GoRoute(path: 'settings', builder: (_, __) => const BillingSettingsScreen()),
+                GoRoute(path: 'audit', builder: (_, __) => const AuditLogScreen()),
               ],
             ),
           ]),

@@ -43,6 +43,19 @@ class MoreScreen extends ConsumerWidget {
             onTap: () => context.go('/admin/more/documents'),
           ),
         ],
+        // Every staff role may read these; only the settings screen has write actions, gated inside it.
+        ListTile(
+          leading: const Icon(Icons.tune),
+          title: const Text('Billing settings'),
+          subtitle: Text((role?.canEditBillingSettings ?? false) ? 'Maintenance, due day, late fee' : 'View only'),
+          onTap: () => context.go('/admin/more/settings'),
+        ),
+        ListTile(
+          leading: const Icon(Icons.history),
+          title: const Text('Audit log'),
+          subtitle: const Text('Who changed what, and when'),
+          onTap: () => context.go('/admin/more/audit'),
+        ),
         const Divider(),
         ListTile(
           leading: const Icon(Icons.logout),
