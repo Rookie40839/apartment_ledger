@@ -106,7 +106,8 @@ class _DetailState extends ConsumerState<_Detail> {
         child: RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(complaintsProvider);
-            await ref.refresh(timelineProvider(c.id).future);
+            ref.invalidate(timelineProvider(c.id));
+            await ref.read(timelineProvider(c.id).future);
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),

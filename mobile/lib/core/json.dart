@@ -1,5 +1,5 @@
-/// Strict readers for server JSON. A missing or wrong-typed field throws
-/// [FormatException] instead of silently becoming 0 or "".
+// Strict readers for server JSON. A missing or wrong-typed field throws
+// [FormatException] instead of silently becoming 0 or "".
 
 int jsonInt(Map<String, dynamic> j, String key) {
   final v = j[key];
