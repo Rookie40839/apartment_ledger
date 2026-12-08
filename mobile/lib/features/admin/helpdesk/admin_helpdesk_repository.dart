@@ -1,0 +1,72 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api_error.dart';
+import '../../../core/providers.dart';
+import '../../helpdesk/helpdesk_repository.dart';
+
+/// Statuses an admin may move a complaint to, given its current status.
+/// The server refuses any change on a CLOSED complaint except reopening it.
+List<(String, String)> nextStatuses(String current) => switch (current) {
+      'CLOSED' => const [('REOPEN', 'Reopen')],
+      'RESOLVED' => const [('IN_PROGRESS', 'Back to in progress'), ('CLOSED', 'Close'), ('REOPEN', 'Reopen')],
+      'IN_PROGRESS' => const [('RESOLVED', 'Mark resolved'), ('CLOSED', 'Close')],
+      _ => const [('IN_PROGRESS', 'Start work'), ('RESOLVED', 'Mark resolved'), ('CLOSED', 'Close')],
+    };
+
+abstract class AdminHelpdeskRepository {
+  Future<List<Complaint>> complaints();
+  Future<List<TimelineEntry>> timeline(String id);
+  Future<List<ComplaintAttachment>> attachments(String id);
+  Future<void> setStatus(String id, String status, String? note);
+  Future<void> comment(String id, String text);
+}
+
+class DioAdminHelpdeskRepository implements AdminHelpdeskRepository {
+  DioAdminHelpdeskRepository(this._dio);
+  final Dio _dio;
+  static const _base = '/admin/helpdesk';
+
+  Future<T> _run<T>(Future<T> Function() call) async {
+    try {
+      return await call();
+    } on DioException catch (e) {
+      throw ApiError.fromDio(e);
+    } on FormatException {
+      throw const ApiError('The server sent an unexpected response. Please try again.');
+    }
+  }
+
+  Future<List<T>> _list<T>(String path, T Function(Map<String, dynamic>) parse) => _run(() async {
+        final res = await _dio.get<List<dynamic>>('$_base$path');
+        return [for (final item in res.data!) parse(item as Map<String, dynamic>)];
+      });
+
+  @override
+  Future<List<Complaint>> complaints() => _list('/complaints', Complaint.fromJson);
+
+  @override
+  Future<List<TimelineEntry>> timeline(String id) => _list('/complaints/$id/timeline', TimelineEntry.fromJson);
+
+  @override
+  Future<List<ComplaintAttachment>> attachments(String id) =>
+      _list('/complaints/$id/attachments', ComplaintAttachment.fromJson);
+
+  @override
+  Future<void> setStatus(String id, String status, String? note) =>
+      _run(() => _dio.post<void>('$_base/complaints/$id/status', data: {'status': status, 'note': note}));
+
+  @override
+  Future<void> comment(String id, String text) =>
+      _run(() => _dio.post<void>('$_base/complaints/$id/comment', data: {'comment': text}));
+}
+
+final adminHelpdeskRepositoryProvider =
+    Provider<AdminHelpdeskRepository>((ref) => DioAdminHelpdeskRepository(ref.watch(apiClientProvider).dio));
+
+final adminComplaintsProvider =
+    FutureProvider.autoDispose<List<Complaint>>((ref) => ref.watch(adminHelpdeskRepositoryProvider).complaints());
+final adminTimelineProvider = FutureProvider.autoDispose.family<List<TimelineEntry>, String>(
+    (ref, id) => ref.watch(adminHelpdeskRepositoryProvider).timeline(id));
+final adminAttachmentsProvider = FutureProvider.autoDispose.family<List<ComplaintAttachment>, String>(
+    (ref, id) => ref.watch(adminHelpdeskRepositoryProvider).attachments(id));

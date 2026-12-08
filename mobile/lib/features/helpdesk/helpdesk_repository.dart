@@ -24,6 +24,7 @@ class Complaint {
     this.ticketId,
     this.resolvedAt,
     this.resolutionNotes,
+    this.aptCode,
   });
 
   final String id;
@@ -34,6 +35,7 @@ class Complaint {
   final DateTime createdAt;
   final DateTime? resolvedAt;
   final String? resolutionNotes;
+  final String? aptCode; // flat code, present on the admin list
 
   factory Complaint.fromJson(Map<String, dynamic> j) {
     final created = DateTime.tryParse(jsonStr(j, 'createdAt'));
@@ -48,6 +50,7 @@ class Complaint {
       createdAt: created,
       resolvedAt: resolved == null ? null : DateTime.tryParse(resolved),
       resolutionNotes: jsonStrOrNull(j, 'resolutionNotes'),
+      aptCode: jsonStrOrNull(j, 'aptCode'),
     );
   }
 }

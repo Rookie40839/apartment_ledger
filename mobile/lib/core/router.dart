@@ -10,8 +10,8 @@ import '../features/admin/admin_shell.dart';
 import '../features/admin/accounting/expenses_screen.dart';
 import '../features/admin/accounting/ledger_hub_screen.dart';
 import '../features/admin/billing/billing_screen.dart';
+import '../features/admin/helpdesk/admin_helpdesk_screen.dart';
 import '../features/admin/more_screen.dart';
-import '../shared/coming_soon.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/dues/bill_detail_screen.dart';
@@ -94,7 +94,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/admin/ledger', builder: (_, __) => const LedgerHubScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/helpdesk', builder: (_, __) => const ComingSoon('Helpdesk')),
+            GoRoute(path: '/admin/helpdesk', builder: (_, __) => const AdminHelpdeskScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
