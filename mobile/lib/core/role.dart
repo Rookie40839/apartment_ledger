@@ -1,0 +1,36 @@
+/// Roles the backend can put in a token. Anything else is rejected at login.
+enum AppRole {
+  resident,
+  admin,
+  accountant,
+  auditor,
+  superAdmin;
+
+  /// Accepts "RESIDENT", "resident", "ROLE_ADMIN", "SUPER_ADMIN". Null when unknown.
+  static AppRole? parse(String? raw) {
+    if (raw == null) return null;
+    var v = raw.trim().toUpperCase();
+    if (v.startsWith('ROLE_')) v = v.substring(5);
+    switch (v) {
+      case 'RESIDENT':
+        return AppRole.resident;
+      case 'ADMIN':
+        return AppRole.admin;
+      case 'ACCOUNTANT':
+        return AppRole.accountant;
+      case 'AUDITOR':
+        return AppRole.auditor;
+      case 'SUPER_ADMIN':
+        return AppRole.superAdmin;
+    }
+    return null;
+  }
+
+  /// Auditors can read everything and change nothing.
+  bool get canWrite => this != AppRole.auditor;
+
+  /// Everyone except residents works in the admin area.
+  bool get isStaff => this != AppRole.resident;
+
+  String get homePath => isStaff ? '/admin' : '/resident';
+}

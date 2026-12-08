@@ -1,0 +1,43 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+
+import '../features/auth/forgot_password_screen.dart';
+import '../features/auth/login_screen.dart';
+import '../features/auth/session_provider.dart';
+import '../features/home_placeholder.dart';
+import '../features/splash_screen.dart';
+
+const _publicPaths = {'/login', '/forgot'};
+
+/// Decides where [location] should go for the current session state. Null means stay.
+String? redirectFor(AsyncValue<Session?> session, String location) {
+  if (session.isLoading && !session.hasValue) return location == '/' ? null : '/';
+  final s = session.valueOrNull;
+  if (s == null) return _publicPaths.contains(location) ? null : '/login';
+  final home = s.role.homePath;
+  if (location == home || location.startsWith('$home/')) return null;
+  return home; // splash, login pages, and the other role's area all land on home
+}
+
+final routerProvider = Provider<GoRouter>((ref) {
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(sessionProvider, (_, __) => refresh.value++);
+  final router = GoRouter(
+    initialLocation: '/',
+    refreshListenable: refresh,
+    redirect: (context, state) => redirectFor(ref.read(sessionProvider), state.matchedLocation),
+    routes: [
+      GoRoute(path: '/', builder: (_, __) => const SplashScreen()),
+      GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
+      GoRoute(path: '/forgot', builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(path: '/resident', builder: (_, __) => const HomePlaceholder(title: 'Resident')),
+      GoRoute(path: '/admin', builder: (_, __) => const HomePlaceholder(title: 'Admin')),
+    ],
+  );
+  ref.onDispose(() {
+    router.dispose();
+    refresh.dispose();
+  });
+  return router;
+});
