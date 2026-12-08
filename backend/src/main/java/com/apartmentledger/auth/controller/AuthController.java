@@ -16,21 +16,43 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.apartmentledger.auth.service.AuthRateLimitService rateLimits;
 
     @PostMapping("/login")
-    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request) {
+    public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request,
+                                               jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.checkLogin(request.email(), http.getRemoteAddr());
         return ResponseEntity.ok(authService.login(request));
     }
 
     @PostMapping("/otp/send")
-    public ResponseEntity<Void> sendOtp(@Valid @RequestBody OtpSendRequest request) {
+    public ResponseEntity<Void> sendOtp(@Valid @RequestBody OtpSendRequest request,
+                                        jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.checkOtpSend(request.identifier(), http.getRemoteAddr());
         authService.sendOtp(request);
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/otp/verify")
-    public ResponseEntity<OtpVerifyResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request) {
+    public ResponseEntity<OtpVerifyResponse> verifyOtp(@Valid @RequestBody OtpVerifyRequest request,
+                                                       jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.checkOtpVerify(request.identifier(), http.getRemoteAddr());
         return ResponseEntity.ok(authService.verifyOtp(request));
+    }
+
+    @PostMapping("/otp/login")
+    public ResponseEntity<TokenResponse> otpLogin(@Valid @RequestBody OtpLoginRequest request,
+                                                  jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.checkOtpVerify(request.identifier(), http.getRemoteAddr());
+        return ResponseEntity.ok(authService.loginWithOtp(request));
+    }
+
+    @PostMapping("/password/reset")
+    public ResponseEntity<Void> resetPassword(@Valid @RequestBody ResetPasswordRequest request,
+                                              jakarta.servlet.http.HttpServletRequest http) {
+        rateLimits.checkOtpVerify(request.email(), http.getRemoteAddr());
+        authService.resetPassword(request);
+        return ResponseEntity.ok().build();
     }
 
     @PostMapping("/refresh")

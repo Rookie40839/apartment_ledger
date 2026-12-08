@@ -1,0 +1,165 @@
+package com.apartmentledger.auth.service;
+
+import com.apartmentledger.auth.dto.*;
+import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.auth.entity.RefreshToken;
+import com.apartmentledger.auth.repository.AdminRepository;
+import com.apartmentledger.auth.repository.RefreshTokenRepository;
+import com.apartmentledger.auth.repository.ResidentRepository;
+import com.apartmentledger.common.HashUtils;
+import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.UnauthorizedException;
+import com.apartmentledger.config.security.JwtService;
+import com.apartmentledger.operations.service.SesEmailService;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.core.env.Environment;
+import org.springframework.data.redis.core.StringRedisTemplate;
+import org.springframework.security.crypto.password.PasswordEncoder;
+
+import java.time.Instant;
+import java.util.Optional;
+import java.util.UUID;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.*;
+
+@ExtendWith(MockitoExtension.class)
+class AuthServiceTest {
+
+    @Mock private AdminRepository adminRepository;
+    @Mock private ResidentRepository residentRepository;
+    @Mock private RefreshTokenRepository refreshTokenRepository;
+    @Mock private JwtService jwtService;
+    @Mock private PasswordEncoder passwordEncoder;
+    @Mock private OtpService otpService;
+    @Mock private StringRedisTemplate redisTemplate;
+    @Mock private SesEmailService sesEmailService;
+    @Mock private Environment environment;
+    @InjectMocks private AuthService service;
+
+    private Admin admin(String status) {
+        Admin a = new Admin();
+        a.setId(UUID.randomUUID());
+        a.setSocietyId(UUID.randomUUID());
+        a.setRole("ADMIN");
+        a.setStatus(status);
+        a.setPasswordHash("old-hash");
+        return a;
+    }
+
+    @Test
+    void sendOtpRejectsNonEmailIdentifier() {
+        assertThrows(BadRequestException.class,
+                () -> service.sendOtp(new OtpSendRequest("9876543210", "LOGIN")));
+        verifyNoInteractions(otpService, sesEmailService);
+    }
+
+    @Test
+    void sendOtpRejectsUnknownPurpose() {
+        assertThrows(BadRequestException.class,
+                () -> service.sendOtp(new OtpSendRequest("a@x.com", "HACK")));
+    }
+
+    @Test
+    void loginOtpForUnknownAccountSendsNothingAndDoesNotThrow() {
+        when(adminRepository.findByEmail("nobody@x.com")).thenReturn(Optional.empty());
+        when(residentRepository.findByEmail("nobody@x.com")).thenReturn(Optional.empty());
+
+        assertDoesNotThrow(() -> service.sendOtp(new OtpSendRequest("nobody@x.com", "LOGIN")));
+
+        verify(otpService, never()).generateOtp(anyString(), anyString());
+        verifyNoInteractions(sesEmailService);
+    }
+
+    @Test
+    void loginOtpForActiveAdminEmailsTheCode() {
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(admin("ACTIVE")));
+        when(otpService.generateOtp("a@x.com", "LOGIN")).thenReturn("123456");
+
+        service.sendOtp(new OtpSendRequest("a@x.com", "LOGIN"));
+
+        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
+        verify(sesEmailService).sendEmail(eq("a@x.com"), anyString(), body.capture());
+        assertTrue(body.getValue().contains("123456"));
+    }
+
+    @Test
+    void emailFailureDoesNotSurfaceToTheCaller() {
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(admin("ACTIVE")));
+        when(otpService.generateOtp("a@x.com", "LOGIN")).thenReturn("123456");
+        doThrow(new RuntimeException("ses down")).when(sesEmailService).sendEmail(anyString(), anyString(), anyString());
+
+        assertDoesNotThrow(() -> service.sendOtp(new OtpSendRequest("a@x.com", "LOGIN")));
+    }
+
+    @Test
+    void otpLoginWithBadOtpIsUnauthorized() {
+        when(otpService.verifyOtp("a@x.com", "LOGIN", "000000")).thenReturn(false);
+
+        assertThrows(UnauthorizedException.class,
+                () -> service.loginWithOtp(new OtpLoginRequest("a@x.com", "000000")));
+        verifyNoInteractions(jwtService);
+    }
+
+    @Test
+    void otpLoginWithValidOtpIssuesTokens() {
+        Admin a = admin("ACTIVE");
+        when(otpService.verifyOtp("a@x.com", "LOGIN", "123456")).thenReturn(true);
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(a));
+        when(jwtService.generateAccessToken(any(), any(), any(), any(), any())).thenReturn("access");
+        when(jwtService.generateRefreshToken(any(), any(), any(), any(), any())).thenReturn("refresh");
+
+        TokenResponse res = service.loginWithOtp(new OtpLoginRequest("a@x.com", "123456"));
+
+        assertEquals("access", res.accessToken());
+        assertEquals("refresh", res.refreshToken());
+        assertEquals("ADMIN", res.role());
+        assertEquals(a.getSocietyId(), res.societyId());
+    }
+
+    @Test
+    void resetPasswordWithValidOtpSetsNewHashAndRevokesSessions() {
+        Admin a = admin("ACTIVE");
+        when(otpService.verifyOtp("a@x.com", "RESET_PASSWORD", "123456")).thenReturn(true);
+        when(passwordEncoder.encode("newpassword1")).thenReturn("new-hash");
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(a));
+
+        service.resetPassword(new ResetPasswordRequest("a@x.com", "123456", "newpassword1"));
+
+        assertEquals("new-hash", a.getPasswordHash());
+        verify(adminRepository).save(a);
+        verify(refreshTokenRepository).revokeAllByUserId(a.getId());
+    }
+
+    @Test
+    void resetPasswordWithBadOtpChangesNothing() {
+        when(otpService.verifyOtp("a@x.com", "RESET_PASSWORD", "000000")).thenReturn(false);
+
+        assertThrows(UnauthorizedException.class,
+                () -> service.resetPassword(new ResetPasswordRequest("a@x.com", "000000", "newpassword1")));
+        verifyNoInteractions(adminRepository, passwordEncoder);
+    }
+
+    @Test
+    void refreshIsRejectedForADeactivatedAccount() {
+        Admin a = admin("INACTIVE");
+        RefreshToken stored = RefreshToken.builder()
+                .userId(a.getId()).userType("ADMIN")
+                .tokenHash(HashUtils.sha256("tok"))
+                .expiresAt(Instant.now().plusSeconds(600))
+                .revoked(false).build();
+        when(refreshTokenRepository.findByTokenHash(HashUtils.sha256("tok"))).thenReturn(Optional.of(stored));
+        when(adminRepository.findById(a.getId())).thenReturn(Optional.of(a));
+
+        assertThrows(UnauthorizedException.class,
+                () -> service.refreshToken(new RefreshTokenRequest("tok")));
+    }
+}
