@@ -15,6 +15,12 @@ class MoreScreen extends ConsumerWidget {
       appBar: AppBar(title: const Text('More')),
       body: ListView(children: [
         ListTile(
+          leading: const Icon(Icons.shopping_bag_outlined),
+          title: const Text('Expenses'),
+          subtitle: const Text('Spending and recurring costs'),
+          onTap: () => context.go('/admin/more/expenses'),
+        ),
+        ListTile(
           leading: const Icon(Icons.groups_outlined),
           title: const Text('Community'),
           subtitle: const Text('Notices, meetings, discussions'),

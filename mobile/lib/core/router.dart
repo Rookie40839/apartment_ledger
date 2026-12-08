@@ -7,6 +7,8 @@ import '../features/auth/login_screen.dart';
 import '../features/auth/session_provider.dart';
 import '../features/admin/admin_dashboard_screen.dart';
 import '../features/admin/admin_shell.dart';
+import '../features/admin/accounting/expenses_screen.dart';
+import '../features/admin/accounting/ledger_hub_screen.dart';
 import '../features/admin/billing/billing_screen.dart';
 import '../features/admin/more_screen.dart';
 import '../shared/coming_soon.dart';
@@ -89,7 +91,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/ledger', builder: (_, __) => const ComingSoon('Ledger')),
+            GoRoute(path: '/admin/ledger', builder: (_, __) => const LedgerHubScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/helpdesk', builder: (_, __) => const ComingSoon('Helpdesk')),
@@ -99,6 +101,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: '/admin/more',
               builder: (_, __) => const MoreScreen(),
               routes: [
+                GoRoute(path: 'expenses', builder: (_, __) => const ExpensesScreen()),
                 GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
                 GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
               ],
