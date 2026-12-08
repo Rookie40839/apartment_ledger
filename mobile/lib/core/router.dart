@@ -5,7 +5,11 @@ import 'package:go_router/go_router.dart';
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/session_provider.dart';
-import '../features/home_placeholder.dart';
+import '../features/admin/admin_dashboard_screen.dart';
+import '../features/admin/admin_shell.dart';
+import '../features/admin/billing/billing_screen.dart';
+import '../features/admin/more_screen.dart';
+import '../shared/coming_soon.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/dues/bill_detail_screen.dart';
@@ -75,7 +79,33 @@ final routerProvider = Provider<GoRouter>((ref) {
           ]),
         ],
       ),
-      GoRoute(path: '/admin', builder: (_, __) => const HomePlaceholder(title: 'Admin')),
+      StatefulShellRoute.indexedStack(
+        builder: (_, __, shell) => AdminShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/admin', builder: (_, __) => const AdminDashboardScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/admin/ledger', builder: (_, __) => const ComingSoon('Ledger')),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/admin/helpdesk', builder: (_, __) => const ComingSoon('Helpdesk')),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(
+              path: '/admin/more',
+              builder: (_, __) => const MoreScreen(),
+              routes: [
+                GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
+                GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
+              ],
+            ),
+          ]),
+        ],
+      ),
     ],
   );
   ref.onDispose(() {

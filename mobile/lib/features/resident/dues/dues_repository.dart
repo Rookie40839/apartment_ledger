@@ -19,6 +19,7 @@ class Bill {
     required this.status,
     this.dueDate,
     this.description,
+    this.aptCode,
   });
 
   final String id;
@@ -30,6 +31,7 @@ class Bill {
   final String status; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID
   final String? dueDate;
   final String? description;
+  final String? aptCode; // flat code, set on admin lists
 
   int get outstandingPaise => totalPaise - amountPaidPaise;
   bool get isPaid => status == 'PAID' || (status != 'VOID' && totalPaise > 0 && amountPaidPaise >= totalPaise);
@@ -45,6 +47,7 @@ class Bill {
         status: jsonStr(j, 'status'),
         dueDate: jsonStrOrNull(j, 'dueDate'),
         description: jsonStrOrNull(j, 'description'),
+        aptCode: jsonStrOrNull(j, 'aptCode'),
       );
 }
 
@@ -56,6 +59,7 @@ class Payment {
     required this.status,
     this.paymentMethod,
     this.paymentDate,
+    this.aptCode,
   });
 
   final String id;
@@ -64,6 +68,7 @@ class Payment {
   final String status; // PENDING, CONFIRMED, FAILED, FLAGGED
   final String? paymentMethod;
   final String? paymentDate;
+  final String? aptCode;
 
   bool get hasReceipt => status == 'CONFIRMED';
 
@@ -74,6 +79,7 @@ class Payment {
         status: jsonStr(j, 'status'),
         paymentMethod: jsonStrOrNull(j, 'paymentMethod'),
         paymentDate: jsonStrOrNull(j, 'paymentDate'),
+        aptCode: jsonStrOrNull(j, 'aptCode'),
       );
 }
 
