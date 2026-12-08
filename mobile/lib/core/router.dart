@@ -6,6 +6,9 @@ import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/session_provider.dart';
 import '../features/home_placeholder.dart';
+import '../features/resident/dashboard_screen.dart';
+import '../features/resident/resident_shell.dart';
+import '../shared/coming_soon.dart';
 import '../features/splash_screen.dart';
 
 const _publicPaths = {'/login', '/forgot'};
@@ -31,7 +34,26 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/', builder: (_, __) => const SplashScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/forgot', builder: (_, __) => const ForgotPasswordScreen()),
-      GoRoute(path: '/resident', builder: (_, __) => const HomePlaceholder(title: 'Resident')),
+      StatefulShellRoute.indexedStack(
+        builder: (_, __, shell) => ResidentShell(shell: shell),
+        branches: [
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/resident', builder: (_, __) => const ResidentDashboardScreen()),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/resident/dues', builder: (_, __) => const ComingSoon('Dues')),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/resident/helpdesk', builder: (_, __) => const ComingSoon('Helpdesk')),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/resident/community', builder: (_, __) => const ComingSoon('Community')),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/resident/documents', builder: (_, __) => const ComingSoon('Documents')),
+          ]),
+        ],
+      ),
       GoRoute(path: '/admin', builder: (_, __) => const HomePlaceholder(title: 'Admin')),
     ],
   );

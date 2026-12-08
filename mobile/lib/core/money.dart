@@ -1,4 +1,4 @@
-/// Money is always an int number of paise. Only these helpers turn it into text.
+// Money is always an int number of paise. Only these helpers turn it into text.
 
 /// Formats paise as rupees with Indian digit grouping, e.g. 12345650 -> "₹1,23,456.50".
 String formatPaise(int paise) {
