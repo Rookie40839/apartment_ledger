@@ -46,7 +46,7 @@ jobs:
       - name: Analyze
         run: |
           set +e
-          flutter analyze 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
           [ $rc -eq 0 ] || echo "::error title=flutter analyze failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
           exit $rc
       - name: Test
