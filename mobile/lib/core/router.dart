@@ -8,6 +8,9 @@ import '../features/auth/session_provider.dart';
 import '../features/home_placeholder.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
+import '../features/resident/dues/bill_detail_screen.dart';
+import '../features/resident/dues/dues_screen.dart';
+import '../features/resident/dues/ledger_screen.dart';
 import '../shared/coming_soon.dart';
 import '../features/splash_screen.dart';
 
@@ -41,7 +44,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/resident', builder: (_, __) => const ResidentDashboardScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/resident/dues', builder: (_, __) => const ComingSoon('Dues')),
+            GoRoute(
+              path: '/resident/dues',
+              builder: (_, __) => const DuesScreen(),
+              routes: [
+                GoRoute(path: 'ledger', builder: (_, __) => const LedgerScreen()),
+                GoRoute(path: 'bill/:id', builder: (_, s) => BillDetailScreen(billId: s.pathParameters['id']!)),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/resident/helpdesk', builder: (_, __) => const ComingSoon('Helpdesk')),
