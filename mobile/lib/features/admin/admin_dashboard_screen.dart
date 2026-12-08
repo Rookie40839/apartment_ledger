@@ -6,6 +6,8 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import '../auth/session_provider.dart';
+import '../notifications/notification_bell.dart';
+import '../notifications/notifications_repository.dart';
 import 'admin_dashboard_repository.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
@@ -17,6 +19,7 @@ class AdminDashboardScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Dashboard'),
         actions: [
+          const NotificationBell(path: '/admin/notifications'),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
@@ -30,6 +33,7 @@ class AdminDashboardScreen extends ConsumerWidget {
         data: (d) => RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(adminDashboardProvider);
+            ref.invalidate(unreadCountProvider);
             await ref.read(adminDashboardProvider.future);
           },
           child: ListView(

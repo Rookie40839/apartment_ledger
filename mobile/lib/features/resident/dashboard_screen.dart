@@ -6,6 +6,8 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import '../auth/session_provider.dart';
+import '../notifications/notification_bell.dart';
+import '../notifications/notifications_repository.dart';
 import 'dashboard_repository.dart';
 
 class ResidentDashboardScreen extends ConsumerWidget {
@@ -18,6 +20,7 @@ class ResidentDashboardScreen extends ConsumerWidget {
       appBar: AppBar(
         title: const Text('Home'),
         actions: [
+          const NotificationBell(path: '/resident/notifications'),
           IconButton(
             tooltip: 'Sign out',
             icon: const Icon(Icons.logout),
@@ -29,7 +32,10 @@ class ResidentDashboardScreen extends ConsumerWidget {
         value: value,
         onRetry: () => ref.invalidate(residentDashboardProvider),
         data: (d) => RefreshIndicator(
-          onRefresh: () => ref.refresh(residentDashboardProvider.future),
+          onRefresh: () {
+            ref.invalidate(unreadCountProvider);
+            return ref.refresh(residentDashboardProvider.future);
+          },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),

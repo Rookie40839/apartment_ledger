@@ -16,6 +16,7 @@ import '../features/admin/people/flats_screen.dart';
 import '../features/admin/people/invites_screen.dart';
 import '../features/admin/settings/audit_log_screen.dart';
 import '../features/admin/settings/billing_settings_screen.dart';
+import '../features/notifications/notifications_screen.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
 import '../features/resident/dues/bill_detail_screen.dart';
@@ -55,7 +56,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __, shell) => ResidentShell(shell: shell),
         branches: [
           StatefulShellBranch(routes: [
-            GoRoute(path: '/resident', builder: (_, __) => const ResidentDashboardScreen()),
+            GoRoute(
+              path: '/resident',
+              builder: (_, __) => const ResidentDashboardScreen(),
+              routes: [GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen())],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -89,7 +94,11 @@ final routerProvider = Provider<GoRouter>((ref) {
         builder: (_, __, shell) => AdminShell(shell: shell),
         branches: [
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin', builder: (_, __) => const AdminDashboardScreen()),
+            GoRoute(
+              path: '/admin',
+              builder: (_, __) => const AdminDashboardScreen(),
+              routes: [GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen())],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
