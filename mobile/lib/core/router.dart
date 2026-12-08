@@ -11,6 +11,9 @@ import '../features/resident/resident_shell.dart';
 import '../features/resident/dues/bill_detail_screen.dart';
 import '../features/resident/dues/dues_screen.dart';
 import '../features/resident/dues/ledger_screen.dart';
+import '../features/helpdesk/complaint_detail_screen.dart';
+import '../features/helpdesk/complaints_screen.dart';
+import '../features/helpdesk/new_complaint_screen.dart';
 import '../shared/coming_soon.dart';
 import '../features/splash_screen.dart';
 
@@ -54,7 +57,14 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/resident/helpdesk', builder: (_, __) => const ComingSoon('Helpdesk')),
+            GoRoute(
+              path: '/resident/helpdesk',
+              builder: (_, __) => const ComplaintsScreen(),
+              routes: [
+                GoRoute(path: 'new', builder: (_, __) => const NewComplaintScreen()),
+                GoRoute(path: 'c/:id', builder: (_, s) => ComplaintDetailScreen(complaintId: s.pathParameters['id']!)),
+              ],
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/resident/community', builder: (_, __) => const ComingSoon('Community')),
