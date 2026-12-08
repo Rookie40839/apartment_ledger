@@ -1,0 +1,67 @@
+name: mobile-apk
+on:
+  push:
+    paths: ['mobile/**', '.github/workflows/mobile-apk.yml']
+  workflow_dispatch:
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      # android/ is generated here (not hand-written); lib/ and pubspec.yaml are never overwritten.
+      - name: Generate Android template
+        run: |
+          flutter create --platforms=android --org com.apartmentledger --project-name apartment_ledger .
+          # flutter create adds a sample test that references a MyApp class we do not have.
+          rm -f test/widget_test.dart
+      - name: Patch AndroidManifest
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|' $M
+          sed -i 's|android:label="[^"]*"|android:label="ApartmentLedger"|' $M
+          # Pre-deployment test builds talk to http://<laptop-ip>:8080. Set repo variable ALLOW_CLEARTEXT=false once the backend is on HTTPS.
+          if [ "${{ vars.ALLOW_CLEARTEXT }}" != "false" ]; then
+            sed -i 's|<application|<application android:usesCleartextTraffic="true"|' $M
+          fi
+          sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 24|; s|minSdkVersion flutter.minSdkVersion|minSdkVersion 24|' android/app/build.gradle* || true
+      # Each step below copies the tail of its output into a run annotation, visible without signing in.
+      - name: Pub get
+        run: |
+          set +e
+          flutter pub get 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
+          [ $rc -eq 0 ] || echo "::error title=pub get failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit $rc
+      - name: Analyze
+        run: |
+          set +e
+          flutter analyze --no-fatal-infos 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
+          [ $rc -eq 0 ] || echo "::error title=flutter analyze failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit $rc
+      - name: Test
+        run: |
+          set +e
+          flutter test 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
+          [ $rc -eq 0 ] || echo "::error title=flutter test failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit $rc
+      - name: Build APK
+        run: |
+          set +e
+          flutter build apk --release --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
+          [ $rc -eq 0 ] || echo "::error title=apk build failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
+          exit $rc
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apartment-ledger-apk
+          path: mobile/build/app/outputs/flutter-apk/app-release.apk

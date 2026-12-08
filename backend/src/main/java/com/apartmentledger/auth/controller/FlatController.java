@@ -6,6 +6,7 @@ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -19,7 +20,7 @@ import java.util.UUID;
  * Only SUPER_ADMIN and ADMIN roles can manage flats.
  */
 @RestController
-@RequestMapping("/api/admin/flats")
+@RequestMapping(value = "/api/v1/admin/flats", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class FlatController {
 

@@ -13,7 +13,8 @@ export const MyDues: React.FC = () => {
   useEffect(() => {
     const fetchMyBills = async () => {
       try {
-        const response = await fetch(`/api/resident/accounting/bills/flat/${flatId}`, {
+        const url = flatId ? `/api/v1/resident/accounting/bills/flat/${flatId}` : '/api/v1/resident/accounting/bills/flat';
+        const response = await fetch(url, {
           headers: {
             'Authorization': `Bearer ${token}`
           }
@@ -28,82 +29,77 @@ export const MyDues: React.FC = () => {
       }
     };
 
-    if (flatId) {
-      fetchMyBills();
-    } else {
-        setLoading(false);
-        setError("Flat ID not found in session.");
-    }
+    fetchMyBills();
   }, [flatId, token]);
 
   const totalDue = bills.reduce((acc, bill) => {
-      if (bill.status === 'PENDING' || bill.status === 'OVERDUE' || bill.status === 'PARTIALLY_PAID') {
-          return acc + (bill.totalPaise - bill.amountPaidPaise);
-      }
-      return acc;
+    if (bill.status === 'PENDING' || bill.status === 'OVERDUE' || bill.status === 'PARTIALLY_PAID') {
+      return acc + (bill.totalPaise - bill.amountPaidPaise);
+    }
+    return acc;
   }, 0);
 
   // We find the first pending bill to pay for simplicity
   const pendingBill = bills.find(b => b.status === 'PENDING' || b.status === 'OVERDUE' || b.status === 'PARTIALLY_PAID');
 
   const handlePayNow = async () => {
-      if (!pendingBill) {
-          alert('No pending bills found');
-          return;
+    if (!pendingBill) {
+      alert('No pending bills found');
+      return;
+    }
+    setIsProcessing(true);
+    setError('');
+
+    try {
+      // 1. Create order on backend
+      const orderResponse = await fetch('/api/v1/resident/accounting/payments/create-order', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${token}`
+        },
+        body: JSON.stringify({
+          billId: pendingBill.id,
+          amount: pendingBill.totalPaise - pendingBill.amountPaidPaise
+        })
+      });
+
+      if (!orderResponse.ok) {
+        throw new Error('Failed to initialize payment');
       }
-      setIsProcessing(true);
-      setError('');
 
-      try {
-          // 1. Create order on backend
-          const orderResponse = await fetch('/api/resident/accounting/payments/create-order', {
-              method: 'POST',
-              headers: {
-                  'Content-Type': 'application/json',
-                  'Authorization': `Bearer ${token}`
-              },
-              body: JSON.stringify({
-                  billId: pendingBill.id,
-                  amount: pendingBill.totalPaise - pendingBill.amountPaidPaise
-              })
-          });
+      const orderData = await orderResponse.json();
 
-          if (!orderResponse.ok) {
-              throw new Error('Failed to initialize payment');
-          }
+      // 2. Open Razorpay Checkout
+      const options = {
+        key: orderData.keyId,
+        amount: orderData.amount,
+        currency: orderData.currency,
+        name: orderData.name,
+        description: orderData.description,
+        order_id: orderData.orderId,
+        prefill: {
+          name: orderData.prefillName,
+          email: orderData.prefillEmail,
+          contact: orderData.prefillContact,
+        },
+        theme: {
+          color: '#2563EB',
+        }
+      };
 
-          const orderData = await orderResponse.json();
+      const rzp = new Razorpay(options);
 
-          // 2. Open Razorpay Checkout
-          const options = {
-              key: orderData.keyId, 
-              amount: orderData.amount,
-              currency: orderData.currency,
-              name: orderData.name,
-              description: orderData.description,
-              order_id: orderData.orderId,
-              prefill: {
-                  name: orderData.prefillName,
-                  email: orderData.prefillEmail,
-                  contact: orderData.prefillContact,
-              },
-              theme: {
-                  color: '#2563EB',
-              }
-          };
+      rzp.on('payment.failed', function (response: any) {
+        setError(`Payment failed: ${response.error.description}`);
+      });
 
-          const rzp = new Razorpay(options);
-          
-          rzp.on('payment.failed', function (response: any){
-              setError(`Payment failed: ${response.error.description}`);
-          });
-
-          rzp.open();
-      } catch (err: any) {
-          setError(err.message || 'An error occurred during payment');
-      } finally {
-          setIsProcessing(false);
-      }
+      rzp.open();
+    } catch (err: any) {
+      setError(err.message || 'An error occurred during payment');
+    } finally {
+      setIsProcessing(false);
+    }
   };
 
   return (
@@ -120,17 +116,17 @@ export const MyDues: React.FC = () => {
         )}
 
         <div className="bg-blue-50 border border-blue-200 p-6 rounded-xl flex items-center justify-between">
-            <div>
-                <h3 className="text-blue-800 font-medium mb-1">Total Outstanding Due</h3>
-                <p className="text-3xl font-bold text-blue-900">₹{(totalDue / 100).toFixed(2)}</p>
-            </div>
-            <button 
-                onClick={handlePayNow}
-                disabled={totalDue <= 0 || isProcessing}
-                className="bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-700)] text-white font-medium py-3 px-6 rounded-lg transition-colors focus:ring-4 focus:ring-[var(--color-primary-100)] disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center space-x-2"
-            >
-                {isProcessing ? <span>Processing...</span> : <span>Pay Now</span>}
-            </button>
+          <div>
+            <h3 className="text-blue-800 font-medium mb-1">Total Outstanding Due</h3>
+            <p className="text-3xl font-bold text-blue-900">₹{(totalDue / 100).toFixed(2)}</p>
+          </div>
+          <button
+            onClick={handlePayNow}
+            disabled={totalDue <= 0 || isProcessing}
+            className="bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-700)] text-white font-medium py-3 px-6 rounded-lg transition-colors focus:ring-4 focus:ring-[var(--color-primary-100)] disabled:opacity-50 disabled:cursor-not-allowed shadow-md flex items-center space-x-2"
+          >
+            {isProcessing ? <span>Processing...</span> : <span>Pay Now</span>}
+          </button>
         </div>
 
         {loading ? (
@@ -157,11 +153,10 @@ export const MyDues: React.FC = () => {
                     <td className="py-3 text-[var(--color-neutral-600)]">{bill.billType}</td>
                     <td className="py-3 text-[var(--color-neutral-900)]">₹{(bill.totalPaise / 100).toFixed(2)}</td>
                     <td className="py-3">
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                        bill.status === 'PAID' ? 'bg-green-100 text-green-700' :
+                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${bill.status === 'PAID' ? 'bg-green-100 text-green-700' :
                         bill.status === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
-                        'bg-red-100 text-red-700'
-                      }`}>
+                          'bg-red-100 text-red-700'
+                        }`}>
                         {bill.status}
                       </span>
                     </td>

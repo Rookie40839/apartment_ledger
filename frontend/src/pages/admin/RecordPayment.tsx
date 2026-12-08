@@ -26,7 +26,7 @@ export const RecordPayment: React.FC = () => {
   useEffect(() => {
     const fetchBills = async () => {
       try {
-        const response = await fetch(`/api/admin/accounting/bills`, {
+        const response = await fetch(`/api/v1/admin/accounting/bills`, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (!response.ok) throw new Error('Failed to fetch bills');
@@ -68,7 +68,7 @@ export const RecordPayment: React.FC = () => {
         notes: formData.notes
       };
       
-      const response = await fetch('/api/admin/accounting/payments/offline', {
+      const response = await fetch('/api/v1/admin/accounting/payments/offline', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',

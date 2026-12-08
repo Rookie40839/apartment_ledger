@@ -3,7 +3,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { Search, Filter, ShieldAlert } from 'lucide-react';
 
 export const AdminAuditLog: React.FC = () => {
-  const { token } = useAuth();
+  const { token, societyId } = useAuth();
   const [logs, setLogs] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState('');
@@ -11,10 +11,9 @@ export const AdminAuditLog: React.FC = () => {
   useEffect(() => {
     const fetchLogs = async () => {
       setLoading(true);
-      // Hardcoded society UUID for demo purposes
-      const societyId = '00000000-0000-0000-0000-000000000001';
       try {
-        const res = await fetch(`/api/admin/audit/${societyId}`, {
+        const url = societyId ? `/api/v1/admin/audit/${societyId}` : '/api/v1/admin/audit';
+        const res = await fetch(url, {
           headers: { 'Authorization': `Bearer ${token}` }
         });
         if (res.ok) {

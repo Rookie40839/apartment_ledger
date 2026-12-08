@@ -26,19 +26,31 @@ public class SecurityConfig {
     private final CorsConfigurationSource corsConfigurationSource;
 
     private static final String[] PUBLIC_ENDPOINTS = {
-            "/api/auth/login",
-            "/api/auth/otp/send",
-            "/api/auth/otp/verify",
-            "/api/auth/google",
-            "/api/auth/refresh",
-            "/api/auth/invite/validate",
-            "/api/auth/admin-invite/validate",
-            "/api/societies/register",
-            "/api/admin/register",
-            "/api/residents/register",
-            "/api/payments/webhook",
+            // Auth (v1)
+            "/api/v1/auth/login",
+            "/api/v1/auth/otp/send",
+            "/api/v1/auth/otp/verify",
+            "/api/v1/auth/otp/login",
+            "/api/v1/auth/password/reset",
+            "/api/v1/auth/google",
+            "/api/v1/auth/refresh",
+            "/api/v1/auth/invite/validate",
+            "/api/v1/auth/admin-invite/validate",
+            "/api/v1/invite/*/info",
+            "/api/v1/societies/register",
+            "/api/v1/admin/register",
+            "/api/v1/residents/register",
+            "/api/v1/payments/webhook",
+            "/api/v1/webhooks/razorpay",
             "/api/webhooks/razorpay",
-            "/actuator/health"
+            // App info (public)
+            "/api/v1/app/version-check",
+            // Infrastructure
+            "/actuator/health",
+            // Swagger / OpenAPI
+            "/v3/api-docs/**",
+            "/swagger-ui/**",
+            "/swagger-ui.html"
     };
 
     @Bean

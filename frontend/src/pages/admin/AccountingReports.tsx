@@ -15,12 +15,12 @@ export const AccountingReports: React.FC = () => {
         const headers = { 'Authorization': `Bearer ${token}` };
         
         // Fetch Trial Balance
-        const tbRes = await fetch(`/api/admin/accounting/ledger/trial-balance`, { headers });
+        const tbRes = await fetch(`/api/v1/admin/accounting/ledger/trial-balance`, { headers });
         if (!tbRes.ok) throw new Error('Failed to fetch Trial Balance');
         const tbData = await tbRes.json();
         
         // Fetch Defaulters
-        const defRes = await fetch(`/api/admin/accounting/reports/defaulters`, { headers });
+        const defRes = await fetch(`/api/v1/admin/accounting/reports/defaulters`, { headers });
         if (!defRes.ok) throw new Error('Failed to fetch Defaulters Report');
         const defData = await defRes.json();
 

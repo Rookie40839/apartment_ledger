@@ -1,0 +1,8 @@
+# Production Profile Configuration
+# Springdoc / Swagger is strictly gated and disabled in production
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

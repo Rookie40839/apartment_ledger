@@ -30,6 +30,9 @@ frontend/*.tsbuildinfo
 *.log
 logs/
 
+# ===== Screenshots =====
+*.png
+
 # ===== Docker =====
 docker-compose.override.yml
 

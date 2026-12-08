@@ -24,7 +24,7 @@ export const ResidentCommunity: React.FC = () => {
   const fetchNotices = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/notices', { headers: { 'Authorization': `Bearer ${token}` } });
+      const res = await fetch('/api/v1/community/notices', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setNotices(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
@@ -32,7 +32,7 @@ export const ResidentCommunity: React.FC = () => {
   const fetchDiscussions = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
+      const res = await fetch('/api/v1/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setDiscussions(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
@@ -40,7 +40,7 @@ export const ResidentCommunity: React.FC = () => {
   const fetchMeetings = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
+      const res = await fetch('/api/v1/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
       if (res.ok) setMeetings(await res.json());
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };

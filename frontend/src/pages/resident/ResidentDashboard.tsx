@@ -19,7 +19,7 @@ export const ResidentDashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const response = await axios.get('/api/dashboard/resident', {
+        const response = await axios.get('/api/v1/dashboard/resident', {
           headers: { Authorization: `Bearer ${token}` }
         });
         setData(response.data);

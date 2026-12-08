@@ -1,10 +1,13 @@
 package com.apartmentledger.operations.controller;
 
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
+import com.apartmentledger.config.security.SecurityUtils;
 import com.apartmentledger.operations.entity.*;
 import com.apartmentledger.operations.service.CommunityService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
@@ -13,7 +16,7 @@ import java.util.Map;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/community")
+@RequestMapping(value = "/api/v1/community", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class CommunityController {
 
@@ -27,16 +30,37 @@ public class CommunityController {
     }
 
     @PostMapping("/admin/notices")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Notice> createNotice(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                @RequestBody Notice notice) {
+        SecurityUtils.validateSocietyAccess(principal, notice.getSocietyId());
         notice.setSocietyId(principal.societyId());
         return ResponseEntity.ok(communityService.createNotice(notice, principal.userId()));
     }
 
     @DeleteMapping("/admin/notices/{id}")
-    public ResponseEntity<Void> archiveNotice(@PathVariable UUID id) {
-        communityService.archiveNotice(id);
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> archiveNotice(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                              @PathVariable UUID id) {
+        communityService.archiveNotice(principal.societyId(), id);
         return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/notices/{id}/acknowledge")
+    public ResponseEntity<Map<String, Object>> acknowledgeNotice(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @PathVariable UUID id) {
+        long count = communityService.acknowledgeNotice(principal.societyId(), principal.userId(), id);
+        return ResponseEntity.ok(Map.of("noticeId", id, "acknowledgementCount", count));
+    }
+
+    @GetMapping("/admin/notices/{id}/acknowledgements")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> getNoticeAcknowledgements(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @PathVariable UUID id) {
+        long count = communityService.getNoticeAcknowledgementCount(principal.societyId(), id);
+        return ResponseEntity.ok(Map.of("noticeId", id, "acknowledgementCount", count));
     }
 
     // --- Meetings ---
@@ -51,14 +75,25 @@ public class CommunityController {
         return ResponseEntity.ok(communityService.getMeetingRsvps(id));
     }
 
+    @GetMapping("/admin/meetings/{id}/rsvp-summary")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Map<String, Object>> getMeetingRsvpSummary(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok(communityService.getMeetingRsvpSummary(principal.societyId(), id));
+    }
+
     @PostMapping("/admin/meetings")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Meeting> scheduleMeeting(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                    @RequestBody Meeting meeting) {
+        SecurityUtils.validateSocietyAccess(principal, meeting.getSocietyId());
         meeting.setSocietyId(principal.societyId());
         return ResponseEntity.ok(communityService.scheduleMeeting(meeting, principal.userId()));
     }
 
     @PostMapping("/resident/meetings/{id}/rsvp")
+    @PreAuthorize("hasRole('RESIDENT')")
     public ResponseEntity<Void> rsvpMeeting(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                             @PathVariable UUID id,
                                             @RequestBody Map<String, String> request) {
@@ -81,9 +116,9 @@ public class CommunityController {
     @PostMapping("/discussions")
     public ResponseEntity<Discussion> createDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                        @RequestBody Discussion discussion) {
+        SecurityUtils.validateSocietyAccess(principal, discussion.getSocietyId());
         discussion.setSocietyId(principal.societyId());
-        String authorType = principal.role() != null && 
-                (principal.role().equals("ROLE_ADMIN") || principal.role().equals("ROLE_SUPER_ADMIN"))
+        String authorType = (principal.hasRole("ADMIN") || principal.hasRole("SUPER_ADMIN"))
                 ? "ADMIN" : "RESIDENT";
         return ResponseEntity.ok(communityService.createDiscussion(discussion, principal.userId(), authorType));
     }
@@ -93,21 +128,24 @@ public class CommunityController {
                                                              @PathVariable UUID id,
                                                              @RequestBody DiscussionReply reply) {
         reply.setDiscussionId(id);
-        String authorType = principal.role() != null && 
-                (principal.role().equals("ROLE_ADMIN") || principal.role().equals("ROLE_SUPER_ADMIN"))
+        String authorType = (principal.hasRole("ADMIN") || principal.hasRole("SUPER_ADMIN"))
                 ? "ADMIN" : "RESIDENT";
-        return ResponseEntity.ok(communityService.replyToDiscussion(reply, principal.userId(), authorType));
+        return ResponseEntity.ok(communityService.replyToDiscussion(principal.societyId(), reply, principal.userId(), authorType));
     }
 
     @PostMapping("/admin/discussions/{id}/pin")
-    public ResponseEntity<Void> togglePinDiscussion(@PathVariable UUID id) {
-        communityService.togglePinDiscussion(id);
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> togglePinDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                    @PathVariable UUID id) {
+        communityService.togglePinDiscussion(principal.societyId(), id);
         return ResponseEntity.ok().build();
     }
 
     @PostMapping("/admin/discussions/{id}/close")
-    public ResponseEntity<Void> toggleCloseDiscussion(@PathVariable UUID id) {
-        communityService.toggleCloseDiscussion(id);
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> toggleCloseDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                      @PathVariable UUID id) {
+        communityService.toggleCloseDiscussion(principal.societyId(), id);
         return ResponseEntity.ok().build();
     }
 }

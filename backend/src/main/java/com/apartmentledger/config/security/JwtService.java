@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import javax.crypto.SecretKey;
 import java.nio.charset.StandardCharsets;
 import java.util.Date;
+import java.util.List;
 import java.util.UUID;
 
 @Service
@@ -31,15 +32,17 @@ public class JwtService {
     /**
      * Generate an access JWT (15 min default).
      */
-    public String generateAccessToken(UUID userId, UUID societyId, String role, String userType) {
-        return buildToken(userId, societyId, role, userType, accessExpiryMs);
+    public String generateAccessToken(UUID userId, UUID societyId, List<String> roles,
+                                       String userType, UUID flatId) {
+        return buildToken(userId, societyId, roles, userType, flatId, accessExpiryMs);
     }
 
     /**
      * Generate a refresh JWT (7 days default).
      */
-    public String generateRefreshToken(UUID userId, UUID societyId, String role, String userType) {
-        return buildToken(userId, societyId, role, userType, refreshExpiryMs);
+    public String generateRefreshToken(UUID userId, UUID societyId, List<String> roles,
+                                        String userType, UUID flatId) {
+        return buildToken(userId, societyId, roles, userType, flatId, refreshExpiryMs);
     }
 
     /**
@@ -56,26 +59,55 @@ public class JwtService {
 
     /**
      * Extract the custom principal from JWT claims.
+     * Handles both legacy single-string "role" and new array "roles" claim.
      */
+    @SuppressWarnings("unchecked")
     public ApartmentLedgerPrincipal extractPrincipal(Claims claims) {
+        // Parse roles: support both new "roles" (array) and legacy "role" (string)
+        List<String> roles;
+        Object rolesObj = claims.get("roles");
+        if (rolesObj instanceof List<?>) {
+            roles = (List<String>) rolesObj;
+        } else {
+            // Fallback for tokens issued before the migration
+            String singleRole = claims.get("role", String.class);
+            roles = singleRole != null ? List.of(singleRole) : List.of();
+        }
+
+        // Parse society_id (support both new "society_id" and legacy "societyId")
+        String societyIdStr = claims.get("society_id", String.class);
+        if (societyIdStr == null) {
+            societyIdStr = claims.get("societyId", String.class);
+        }
+
+        // Parse flat_id (nullable)
+        String flatIdStr = claims.get("flat_id", String.class);
+
         return new ApartmentLedgerPrincipal(
                 UUID.fromString(claims.getSubject()),
-                UUID.fromString(claims.get("societyId", String.class)),
-                claims.get("role", String.class),
-                claims.get("userType", String.class)
+                societyIdStr != null ? UUID.fromString(societyIdStr) : null,
+                roles,
+                claims.get("userType", String.class),
+                flatIdStr != null ? UUID.fromString(flatIdStr) : null
         );
     }
 
-    private String buildToken(UUID userId, UUID societyId, String role, String userType, long expiryMs) {
+    private String buildToken(UUID userId, UUID societyId, List<String> roles,
+                              String userType, UUID flatId, long expiryMs) {
         Date now = new Date();
-        return Jwts.builder()
+        var builder = Jwts.builder()
+                .id(UUID.randomUUID().toString())
                 .subject(userId.toString())
-                .claim("societyId", societyId.toString())
-                .claim("role", role)
+                .claim("society_id", societyId.toString())
+                .claim("roles", roles)
                 .claim("userType", userType)
                 .issuedAt(now)
-                .expiration(new Date(now.getTime() + expiryMs))
-                .signWith(signingKey)
-                .compact();
+                .expiration(new Date(now.getTime() + expiryMs));
+
+        if (flatId != null) {
+            builder.claim("flat_id", flatId.toString());
+        }
+
+        return builder.signWith(signingKey).compact();
     }
 }

@@ -26,6 +26,7 @@ public class InviteService {
 
     private final InviteTokenRepository inviteTokenRepository;
     private final FlatRepository flatRepository;
+    private final SocietyRepository societyRepository;
     private final AptCodeService aptCodeService;
 
     private static final Set<String> VALID_ROLES = Set.of("RESIDENT", "ADMIN", "ACCOUNTANT", "AUDITOR");
@@ -155,6 +156,23 @@ public class InviteService {
 
         inviteTokenRepository.delete(invite);
         log.info("Invite revoked: {} (role: {})", invite.getEmail(), invite.getTargetRole());
+    }
+
+    @Transactional(readOnly = true)
+    public InviteInfoResponse getPublicInviteInfo(String rawToken) {
+        String tokenHash = HashUtils.sha256(rawToken);
+        InviteToken invite = inviteTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ResourceNotFoundException("Invite not found"));
+        if (Boolean.TRUE.equals(invite.getUsed()) || invite.getExpiresAt().isBefore(Instant.now())) {
+            throw new BadRequestException("Invite is expired or already used");
+        }
+        String societyName = societyRepository.findById(invite.getSocietyId())
+                .map(Society::getName)
+                .orElse(null);
+        String flatNumber = invite.getFlatId() != null
+                ? flatRepository.findById(invite.getFlatId()).map(Flat::getFlatNumber).orElse(null)
+                : null;
+        return new InviteInfoResponse(societyName, flatNumber, invite.getTargetRole());
     }
 
 }

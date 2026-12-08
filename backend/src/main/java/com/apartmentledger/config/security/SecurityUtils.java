@@ -4,6 +4,7 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.util.List;
 import java.util.UUID;
 
 /**
@@ -29,11 +30,33 @@ public class SecurityUtils {
         return getCurrentPrincipal().societyId();
     }
 
+    /**
+     * Returns the primary (first) role. For backward compatibility.
+     */
     public String getCurrentRole() {
         return getCurrentPrincipal().role();
     }
 
+    /**
+     * Returns all roles from the JWT.
+     */
+    public List<String> getCurrentRoles() {
+        return getCurrentPrincipal().roles();
+    }
+
     public String getCurrentUserType() {
         return getCurrentPrincipal().userType();
+    }
+
+    public void validateSocietyAccess(UUID requestedSocietyId) {
+        if (requestedSocietyId != null && !requestedSocietyId.equals(getCurrentSocietyId())) {
+            throw new com.apartmentledger.common.exception.ForbiddenException("Access denied: society mismatch");
+        }
+    }
+
+    public static void validateSocietyAccess(ApartmentLedgerPrincipal principal, UUID requestedSocietyId) {
+        if (requestedSocietyId != null && principal != null && !requestedSocietyId.equals(principal.societyId())) {
+            throw new com.apartmentledger.common.exception.ForbiddenException("Access denied: society mismatch");
+        }
     }
 }

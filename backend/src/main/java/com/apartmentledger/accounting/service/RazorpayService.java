@@ -17,13 +17,16 @@ public class RazorpayService {
 
     private final RazorpayClient razorpayClient;
     private final String webhookSecret;
+    private final boolean mockMode;
 
     public RazorpayService(
             @Value("${app.razorpay.key-id}") String keyId,
             @Value("${app.razorpay.key-secret}") String keySecret,
-            @Value("${app.razorpay.webhook-secret}") String webhookSecret
+            @Value("${app.razorpay.webhook-secret}") String webhookSecret,
+            @Value("${app.razorpay.mock-enabled:false}") boolean mockEnabled
     ) {
         this.webhookSecret = webhookSecret;
+        this.mockMode = mockEnabled;
         try {
             this.razorpayClient = new RazorpayClient(keyId, keySecret);
         } catch (RazorpayException e) {
@@ -38,12 +41,26 @@ public class RazorpayService {
      * @param internalReceiptId Our internal bill ID or reference ID
      * @return The Razorpay order ID (e.g., order_XYZ123)
      */
-    public String createOrder(BigDecimal amountInPaise, String internalReceiptId) {
+    public String createOrder(BigDecimal amountInPaise, String internalReceiptId, java.util.UUID billId, java.util.UUID societyId) {
+        if (mockMode) {
+            String mockOrderId = "order_mock_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 14);
+            log.info("Mock Razorpay order created: {} for receipt {} billId={} societyId={} amount={}",
+                    mockOrderId, internalReceiptId, billId, societyId, amountInPaise);
+            return mockOrderId;
+        }
         try {
             JSONObject orderRequest = new JSONObject();
             orderRequest.put("amount", amountInPaise.longValue()); // amount in the smallest currency unit
             orderRequest.put("currency", "INR");
             orderRequest.put("receipt", internalReceiptId);
+            JSONObject notes = new JSONObject();
+            if (billId != null) {
+                notes.put("billId", billId.toString());
+            }
+            if (societyId != null) {
+                notes.put("societyId", societyId.toString());
+            }
+            orderRequest.put("notes", notes);
 
             Order order = razorpayClient.orders.create(orderRequest);
             return order.get("id");

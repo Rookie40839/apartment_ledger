@@ -11,7 +11,9 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import com.apartmentledger.operations.service.SesEmailService;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -26,6 +28,14 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
+    private final SesEmailService sesEmailService;
+    private final org.springframework.core.env.Environment environment;
+
+    private static final java.util.Set<String> OTP_PURPOSES =
+            java.util.Set.of("LOGIN", "REGISTRATION", "CHANGE_PASSWORD", "RESET_PASSWORD");
+    /** Purposes where an OTP is only issued to an existing, active account. */
+    private static final java.util.Set<String> ACCOUNT_REQUIRED_PURPOSES =
+            java.util.Set.of("LOGIN", "RESET_PASSWORD", "CHANGE_PASSWORD");
 
     /**
      * Login via email + password.
@@ -33,42 +43,123 @@ public class AuthService {
      */
     @Transactional
     public TokenResponse login(LoginRequest request) {
+        return authenticate(request.email(),
+                hash -> passwordEncoder.matches(request.password(), hash));
+    }
+
+    /**
+     * Passwordless login: a valid single-use LOGIN OTP proves ownership of the email.
+     */
+    @Transactional
+    public TokenResponse loginWithOtp(OtpLoginRequest request) {
+        if (!otpService.verifyOtp(request.identifier(), "LOGIN", request.otp())) {
+            throw new UnauthorizedException("Invalid or expired OTP");
+        }
+        return authenticate(request.identifier(), hash -> true);
+    }
+
+    private TokenResponse authenticate(String email, java.util.function.Predicate<String> credentialOk) {
         // Try admin login first
-        var adminOpt = adminRepository.findByEmail(request.email());
+        var adminOpt = adminRepository.findByEmail(email);
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
             if (!"ACTIVE".equals(admin.getStatus())) {
                 throw new UnauthorizedException("Account is inactive");
             }
-            if (!passwordEncoder.matches(request.password(), admin.getPasswordHash())) {
+            if (!credentialOk.test(admin.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
             }
-            return generateTokenPair(admin.getId(), admin.getSocietyId(), admin.getRole(), "ADMIN");
+            return generateTokenPair(admin.getId(), admin.getSocietyId(),
+                    List.of(admin.getRole()), "ADMIN", null);
         }
 
         // Fall back to resident login
-        var residentOpt = residentRepository.findByEmail(request.email());
+        var residentOpt = residentRepository.findByEmail(email);
         if (residentOpt.isPresent()) {
             Resident resident = residentOpt.get();
             if (!"ACTIVE".equals(resident.getStatus())) {
                 throw new UnauthorizedException("Account is inactive");
             }
-            if (!passwordEncoder.matches(request.password(), resident.getPasswordHash())) {
+            if (!credentialOk.test(resident.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
             }
-            return generateTokenPair(resident.getId(), resident.getSocietyId(), "RESIDENT", "RESIDENT");
+            return generateTokenPair(resident.getId(), resident.getSocietyId(),
+                    List.of("RESIDENT"), "RESIDENT", resident.getFlatId());
         }
 
         throw new UnauthorizedException("Invalid credentials");
     }
 
     /**
-     * Send OTP to email or mobile.
+     * Send an OTP by email. Mobile numbers are not supported yet.
+     * For purposes that need an existing account the response is identical whether or not the
+     * account exists, so this endpoint cannot be used to discover registered emails.
      */
     public void sendOtp(OtpSendRequest request) {
-        String otp = otpService.generateOtp(request.identifier(), request.purpose());
-        // TODO: Send OTP via email/SMS in Phase 2 (SES integration)
-        log.info("OTP for {}: {} (dev mode - logged, not sent)", request.identifier(), otp);
+        String purpose = request.purpose();
+        if (!OTP_PURPOSES.contains(purpose)) {
+            throw new BadRequestException("Unsupported OTP purpose");
+        }
+        String identifier = request.identifier();
+        if (identifier == null || !identifier.contains("@")) {
+            throw new BadRequestException("OTP is only supported for email addresses");
+        }
+        if (ACCOUNT_REQUIRED_PURPOSES.contains(purpose) && !activeAccountExists(identifier)) {
+            log.info("OTP requested for unknown or inactive account (purpose: {})", purpose);
+            return;
+        }
+        String otp = otpService.generateOtp(identifier, purpose);
+        if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev"))) {
+            log.info("DEV OTP for {} ({}): {}", identifier, purpose, otp);
+        }
+        try {
+            sesEmailService.sendEmail(identifier, OtpEmailTemplate.subject(purpose),
+                    OtpEmailTemplate.html(otp, otpService.expiryMinutes()));
+        } catch (RuntimeException e) {
+            // Do not reveal failure to the caller: for account-bound purposes that would leak existence.
+            log.error("Failed to send OTP email (purpose: {})", purpose, e);
+        }
+    }
+
+    /**
+     * Forgot password: a valid RESET_PASSWORD OTP lets the owner of the email set a new password.
+     * All refresh tokens are revoked so other devices are signed out.
+     */
+    @Transactional
+    public void resetPassword(ResetPasswordRequest request) {
+        if (!otpService.verifyOtp(request.email(), "RESET_PASSWORD", request.otp())) {
+            throw new UnauthorizedException("Invalid or expired OTP");
+        }
+        String newHash = passwordEncoder.encode(request.newPassword());
+
+        var adminOpt = adminRepository.findByEmail(request.email());
+        if (adminOpt.isPresent()) {
+            Admin admin = adminOpt.get();
+            if (!"ACTIVE".equals(admin.getStatus())) {
+                throw new UnauthorizedException("Account is inactive");
+            }
+            admin.setPasswordHash(newHash);
+            adminRepository.save(admin);
+            refreshTokenRepository.revokeAllByUserId(admin.getId());
+            return;
+        }
+        var residentOpt = residentRepository.findByEmail(request.email());
+        if (residentOpt.isPresent()) {
+            Resident resident = residentOpt.get();
+            if (!"ACTIVE".equals(resident.getStatus())) {
+                throw new UnauthorizedException("Account is inactive");
+            }
+            resident.setPasswordHash(newHash);
+            residentRepository.save(resident);
+            refreshTokenRepository.revokeAllByUserId(resident.getId());
+            return;
+        }
+        throw new UnauthorizedException("Invalid or expired OTP");
+    }
+
+    private boolean activeAccountExists(String email) {
+        return adminRepository.findByEmail(email).filter(a -> "ACTIVE".equals(a.getStatus())).isPresent()
+                || residentRepository.findByEmail(email).filter(r -> "ACTIVE".equals(r.getStatus())).isPresent();
     }
 
     /**
@@ -109,21 +200,30 @@ public class AuthService {
         String userType = stored.getUserType();
         UUID userId = stored.getUserId();
         UUID societyId;
-        String role;
+        List<String> roles;
+        UUID flatId;
 
         if ("ADMIN".equals(userType)) {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
+            if (!"ACTIVE".equals(admin.getStatus())) {
+                throw new UnauthorizedException("Account is inactive");
+            }
             societyId = admin.getSocietyId();
-            role = admin.getRole();
+            roles = List.of(admin.getRole());
+            flatId = null;
         } else {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
+            if (!"ACTIVE".equals(resident.getStatus())) {
+                throw new UnauthorizedException("Account is inactive");
+            }
             societyId = resident.getSocietyId();
-            role = "RESIDENT";
+            roles = List.of("RESIDENT");
+            flatId = resident.getFlatId();
         }
 
-        return generateTokenPair(userId, societyId, role, userType);
+        return generateTokenPair(userId, societyId, roles, userType, flatId);
     }
 
     /**
@@ -167,9 +267,10 @@ public class AuthService {
 
     // --- Internal helpers ---
 
-    private TokenResponse generateTokenPair(UUID userId, UUID societyId, String role, String userType) {
-        String accessToken = jwtService.generateAccessToken(userId, societyId, role, userType);
-        String refreshToken = jwtService.generateRefreshToken(userId, societyId, role, userType);
+    private TokenResponse generateTokenPair(UUID userId, UUID societyId,
+                                            List<String> roles, String userType, UUID flatId) {
+        String accessToken = jwtService.generateAccessToken(userId, societyId, roles, userType, flatId);
+        String refreshToken = jwtService.generateRefreshToken(userId, societyId, roles, userType, flatId);
 
         // Store refresh token hash
         RefreshToken entity = RefreshToken.builder()
@@ -181,6 +282,8 @@ public class AuthService {
                 .build();
         refreshTokenRepository.save(entity);
 
-        return new TokenResponse(accessToken, refreshToken, role, userType, societyId);
+        // Return primary role for backward compat with frontend
+        String primaryRole = roles != null && !roles.isEmpty() ? roles.get(0) : null;
+        return new TokenResponse(accessToken, refreshToken, primaryRole, userType, societyId);
     }
 }

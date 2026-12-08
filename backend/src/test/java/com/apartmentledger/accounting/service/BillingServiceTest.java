@@ -85,9 +85,30 @@ public class BillingServiceTest {
         when(residentRepository.findByFlatId(any())).thenReturn(List.of());
         when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArguments()[0]);
 
-        billingService.generateBills(request, UUID.randomUUID());
+        var result = billingService.generateBills(request, UUID.randomUUID());
+
+        assertEquals(2, result.created());
+        assertEquals(0, result.skippedExisting());
+        assertEquals(2, result.bills().size());
 
         verify(billRepository, times(2)).save(any(Bill.class));
-        verify(ledgerService, times(2)).recordEntry(eq(societyId), any(), anyString(), eq("MAINTENANCE_INCOME"), eq("DEBIT"), eq(500000L), any(), eq("BILL"), any(), any());
+        verify(ledgerService, times(2)).recordEntry(eq(societyId), any(), anyString(), eq("ACCOUNTS_RECEIVABLE"), eq("DEBIT"), eq(500000L), any(), eq("BILL"), any(), any());
+        verify(ledgerService, times(2)).recordEntry(eq(societyId), any(), anyString(), eq("MAINTENANCE_INCOME"), eq("CREDIT"), eq(500000L), any(), eq("BILL"), any(), any());
+    }
+
+    @Test
+    void generateBills_throwsWhenNoBillingConfig() {
+        GenerateBillsRequest request = new GenerateBillsRequest();
+        request.setSocietyId(societyId);
+        request.setBillingMonth(LocalDate.of(2023, 10, 1));
+        request.setDescription("Oct 2023 Maintenance");
+
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.empty());
+
+        assertThrows(com.apartmentledger.common.exception.BadRequestException.class,
+                () -> billingService.generateBills(request, UUID.randomUUID()));
+
+        verify(billingConfigRepository, never()).save(any(BillingConfig.class));
+        verify(billRepository, never()).save(any(Bill.class));
     }
 }

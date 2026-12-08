@@ -9,6 +9,7 @@ import java.util.UUID;
 
 public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findBySocietyIdOrderByPaymentDateDesc(UUID societyId);
+    List<Payment> findByFlatIdOrderByPaymentDateDesc(UUID flatId);
     List<Payment> findByBillIdOrderByPaymentDateDesc(UUID billId);
     Optional<Payment> findByRazorpayOrderId(String razorpayOrderId);
     Optional<Payment> findByRazorpayPaymentId(String razorpayPaymentId);

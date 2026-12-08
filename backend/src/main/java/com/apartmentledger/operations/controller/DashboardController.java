@@ -5,7 +5,9 @@ import com.apartmentledger.operations.dto.AdminDashboardResponse;
 import com.apartmentledger.operations.dto.ResidentDashboardResponse;
 import com.apartmentledger.operations.service.DashboardService;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
@@ -13,19 +15,22 @@ import org.springframework.web.bind.annotation.RestController;
 import java.util.UUID;
 
 @RestController
-@RequestMapping("/api/dashboard")
+@RequestMapping(value = "/api/v1/dashboard", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class DashboardController {
 
     private final DashboardService dashboardService;
 
     @GetMapping("/admin")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
     public ResponseEntity<AdminDashboardResponse> getAdminDashboard(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         return ResponseEntity.ok(dashboardService.getAdminDashboard(principal.societyId()));
     }
 
     @GetMapping("/resident")
+    @PreAuthorize("hasRole('RESIDENT')")
     public ResponseEntity<ResidentDashboardResponse> getResidentDashboard(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        return ResponseEntity.ok(dashboardService.getResidentDashboard(principal.societyId(), UUID.fromString("00000000-0000-0000-0000-000000000000"), principal.userId()));
+        UUID flatId = principal.flatId() != null ? principal.flatId() : UUID.fromString("00000000-0000-0000-0000-000000000000");
+        return ResponseEntity.ok(dashboardService.getResidentDashboard(principal.societyId(), flatId, principal.userId()));
     }
 }
