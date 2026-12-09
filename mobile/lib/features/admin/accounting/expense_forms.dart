@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
@@ -85,6 +87,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   bool _busy = false;
   String? _error;
   PlatformFile? _invoice;
+  Uint8List? _invoiceBytes;
 
   @override
   void dispose() {
@@ -106,22 +109,28 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       setState(() => _error = 'Choose a PDF, JPG, PNG or WebP file.');
       return;
     }
-    if (file.size > maxInvoiceBytes) {
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) {
+      setState(() => _error = 'That file is empty.');
+      return;
+    }
+    if (bytes.length > maxInvoiceBytes) {
       setState(() => _error = 'That file is larger than 5 MB.');
       return;
     }
+    if (!mounted) return;
     setState(() {
       _invoice = file;
+      _invoiceBytes = bytes;
       _error = null;
     });
   }
 
   Future<String?> _uploadInvoice() async {
     final file = _invoice;
-    if (file == null) return null;
+    final bytes = _invoiceBytes;
+    if (file == null || bytes == null) return null;
     final type = invoiceContentType(file.name)!;
-    final bytes = await file.readAsBytes();
-    if (bytes.isEmpty) throw const ApiError('That file is empty.');
     final repo = ref.read(accountingRepositoryProvider);
     final target = await repo.invoiceUploadTarget(file.name, type, bytes.length);
     await putToPresignedUrl(target.url, bytes, type);
