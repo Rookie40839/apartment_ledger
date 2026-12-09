@@ -1,0 +1,182 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../../core/api_error.dart';
+import '../../../core/theme.dart';
+import '../auth_widgets.dart';
+import '../session_provider.dart';
+import 'registration_validation.dart';
+
+/// Scaffold for the public registration screens: back to login, centred, width-limited.
+class RegisterScaffold extends StatelessWidget {
+  const RegisterScaffold({super.key, required this.title, required this.children, this.onBack});
+  final String title;
+  final List<Widget> children;
+  final VoidCallback? onBack;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title),
+        leading: BackButton(onPressed: onBack ?? () => context.go('/login')),
+      ),
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(24),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class SectionTitle extends StatelessWidget {
+  const SectionTitle(this.text, {super.key});
+  final String text;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(top: 8, bottom: 8),
+        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+      );
+}
+
+const gap = SizedBox(height: 12);
+
+/// Name, email, mobile, password and confirmation: the account part every form shares.
+class AccountFields extends StatelessWidget {
+  const AccountFields({
+    super.key,
+    required this.name,
+    required this.email,
+    required this.mobile,
+    required this.password,
+    required this.confirm,
+  });
+  final TextEditingController name;
+  final TextEditingController email;
+  final TextEditingController mobile;
+  final TextEditingController password;
+  final TextEditingController confirm;
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      TextFormField(
+        controller: name,
+        textCapitalization: TextCapitalization.words,
+        autofillHints: const [AutofillHints.name],
+        decoration: const InputDecoration(labelText: 'Full name'),
+        validator: (v) => requiredText(v, 'full name', max: 200),
+      ),
+      gap,
+      TextFormField(
+        controller: email,
+        keyboardType: TextInputType.emailAddress,
+        autocorrect: false,
+        autofillHints: const [AutofillHints.email],
+        decoration: const InputDecoration(labelText: 'Email', helperText: 'You will sign in with this'),
+        validator: validateEmail,
+      ),
+      gap,
+      TextFormField(
+        controller: mobile,
+        keyboardType: TextInputType.phone,
+        autofillHints: const [AutofillHints.telephoneNumber],
+        decoration: const InputDecoration(labelText: 'Mobile number', hintText: '98765 43210'),
+        validator: validateMobile,
+      ),
+      gap,
+      TextFormField(
+        controller: password,
+        obscureText: true,
+        autofillHints: const [AutofillHints.newPassword],
+        decoration: const InputDecoration(labelText: 'Password', helperText: 'At least 8 characters'),
+        validator: validatePassword,
+      ),
+      gap,
+      TextFormField(
+        controller: confirm,
+        obscureText: true,
+        decoration: const InputDecoration(labelText: 'Confirm password'),
+        validator: (v) => validatePasswordConfirm(v, password.text),
+      ),
+    ]);
+  }
+}
+
+/// Shown after a successful registration. The server creates accounts ACTIVE with no email
+/// verification, so we can sign straight in with the credentials just entered.
+class RegistrationDone extends ConsumerStatefulWidget {
+  const RegistrationDone({
+    super.key,
+    required this.headline,
+    required this.lines,
+    required this.email,
+    required this.password,
+    this.note,
+  });
+  final String headline;
+  final List<String> lines;
+  final String email;
+  final String password;
+  final String? note;
+
+  @override
+  ConsumerState<RegistrationDone> createState() => _RegistrationDoneState();
+}
+
+class _RegistrationDoneState extends ConsumerState<RegistrationDone> {
+  bool _busy = false;
+  String? _error;
+
+  Future<void> _signIn() async {
+    if (_busy) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      // On success the router sends the new session to its home screen.
+      await ref.read(sessionProvider.notifier).login(widget.email, widget.password);
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = '${e.message} You can still sign in from the login screen.');
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Icon(Icons.check_circle, color: AppColors.accent, size: 64),
+      gap,
+      Text(widget.headline, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
+      gap,
+      for (final l in widget.lines)
+        Padding(padding: const EdgeInsets.only(bottom: 4), child: Text(l, textAlign: TextAlign.center)),
+      if (widget.note != null) ...[
+        gap,
+        Card(
+          margin: EdgeInsets.zero,
+          child: Padding(padding: const EdgeInsets.all(12), child: Text(widget.note!)),
+        ),
+      ],
+      const SizedBox(height: 24),
+      ErrorText(_error),
+      FilledButton(
+        onPressed: _busy ? null : _signIn,
+        child: _busy
+            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+            : const Text('Sign in now'),
+      ),
+      TextButton(onPressed: () => context.go('/login'), child: const Text('Back to login')),
+    ]);
+  }
+}

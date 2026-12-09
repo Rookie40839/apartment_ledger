@@ -1,0 +1,112 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../../core/api_client.dart';
+import '../../../core/api_error.dart';
+import '../../../core/json.dart';
+import '../../../core/providers.dart';
+
+class InviteInfo {
+  const InviteInfo({required this.role, this.societyName, this.flatNumber});
+  final String role;
+  final String? societyName;
+  final String? flatNumber;
+
+  factory InviteInfo.fromJson(Map<String, dynamic> j) => InviteInfo(
+        role: jsonStr(j, 'role'),
+        societyName: jsonStrOrNull(j, 'societyName'),
+        flatNumber: jsonStrOrNull(j, 'flatNumber'),
+      );
+}
+
+/// A location for the server. [accuracyM] is null when the user typed the coordinates.
+class GeoPoint {
+  const GeoPoint(this.lat, this.lng, {this.accuracyM});
+  final double lat;
+  final double lng;
+  final double? accuracyM;
+
+  bool get manual => accuracyM == null;
+
+  Map<String, dynamic> toJson() => {
+        'lat': lat,
+        'lng': lng,
+        'locationAccuracyM': accuracyM?.round(),
+      };
+}
+
+class SocietyRegistered {
+  const SocietyRegistered({required this.societyName, required this.adminEmail, this.aptCodePrefix});
+  final String societyName;
+  final String adminEmail;
+  final String? aptCodePrefix;
+
+  factory SocietyRegistered.fromJson(Map<String, dynamic> j) => SocietyRegistered(
+        societyName: jsonStr(j, 'societyName'),
+        adminEmail: jsonStr(j, 'adminEmail'),
+        aptCodePrefix: jsonStrOrNull(j, 'aptCodePrefix'),
+      );
+}
+
+class ResidentRegistered {
+  const ResidentRegistered({required this.email, this.aptCode, this.locationMatch});
+  final String email;
+  final String? aptCode;
+  final String? locationMatch;
+
+  factory ResidentRegistered.fromJson(Map<String, dynamic> j) => ResidentRegistered(
+        email: jsonStr(j, 'email'),
+        aptCode: jsonStrOrNull(j, 'aptCode'),
+        locationMatch: jsonStrOrNull(j, 'locationMatch'),
+      );
+}
+
+/// The public registration endpoints. Failures surface as [ApiError].
+/// Bodies carry passwords and invite codes: nothing here logs them.
+abstract class RegistrationRepository {
+  Future<InviteInfo> inviteInfo(String token);
+  Future<SocietyRegistered> registerSociety(Map<String, dynamic> body);
+  Future<void> registerAdmin(Map<String, dynamic> body);
+  Future<ResidentRegistered> registerResident(Map<String, dynamic> body);
+}
+
+class DioRegistrationRepository implements RegistrationRepository {
+  DioRegistrationRepository(this._client);
+  final ApiClient _client;
+
+  Future<Map<String, dynamic>> _post(String path, Map<String, dynamic> body) async {
+    try {
+      final res = await _client.dio.post<Map<String, dynamic>>(path, data: body, options: ApiClient.noAuth);
+      return res.data ?? const {};
+    } on DioException catch (e) {
+      throw ApiError.fromDio(e);
+    }
+  }
+
+  @override
+  Future<InviteInfo> inviteInfo(String token) async {
+    try {
+      final res = await _client.dio.get<Map<String, dynamic>>(
+        '/invite/${Uri.encodeComponent(token)}/info',
+        options: ApiClient.noAuth,
+      );
+      return InviteInfo.fromJson(res.data!);
+    } on DioException catch (e) {
+      throw ApiError.fromDio(e);
+    }
+  }
+
+  @override
+  Future<SocietyRegistered> registerSociety(Map<String, dynamic> body) async =>
+      SocietyRegistered.fromJson(await _post('/societies/register', body));
+
+  @override
+  Future<void> registerAdmin(Map<String, dynamic> body) => _post('/admin/register', body);
+
+  @override
+  Future<ResidentRegistered> registerResident(Map<String, dynamic> body) async =>
+      ResidentRegistered.fromJson(await _post('/residents/register', body));
+}
+
+final registrationRepositoryProvider =
+    Provider<RegistrationRepository>((ref) => DioRegistrationRepository(ref.watch(apiClientProvider)));

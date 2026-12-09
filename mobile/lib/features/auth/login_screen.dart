@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
+import '../../core/theme.dart';
 import 'auth_widgets.dart';
 import 'session_provider.dart';
 
@@ -29,6 +30,26 @@ class LoginScreen extends StatelessWidget {
                   SizedBox(
                     height: 320,
                     child: const TabBarView(children: [_PasswordTab(), _CodeTab()]),
+                  ),
+                  const Divider(height: 32),
+                  const Text('New here?', style: TextStyle(color: AppColors.neutral500)),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: OutlinedButton.icon(
+                      onPressed: () => context.go('/register/invite'),
+                      icon: const Icon(Icons.vpn_key_outlined),
+                      label: const Text('Join with an invite code'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  SizedBox(
+                    width: double.infinity,
+                    child: TextButton.icon(
+                      onPressed: () => context.go('/register/society'),
+                      icon: const Icon(Icons.add_business_outlined),
+                      label: const Text('Register a new society'),
+                    ),
                   ),
                 ]),
               ),

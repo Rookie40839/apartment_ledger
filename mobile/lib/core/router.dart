@@ -4,6 +4,8 @@ import 'package:go_router/go_router.dart';
 
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
+import '../features/auth/register/invite_screen.dart';
+import '../features/auth/register/society_register_screen.dart';
 import '../features/auth/session_provider.dart';
 import '../features/admin/admin_dashboard_screen.dart';
 import '../features/admin/admin_shell.dart';
@@ -31,11 +33,15 @@ import '../features/splash_screen.dart';
 
 const _publicPaths = {'/login', '/forgot'};
 
+/// Screens a signed-out user may open: login, password reset and everything under /register.
+bool isPublicPath(String location) =>
+    _publicPaths.contains(location) || location == '/register' || location.startsWith('/register/');
+
 /// Decides where [location] should go for the current session state. Null means stay.
 String? redirectFor(AsyncValue<Session?> session, String location) {
   if (session.isLoading && !session.hasValue) return location == '/' ? null : '/';
   final s = session.valueOrNull;
-  if (s == null) return _publicPaths.contains(location) ? null : '/login';
+  if (s == null) return isPublicPath(location) ? null : '/login';
   final home = s.role.homePath;
   if (location == home || location.startsWith('$home/')) return null;
   return home; // splash, login pages, and the other role's area all land on home
@@ -52,6 +58,14 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/', builder: (_, __) => const SplashScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/forgot', builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(path: '/register', redirect: (_, __) => '/register/invite'),
+      GoRoute(path: '/register/society', builder: (_, __) => const SocietyRegisterScreen()),
+      // /register/resident and /register/admin are the paths of the web invite links.
+      for (final p in ['/register/invite', '/register/resident', '/register/admin'])
+        GoRoute(
+          path: p,
+          builder: (_, s) => InviteScreen(initialCode: s.uri.queryParameters['token']),
+        ),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => ResidentShell(shell: shell),
         branches: [

@@ -23,6 +23,30 @@ void main() {
     expect(redirectFor(out, '/admin/billing'), '/login');
   });
 
+  test('signed out users can open the registration screens', () {
+    const out = AsyncData<Session?>(null);
+    for (final p in ['/register', '/register/society', '/register/invite', '/register/resident', '/register/admin']) {
+      expect(redirectFor(out, p), isNull, reason: p);
+    }
+  });
+
+  test('only /register itself and paths under it are public', () {
+    const out = AsyncData<Session?>(null);
+    expect(redirectFor(out, '/registered'), '/login');
+    expect(redirectFor(out, '/registerX/society'), '/login');
+    expect(isPublicPath('/register/society'), isTrue);
+    expect(isPublicPath('/admin/register'), isFalse);
+  });
+
+  test('signed in users are sent home from the registration screens', () {
+    expect(redirectFor(_as(AppRole.resident), '/register/invite'), '/resident');
+    expect(redirectFor(_as(AppRole.superAdmin), '/register/society'), '/admin');
+  });
+
+  test('while the session loads, registration screens wait on the splash too', () {
+    expect(redirectFor(const AsyncLoading<Session?>(), '/register/society'), '/');
+  });
+
   test('residents stay in /resident and are bounced from everything else', () {
     final s = _as(AppRole.resident);
     expect(redirectFor(s, '/resident'), isNull);
