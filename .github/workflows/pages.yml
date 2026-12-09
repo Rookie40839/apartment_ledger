@@ -1,0 +1,34 @@
+name: policy-pages
+# Publishes the privacy policy and account-deletion pages that Google Play requires as public URLs.
+# One-time setup: repo Settings > Pages > Source = GitHub Actions.
+on:
+  push:
+    branches: [main]
+    paths: ['frontend/public/privacy-policy.html', 'frontend/public/delete-account.html', '.github/workflows/pages.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+concurrency:
+  group: pages
+  cancel-in-progress: true
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Assemble site
+        run: |
+          mkdir site
+          cp frontend/public/privacy-policy.html frontend/public/delete-account.html site/
+          printf '<!doctype html><meta charset="utf-8"><title>ApartmentLedger</title><p><a href="privacy-policy.html">Privacy policy</a> · <a href="delete-account.html">Delete your account</a></p>' > site/index.html
+      - uses: actions/configure-pages@v5
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v4
