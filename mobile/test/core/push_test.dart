@@ -4,9 +4,9 @@ import 'package:apartment_ledger/core/push.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 class _Gateway implements PushGateway {
-  _Gateway({this.available = true, this.initialToken = 't1'});
+  _Gateway({this.available = true});
   final bool available;
-  final String? initialToken;
+  final String? initialToken = 't1';
   final refreshes = StreamController<String>.broadcast();
   final messages = StreamController<Object?>.broadcast();
   bool deleted = false;
