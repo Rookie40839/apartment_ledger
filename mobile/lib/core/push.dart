@@ -19,6 +19,27 @@ class PushConfig {
   static bool get isConfigured => [apiKey, appId, senderId, projectId].every((v) => v.isNotEmpty);
 }
 
+/// Initialises Firebase from [PushConfig] once. False when the build has no Firebase settings or
+/// initialisation fails; callers then run without Firebase features.
+Future<bool> ensureFirebaseInitialized() async {
+  if (!PushConfig.isConfigured) return false;
+  try {
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: const FirebaseOptions(
+          apiKey: PushConfig.apiKey,
+          appId: PushConfig.appId,
+          messagingSenderId: PushConfig.senderId,
+          projectId: PushConfig.projectId,
+        ),
+      );
+    }
+    return true;
+  } catch (_) {
+    return false;
+  }
+}
+
 /// The Firebase side, behind an interface so the registration logic can be tested without it.
 abstract class PushGateway {
   /// Initialises Firebase and asks for permission. False means push is unavailable on this phone.
@@ -34,18 +55,8 @@ class FirebaseGateway implements PushGateway {
 
   @override
   Future<bool> start() async {
-    if (!PushConfig.isConfigured) return false;
+    if (!await ensureFirebaseInitialized()) return false;
     try {
-      if (Firebase.apps.isEmpty) {
-        await Firebase.initializeApp(
-          options: const FirebaseOptions(
-            apiKey: PushConfig.apiKey,
-            appId: PushConfig.appId,
-            messagingSenderId: PushConfig.senderId,
-            projectId: PushConfig.projectId,
-          ),
-        );
-      }
       final settings = await FirebaseMessaging.instance.requestPermission();
       if (settings.authorizationStatus == AuthorizationStatus.denied) return false;
       _ready = true;

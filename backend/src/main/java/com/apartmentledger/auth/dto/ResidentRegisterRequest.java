@@ -14,5 +14,6 @@ public record ResidentRegisterRequest(
         @NotNull LocalDate moveInDate,
         BigDecimal lat,
         BigDecimal lng,
-        Integer locationAccuracyM
+        Integer locationAccuracyM,
+        String mobileVerificationToken   // Firebase phone-auth ID token; required only when SMS verification is on
 ) {}

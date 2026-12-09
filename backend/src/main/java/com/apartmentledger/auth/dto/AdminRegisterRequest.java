@@ -7,5 +7,6 @@ public record AdminRegisterRequest(
         @NotBlank String fullName,
         @NotBlank @Email String email,
         @NotBlank String mobile,
-        @NotBlank @Size(min = 8) String password
+        @NotBlank @Size(min = 8) String password,
+        String mobileVerificationToken   // Firebase phone-auth ID token; required only when SMS verification is on
 ) {}

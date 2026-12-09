@@ -6,6 +6,7 @@ import '../../../core/api_error.dart';
 import '../../../core/theme.dart';
 import '../auth_widgets.dart';
 import '../session_provider.dart';
+import 'mobile_verification.dart';
 import 'registration_validation.dart';
 
 /// Scaffold for the public registration screens: back to login, centred, width-limited.
@@ -58,7 +59,10 @@ class AccountFields extends StatelessWidget {
     required this.mobile,
     required this.password,
     required this.confirm,
+    this.verification,
   });
+  /// Present when the server requires the mobile number to be verified by SMS.
+  final MobileVerification? verification;
   final TextEditingController name;
   final TextEditingController email;
   final TextEditingController mobile;
@@ -92,6 +96,7 @@ class AccountFields extends StatelessWidget {
         decoration: const InputDecoration(labelText: 'Mobile number', hintText: '98765 43210'),
         validator: validateMobile,
       ),
+      if (verification != null) MobileVerifyBox(controller: verification!, mobile: mobile),
       gap,
       TextFormField(
         controller: password,

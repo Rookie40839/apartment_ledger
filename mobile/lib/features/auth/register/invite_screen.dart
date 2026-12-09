@@ -3,10 +3,12 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
+import '../../../core/phone_verification.dart';
 import '../../../core/theme.dart';
 import '../../admin/people/invites_screen.dart' show roleLabel;
 import '../auth_widgets.dart';
 import 'gps_capture.dart';
+import 'mobile_verification.dart';
 import 'register_widgets.dart';
 import 'registration_repository.dart';
 import 'registration_validation.dart';
@@ -156,6 +158,8 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
   final _mobile = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  late final MobileVerification _verification = MobileVerification(ref.read(phoneVerifierProvider));
+  bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   bool _busy = false;
   bool _done = false;
   String? _error;
@@ -165,11 +169,16 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
     for (final c in [_name, _email, _mobile, _password, _confirm]) {
       c.dispose();
     }
+    _verification.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
+    if (_smsRequired && !_verification.isVerifiedFor(_mobile.text)) {
+      setState(() => _error = 'Verify your mobile number with the SMS code first.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -180,6 +189,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
         'fullName': _name.text.trim(),
         'email': _email.text.trim(),
         'mobile': cleanMobile(_mobile.text),
+        if (_smsRequired) 'mobileVerificationToken': _verification.token,
         'password': _password.text,
       });
       if (mounted) setState(() => _done = true);
@@ -207,7 +217,14 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
       const SizedBox(height: 16),
       Form(
         key: _form,
-        child: AccountFields(name: _name, email: _email, mobile: _mobile, password: _password, confirm: _confirm),
+        child: AccountFields(
+          name: _name,
+          email: _email,
+          mobile: _mobile,
+          password: _password,
+          confirm: _confirm,
+          verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
+        ),
       ),
       const SizedBox(height: 16),
       ErrorText(_error),
@@ -239,6 +256,8 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
   final _mobile = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
+  late final MobileVerification _verification = MobileVerification(ref.read(phoneVerifierProvider));
+  bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   String _ownershipType = 'OWNER';
   DateTime? _moveIn;
   bool _moveInMissing = false;
@@ -254,6 +273,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
     for (final c in [_name, _email, _mobile, _password, _confirm]) {
       c.dispose();
     }
+    _verification.dispose();
     super.dispose();
   }
 
@@ -284,6 +304,10 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       setState(() => _error = 'Some details need fixing. Check the highlighted fields.');
       return;
     }
+    if (_smsRequired && !_verification.isVerifiedFor(_mobile.text)) {
+      setState(() => _error = 'Verify your mobile number with the SMS code first.');
+      return;
+    }
     setState(() {
       _busy = true;
       _error = null;
@@ -294,6 +318,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
         'fullName': _name.text.trim(),
         'email': _email.text.trim(),
         'mobile': cleanMobile(_mobile.text),
+        if (_smsRequired) 'mobileVerificationToken': _verification.token,
         'password': _password.text,
         'ownershipType': _ownershipType,
         'moveInDate': DateFormat('yyyy-MM-dd').format(_moveIn!),
@@ -330,7 +355,14 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       const SizedBox(height: 16),
       Form(
         key: _form,
-        child: AccountFields(name: _name, email: _email, mobile: _mobile, password: _password, confirm: _confirm),
+        child: AccountFields(
+          name: _name,
+          email: _email,
+          mobile: _mobile,
+          password: _password,
+          confirm: _confirm,
+          verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
+        ),
       ),
       const SizedBox(height: 16),
       const SectionTitle('Your stay'),

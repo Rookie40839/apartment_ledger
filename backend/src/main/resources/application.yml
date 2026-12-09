@@ -56,9 +56,14 @@ app:
     refresh-expiry-ms: ${JWT_REFRESH_EXPIRY_MS:604800000}   # 7 days
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  firebase:
+    # Service-account JSON, base64-encoded. Needed when push or SMS verification is on.
+    credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
   push:
     enabled: ${PUSH_ENABLED:false}
-    firebase-credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
+  sms-verification:
+    # When true, resident/admin registration must carry a Firebase phone-auth proof for the mobile number.
+    required: ${SMS_VERIFICATION_REQUIRED:false}
   otp:
     expiry-seconds: 300   # 5 minutes
     max-attempts: 5

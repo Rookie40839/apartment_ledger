@@ -33,6 +33,7 @@ public class RegistrationService {
     private final GpsService gpsService;
     private final PasswordEncoder passwordEncoder;
     private final ExpenseCategoryRepository expenseCategoryRepository;
+    private final com.apartmentledger.auth.verification.MobileVerificationService mobileVerificationService;
 
     // Default expense categories seeded for every newly registered society (EX-002).
     private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
@@ -151,6 +152,8 @@ public class RegistrationService {
             throw new BadRequestException("Invalid invite token role for admin registration");
         }
 
+        mobileVerificationService.requireVerified(request.mobile(), request.mobileVerificationToken());
+
         if (adminRepository.existsByEmail(request.email())) {
             throw new ConflictException("Email already registered");
         }
@@ -195,6 +198,8 @@ public class RegistrationService {
         if (!"RESIDENT".equals(invite.getTargetRole())) {
             throw new BadRequestException("Invalid invite token for resident registration");
         }
+
+        mobileVerificationService.requireVerified(request.mobile(), request.mobileVerificationToken());
 
         // See the comment in registerSociety(): every table with society_id (residents,
         // flats included) enforces RLS, and this endpoint is unauthenticated, so the

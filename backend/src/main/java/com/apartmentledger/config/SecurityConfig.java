@@ -45,6 +45,7 @@ public class SecurityConfig {
             "/api/webhooks/razorpay",
             // App info (public)
             "/api/v1/app/version-check",
+            "/api/v1/app/config",
             // Infrastructure
             "/actuator/health",
             "/actuator/health/**",

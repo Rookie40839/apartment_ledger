@@ -1,6 +1,7 @@
 import 'package:apartment_ledger/core/api_client.dart';
 import 'package:apartment_ledger/core/api_config.dart';
 import 'package:apartment_ledger/core/api_error.dart';
+import 'package:apartment_ledger/core/phone_verification.dart';
 import 'package:apartment_ledger/features/auth/register/gps_capture.dart';
 import 'package:apartment_ledger/features/auth/register/invite_screen.dart';
 import 'package:apartment_ledger/features/auth/register/registration_repository.dart';
@@ -55,6 +56,7 @@ class _FakeLocation implements LocationSource {
 
 Widget _app(Widget child, {RegistrationRepository? repo, LocationSource? location}) => ProviderScope(
       overrides: [
+        smsVerificationRequiredProvider.overrideWith((ref) async => false),
         if (repo != null) registrationRepositoryProvider.overrideWithValue(repo),
         if (location != null) locationSourceProvider.overrideWithValue(location),
       ],

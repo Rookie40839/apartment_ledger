@@ -33,6 +33,16 @@ String? validatePasswordConfirm(String? value, String password) =>
 /// Removes spaces, dashes and brackets people type into phone numbers.
 String cleanMobile(String value) => value.replaceAll(RegExp(r'[\s\-()]'), '');
 
+final _indianNumber = RegExp(r'^(?:\+?91|0)?([6-9]\d{9})$');
+
+/// The number in E.164 form, as Firebase reports a verified phone. Indian numbers typed with or without
+/// +91, 91 or a leading 0 all become +91XXXXXXXXXX. Mirrors the server's normalisation.
+String toE164(String value) {
+  final cleaned = cleanMobile(value);
+  final m = _indianNumber.firstMatch(cleaned);
+  return m == null ? cleaned : '+91${m.group(1)}';
+}
+
 final _mobilePattern = RegExp(r'^(\+91|0)?[6-9]\d{9}$');
 
 String? validateMobile(String? value) {

@@ -46,6 +46,20 @@ Run the migrations once as `al_owner`, then re-run `GRANT SELECT, INSERT, UPDATE
 
 Code that legitimately runs before a society is known (login, token refresh, registration, public invite lookup, the Razorpay webhook, startup seeding) is annotated `@SystemScope`, which bypasses RLS for that call only. New unauthenticated endpoints must be annotated too, or they will see no rows.
 
+## 1d. Push notifications and SMS verification (both optional, both Firebase)
+Both are off by default and the app and backend run without them.
+
+**Firebase project (once):** create a project, add an Android app with the app's package name, enable Authentication > Phone, and for phone sign-in add the SHA-1 and SHA-256 of the signing key (debug and the Play upload key) under Project settings > Your apps. Cloud Messaging needs no extra step.
+
+| Where | Setting | Meaning |
+|---|---|---|
+| Backend env | `FIREBASE_CREDENTIALS_BASE64` | Service-account JSON (Project settings > Service accounts > Generate key), base64-encoded. Required if either flag below is on, else the backend refuses to start |
+| Backend env | `PUSH_ENABLED=true` | Send a push for every in-app notification |
+| Backend env | `SMS_VERIFICATION_REQUIRED=true` | Resident and admin registration must carry a verified mobile number |
+| GitHub repo variables | `FIREBASE_API_KEY`, `FIREBASE_APP_ID`, `FIREBASE_SENDER_ID`, `FIREBASE_PROJECT_ID` | Client settings baked into the APK/AAB (Project settings > Your apps). Identifiers, not secrets. Without them the build has no push and no phone verification |
+
+Notes: the service-account key is a secret; never commit it. Firebase phone SMS is billed after a free quota and India delivery depends on Google's routing; check current Firebase pricing before turning `SMS_VERIFICATION_REQUIRED` on for real users. For testing, Firebase lets you register fixed test phone numbers with fixed codes. While the app is open, a push only refreshes the in-app bell; the system notification appears when it is in the background.
+
 ## 2. Target shape (single region, Mumbai `ap-south-1` is closest to Hyderabad)
 - 2 app containers (the app is stateless: rate limits and OTPs are in Redis, scheduled jobs are guarded by ShedLock in Postgres).
 - Application Load Balancer terminating HTTPS (ACM certificate), health check path `/actuator/health/readiness`, target deregistration delay at least 30 s to match graceful shutdown.
