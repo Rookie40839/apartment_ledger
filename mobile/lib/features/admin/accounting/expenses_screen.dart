@@ -1,6 +1,11 @@
+import 'dart:typed_data';
+
+import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../../core/api_error.dart';
+import '../../../core/file_download.dart';
 import '../../../core/money.dart';
 import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
@@ -84,7 +89,15 @@ class _SpentTab extends ConsumerWidget {
                         if (e.vendor != null && e.vendor!.isNotEmpty) e.vendor!,
                         if (e.description != null && e.description!.isNotEmpty) e.description!,
                       ].join(' · ')),
-                      trailing: Text(formatPaise(e.amountPaise), style: Theme.of(context).textTheme.titleMedium),
+                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
+                        if (e.hasInvoice)
+                          IconButton(
+                            tooltip: 'View invoice',
+                            icon: const Icon(Icons.attach_file),
+                            onPressed: () => _openInvoice(context, ref, e),
+                          ),
+                        Text(formatPaise(e.amountPaise), style: Theme.of(context).textTheme.titleMedium),
+                      ]),
                       onLongPress: canWrite ? () => _delete(context, ref, e) : null,
                     ),
                   );
@@ -92,6 +105,28 @@ class _SpentTab extends ConsumerWidget {
               ),
       ),
     );
+  }
+
+  Future<void> _openInvoice(BuildContext context, WidgetRef ref, Expense e) async {
+    await runWithToast(context, () async {
+      final url = await ref.read(accountingRepositoryProvider).invoiceDownloadUrl(e.id);
+      try {
+        // A bare Dio: the signed link must not carry our login token.
+        final res = await Dio().get<List<int>>(url, options: Options(responseType: ResponseType.bytes));
+        final name = e.invoiceName;
+        final dot = name.lastIndexOf('.');
+        final ext = dot < 0 ? '' : name.substring(dot + 1).toLowerCase();
+        final mime = switch (ext) {
+          'pdf' => pdfMime,
+          'png' => 'image/png',
+          'webp' => 'image/webp',
+          _ => 'image/jpeg',
+        };
+        await saveAndOpenFile(Uint8List.fromList(res.data!), name, mime);
+      } on DioException {
+        throw const ApiError('Could not download the invoice. Please try again.');
+      }
+    });
   }
 
   Future<void> _delete(BuildContext context, WidgetRef ref, Expense e) async {

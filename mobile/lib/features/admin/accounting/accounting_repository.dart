@@ -31,9 +31,11 @@ class Expense {
     required this.deleted,
     this.vendor,
     this.description,
+    this.invoiceKey,
   });
   final String id;
   final String categoryId;
+  final String? invoiceKey; // storage key of the attached invoice, if any
   final String expenseDate; // yyyy-MM-dd
   final int amountPaise;
   final bool deleted;
@@ -48,7 +50,13 @@ class Expense {
         deleted: jsonBool(j, 'deleted'),
         vendor: jsonStrOrNull(j, 'vendor'),
         description: jsonStrOrNull(j, 'description'),
+        invoiceKey: jsonStrOrNull(j, 'invoiceS3Key'),
       );
+
+  bool get hasInvoice => invoiceKey != null && invoiceKey!.isNotEmpty;
+
+  /// The original file name, taken from the end of the storage key.
+  String get invoiceName => hasInvoice ? invoiceKey!.split('/').last : 'invoice';
 }
 
 class RecurringExpense {
@@ -184,7 +192,14 @@ abstract class AccountingRepository {
     required int amountPaise,
     String? vendor,
     String? description,
+    String? invoiceS3Key,
   });
+
+  /// Asks the server for a signed upload link for an invoice file.
+  Future<({String url, String s3Key})> invoiceUploadTarget(String fileName, String contentType, int sizeBytes);
+
+  /// A short-lived signed link to download the invoice attached to [expenseId].
+  Future<String> invoiceDownloadUrl(String expenseId);
   Future<void> deleteExpense(String id, String reason);
   Future<void> addRecurring({
     required String categoryId,
@@ -249,14 +264,31 @@ class DioAccountingRepository implements AccountingRepository {
     required int amountPaise,
     String? vendor,
     String? description,
+    String? invoiceS3Key,
   }) =>
       _run(() => _dio.post<void>('$_base/expenses', data: {
+            if (invoiceS3Key != null) 'invoiceS3Key': invoiceS3Key,
             'categoryId': categoryId,
             'expenseDate': expenseDate,
             'amountPaise': amountPaise,
             'vendor': vendor,
             'description': description,
           }));
+
+  @override
+  Future<({String url, String s3Key})> invoiceUploadTarget(String fileName, String contentType, int sizeBytes) =>
+      _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/expenses/invoice-upload-url',
+            queryParameters: {'fileName': fileName, 'contentType': contentType, 'sizeBytes': sizeBytes});
+        final data = res.data!;
+        return (url: jsonStr(data, 'url'), s3Key: jsonStr(data, 's3Key'));
+      });
+
+  @override
+  Future<String> invoiceDownloadUrl(String expenseId) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/expenses/$expenseId/invoice-url');
+        return jsonStr(res.data!, 'url');
+      });
 
   @override
   Future<void> deleteExpense(String id, String reason) =>

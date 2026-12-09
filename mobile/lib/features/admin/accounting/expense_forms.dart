@@ -1,9 +1,11 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/money.dart';
+import '../../../core/storage_upload.dart';
 import '../../../shared/async_body.dart';
 import 'accounting_repository.dart';
 
@@ -12,6 +14,26 @@ import 'accounting_repository.dart';
 String monthlyCron(int day) {
   if (day < 1 || day > 28) throw ArgumentError.value(day, 'day', 'must be 1-28');
   return '0 0 0 $day * *';
+}
+
+const maxInvoiceBytes = 5 * 1024 * 1024;
+
+/// Content types the server accepts for invoices. Null means not supported.
+String? invoiceContentType(String fileName) {
+  final dot = fileName.lastIndexOf('.');
+  if (dot < 0) return null;
+  switch (fileName.substring(dot + 1).toLowerCase()) {
+    case 'pdf':
+      return 'application/pdf';
+    case 'jpg':
+    case 'jpeg':
+      return 'image/jpeg';
+    case 'png':
+      return 'image/png';
+    case 'webp':
+      return 'image/webp';
+  }
+  return null;
 }
 
 /// Shared by both forms: validates amount text and returns paise or an error message.
@@ -62,6 +84,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   DateTime _date = DateTime.now();
   bool _busy = false;
   String? _error;
+  PlatformFile? _invoice;
 
   @override
   void dispose() {
@@ -74,6 +97,35 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   Future<void> _pickDate() async {
     final d = await showDatePicker(context: context, initialDate: _date, firstDate: DateTime(2020), lastDate: DateTime.now());
     if (d != null) setState(() => _date = d);
+  }
+
+  Future<void> _pickInvoice() async {
+    final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['pdf', 'jpg', 'jpeg', 'png', 'webp']);
+    if (file == null) return;
+    if (invoiceContentType(file.name) == null) {
+      setState(() => _error = 'Choose a PDF, JPG, PNG or WebP file.');
+      return;
+    }
+    if (file.size > maxInvoiceBytes) {
+      setState(() => _error = 'That file is larger than 5 MB.');
+      return;
+    }
+    setState(() {
+      _invoice = file;
+      _error = null;
+    });
+  }
+
+  Future<String?> _uploadInvoice() async {
+    final file = _invoice;
+    if (file == null) return null;
+    final type = invoiceContentType(file.name)!;
+    final bytes = await file.readAsBytes();
+    if (bytes.isEmpty) throw const ApiError('That file is empty.');
+    final repo = ref.read(accountingRepositoryProvider);
+    final target = await repo.invoiceUploadTarget(file.name, type, bytes.length);
+    await putToPresignedUrl(target.url, bytes, type);
+    return target.s3Key;
   }
 
   Future<void> _save() async {
@@ -92,7 +144,9 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
       _error = null;
     });
     try {
+      final invoiceKey = await _uploadInvoice();
       await ref.read(accountingRepositoryProvider).addExpense(
+            invoiceS3Key: invoiceKey,
             categoryId: _category!,
             expenseDate: DateFormat('yyyy-MM-dd').format(_date),
             amountPaise: amount.paise!,
@@ -133,6 +187,12 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
         TextField(controller: _vendor, decoration: const InputDecoration(labelText: 'Vendor (optional)')),
         const SizedBox(height: 12),
         TextField(controller: _description, decoration: const InputDecoration(labelText: 'Description (optional)')),
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _busy ? null : _pickInvoice,
+          icon: const Icon(Icons.attach_file),
+          label: Text(_invoice == null ? 'Attach invoice (optional)' : _invoice!.name, overflow: TextOverflow.ellipsis),
+        ),
         const SizedBox(height: 16),
         if (_error != null)
           Padding(
