@@ -71,8 +71,9 @@ public class CommunityController {
     }
 
     @GetMapping("/meetings/{id}/rsvps")
-    public ResponseEntity<List<MeetingRsvp>> getMeetingRsvps(@PathVariable UUID id) {
-        return ResponseEntity.ok(communityService.getMeetingRsvps(id));
+    public ResponseEntity<List<MeetingRsvp>> getMeetingRsvps(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                             @PathVariable UUID id) {
+        return ResponseEntity.ok(communityService.getMeetingRsvps(principal.societyId(), id));
     }
 
     @GetMapping("/admin/meetings/{id}/rsvp-summary")
@@ -97,7 +98,7 @@ public class CommunityController {
     public ResponseEntity<Void> rsvpMeeting(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                             @PathVariable UUID id,
                                             @RequestBody Map<String, String> request) {
-        communityService.rsvpMeeting(id, principal.userId(), request.get("response"));
+        communityService.rsvpMeeting(principal.societyId(), id, principal.userId(), request.get("response"));
         return ResponseEntity.ok().build();
     }
 

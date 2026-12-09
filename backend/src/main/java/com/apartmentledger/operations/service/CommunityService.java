@@ -105,7 +105,9 @@ public class CommunityService {
         return meetingRepository.findBySocietyIdOrderByScheduledAtDesc(societyId);
     }
 
-    public List<MeetingRsvp> getMeetingRsvps(UUID meetingId) {
+    public List<MeetingRsvp> getMeetingRsvps(UUID societyId, UUID meetingId) {
+        meetingRepository.findByIdAndSocietyId(meetingId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meeting not found"));
         return meetingRsvpRepository.findByMeetingId(meetingId);
     }
 
@@ -130,7 +132,12 @@ public class CommunityService {
     }
 
     @Transactional
-    public void rsvpMeeting(UUID meetingId, UUID residentId, String response) {
+    public void rsvpMeeting(UUID societyId, UUID meetingId, UUID residentId, String response) {
+        meetingRepository.findByIdAndSocietyId(meetingId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meeting not found"));
+        if (!java.util.Set.of("ATTENDING", "NOT_ATTENDING", "MAYBE").contains(response)) {
+            throw new com.apartmentledger.common.exception.BadRequestException("Response must be ATTENDING, NOT_ATTENDING or MAYBE");
+        }
         MeetingRsvp rsvp = meetingRsvpRepository.findByMeetingIdAndResidentId(meetingId, residentId)
                 .orElse(MeetingRsvp.builder().meetingId(meetingId).residentId(residentId).build());
         

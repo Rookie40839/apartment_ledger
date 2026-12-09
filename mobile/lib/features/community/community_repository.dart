@@ -101,6 +101,54 @@ class DiscussionReply {
       );
 }
 
+class PollOption {
+  const PollOption({required this.id, required this.text, this.votes});
+  final String id;
+  final String text;
+  final int? votes; // null while results are hidden from this resident
+
+  factory PollOption.fromJson(Map<String, dynamic> j) => PollOption(
+        id: jsonStr(j, 'id'),
+        text: jsonStr(j, 'text'),
+        votes: j['votes'] is int ? j['votes'] as int : null,
+      );
+}
+
+class Poll {
+  const Poll({
+    required this.id,
+    required this.title,
+    required this.open,
+    required this.hasVoted,
+    required this.options,
+    this.description,
+    this.expiresAt,
+    this.totalVotes,
+  });
+  final String id;
+  final String title;
+  final String? description;
+  final bool open;
+  final bool hasVoted;
+  final DateTime? expiresAt;
+  final int? totalVotes; // null while results are hidden
+  final List<PollOption> options;
+
+  /// Results are shown once the server sends counts.
+  bool get showResults => totalVotes != null;
+
+  factory Poll.fromJson(Map<String, dynamic> j) => Poll(
+        id: jsonStr(j, 'id'),
+        title: jsonStr(j, 'title'),
+        description: jsonStrOrNull(j, 'description'),
+        open: jsonBool(j, 'open'),
+        hasVoted: jsonBool(j, 'hasVoted'),
+        expiresAt: DateTime.tryParse(jsonStrOrNull(j, 'expiresAt') ?? ''),
+        totalVotes: j['totalVotes'] is int ? j['totalVotes'] as int : null,
+        options: [for (final o in (j['options'] as List<dynamic>)) PollOption.fromJson(o as Map<String, dynamic>)],
+      );
+}
+
 abstract class CommunityRepository {
   Future<List<Notice>> notices();
   Future<void> acknowledge(String noticeId);
@@ -111,6 +159,11 @@ abstract class CommunityRepository {
   Future<List<MeetingRsvp>> rsvps(String meetingId);
   Future<void> rsvp(String meetingId, String response);
   Future<void> scheduleMeeting({required String title, required DateTime at, String? venue, String? agenda});
+
+  Future<List<Poll>> polls();
+  Future<void> createPoll({required String title, String? description, DateTime? expiresAt, required List<String> options});
+  Future<void> closePoll(String pollId);
+  Future<void> vote(String pollId, String optionId);
 
   Future<List<Discussion>> discussions();
   Future<List<DiscussionReply>> replies(String discussionId);
@@ -168,6 +221,21 @@ class DioCommunityRepository implements CommunityRepository {
       });
 
   @override
+  Future<List<Poll>> polls() => _list('/polls', Poll.fromJson);
+  @override
+  Future<void> createPoll({required String title, String? description, DateTime? expiresAt, required List<String> options}) =>
+      _post('/admin/polls', {
+        'title': title,
+        'description': description,
+        'expiresAt': expiresAt?.toUtc().toIso8601String(),
+        'options': options,
+      });
+  @override
+  Future<void> closePoll(String id) => _post('/admin/polls/$id/close');
+  @override
+  Future<void> vote(String pollId, String optionId) => _post('/resident/polls/$pollId/vote', {'optionId': optionId});
+
+  @override
   Future<List<Discussion>> discussions() => _list('/discussions', Discussion.fromJson);
   @override
   Future<List<DiscussionReply>> replies(String id) => _list('/discussions/$id/replies', DiscussionReply.fromJson);
@@ -189,6 +257,8 @@ final noticesProvider =
     FutureProvider.autoDispose<List<Notice>>((ref) => ref.watch(communityRepositoryProvider).notices());
 final meetingsProvider =
     FutureProvider.autoDispose<List<Meeting>>((ref) => ref.watch(communityRepositoryProvider).meetings());
+final pollsProvider =
+    FutureProvider.autoDispose<List<Poll>>((ref) => ref.watch(communityRepositoryProvider).polls());
 final discussionsProvider =
     FutureProvider.autoDispose<List<Discussion>>((ref) => ref.watch(communityRepositoryProvider).discussions());
 final repliesProvider = FutureProvider.autoDispose.family<List<DiscussionReply>, String>(

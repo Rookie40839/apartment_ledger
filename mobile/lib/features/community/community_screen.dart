@@ -8,21 +8,22 @@ import '../auth/session_provider.dart';
 import 'discussions_tab.dart';
 import 'meetings_tab.dart';
 import 'notices_tab.dart';
+import 'polls_tab.dart';
 
-/// Notices, meetings and discussions. Used by residents and by admins.
+/// Notices, meetings, polls and discussions. Used by residents and by admins.
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
-      length: 3,
+      length: 4,
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Community'),
-          bottom: const TabBar(tabs: [Tab(text: 'Notices'), Tab(text: 'Meetings'), Tab(text: 'Discussions')]),
+          bottom: const TabBar(isScrollable: true, tabs: [Tab(text: 'Notices'), Tab(text: 'Meetings'), Tab(text: 'Polls'), Tab(text: 'Discussions')]),
         ),
-        body: const TabBarView(children: [NoticesTab(), MeetingsTab(), DiscussionsTab()]),
+        body: const TabBarView(children: [NoticesTab(), MeetingsTab(), PollsTab(), DiscussionsTab()]),
       ),
     );
   }

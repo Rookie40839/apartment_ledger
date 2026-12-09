@@ -11,13 +11,13 @@ Accounting-first management app for one apartment society at a time: a committee
 ## What exists
 - Auth: password login, email OTP login and password reset, refresh tokens, rate limiting (Redis), invite-based registration for admins and residents, GPS check for residents, account deletion.
 - Billing and accounting: bills, online and offline payments, receipts, late fees, double-entry ledger (immutable via DB triggers), trial balance, profit and loss, balance sheet, defaulters, collections, expenses (with invoice upload), recurring expenses, journal entries, exports.
-- Operations: helpdesk (complaints, photos, timeline), notices, meetings with RSVP, discussions, documents, in-app notifications, audit log, dashboards, app version check.
+- Operations: helpdesk (complaints, photos, timeline), notices, meetings with RSVP, anonymous polls (one vote per flat), discussions, documents, in-app notifications, audit log, dashboards, app version check.
 - Mobile app screens for all of the above, by role.
 
 ## Known gaps
 See `docs/deployment.md` (section 4) and the open list below.
 - Row-level security is defined in the database but not enforced. Isolation depends on `society_id` checks in code.
-- Elections and polls: tables exist (migration V10) but there is no API or screen yet.
+- Elections: tables exist (migration V10) but there is no API or screen yet. Polls are done.
 - No SMS provider, so mobile numbers are unverified. No push notifications.
 - Integration tests (`*IT`) are not run in CI.
 - Complaint assignment is not implemented.

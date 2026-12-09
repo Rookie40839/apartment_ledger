@@ -7,7 +7,7 @@ import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
 
-const _answers = [('YES', 'Going'), ('MAYBE', 'Maybe'), ('NO', "Can't go")];
+const _answers = [('ATTENDING', 'Going'), ('MAYBE', 'Maybe'), ('NOT_ATTENDING', "Can't go")];
 
 class MeetingsTab extends ConsumerWidget {
   const MeetingsTab({super.key});

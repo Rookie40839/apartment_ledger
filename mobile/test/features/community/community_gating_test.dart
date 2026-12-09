@@ -20,6 +20,9 @@ class _Repo extends Fake implements CommunityRepository {
   Future<List<MeetingRsvp>> rsvps(String meetingId) async => [];
 
   @override
+  Future<List<Poll>> polls() async => [];
+
+  @override
   Future<List<Discussion>> discussions() async =>
       [const Discussion(id: 'd1', title: 'Parking', body: 'Visitor slots', pinned: false, closed: false)];
 }
