@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
 import '../../core/jwt.dart';
 import '../../core/providers.dart';
+import '../../core/push.dart';
+import '../notifications/notifications_repository.dart' show unreadCountProvider;
 import '../../core/role.dart';
 import '../../core/token_store.dart';
 import 'auth_repository.dart';
@@ -33,6 +37,7 @@ class SessionNotifier extends AsyncNotifier<Session?> {
     if (tokens == null) return null;
     final session = _toSession(tokens);
     if (session == null) await store.clear(); // role we do not know: start signed out
+    if (session != null) unawaited(Future.microtask(_startPush));
     return session;
   }
 
@@ -63,12 +68,30 @@ class SessionNotifier extends AsyncNotifier<Session?> {
     }
     await store.save(tokens);
     state = AsyncData(session);
+    unawaited(_startPush());
+  }
+
+  Future<void> _startPush() async {
+    if (!PushConfig.isConfigured) return;
+    try {
+      await ref
+          .read(pushRegistrarProvider)
+          .start(onForegroundMessage: () => ref.invalidate(unreadCountProvider));
+    } catch (_) {
+      // Push is optional; never let it affect the session.
+    }
   }
 
   /// Signs out locally first, then tells the server on a best-effort basis.
   Future<void> logout() async {
     final store = ref.read(tokenStoreProvider);
     final tokens = await store.read();
+    // Before the tokens are cleared, while the server still accepts this phone's requests.
+    if (PushConfig.isConfigured) {
+      try {
+        await ref.read(pushRegistrarProvider).stop();
+      } catch (_) {}
+    }
     await store.clear();
     state = const AsyncData(null);
     if (tokens != null) {
@@ -84,6 +107,11 @@ class SessionNotifier extends AsyncNotifier<Session?> {
   /// (wrong password, last admin, payment in progress) the error is thrown and the user stays signed in.
   Future<void> deleteAccount(String password) async {
     await ref.read(authRepositoryProvider).deleteAccount(password);
+    if (PushConfig.isConfigured) {
+      try {
+        await ref.read(pushRegistrarProvider).stop(tellServer: false);
+      } catch (_) {}
+    }
     await ref.read(tokenStoreProvider).clear();
     state = const AsyncData(null);
   }

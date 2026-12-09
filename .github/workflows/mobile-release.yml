@@ -44,7 +44,7 @@ jobs:
       - name: Patch AndroidManifest (no cleartext)
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' $M
           sed -i 's|android:label="[^"]*"|android:label="ApartmentLedger"|' $M
           sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 24|; s|minSdkVersion flutter.minSdkVersion|minSdkVersion 24|' android/app/build.gradle*
           ! grep -q usesCleartextTraffic $M
@@ -70,6 +70,10 @@ jobs:
         run: |
           flutter build appbundle --release \
             --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} \
+            --dart-define=FIREBASE_API_KEY=${{ vars.FIREBASE_API_KEY }} \
+            --dart-define=FIREBASE_APP_ID=${{ vars.FIREBASE_APP_ID }} \
+            --dart-define=FIREBASE_SENDER_ID=${{ vars.FIREBASE_SENDER_ID }} \
+            --dart-define=FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }} \
             --build-number=${{ github.run_number }}
       - name: Show signing certificate
         run: |

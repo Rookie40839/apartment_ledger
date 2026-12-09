@@ -43,6 +43,7 @@ public class AccountDeletionService {
     private final AdminRepository adminRepository;
     private final ResidentRepository residentRepository;
     private final RefreshTokenRepository refreshTokenRepository;
+    private final com.apartmentledger.operations.repository.DeviceTokenRepository deviceTokenRepository;
     private final PaymentRepository paymentRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -55,6 +56,7 @@ public class AccountDeletionService {
             deleteResident(userId, password);
         }
         refreshTokenRepository.revokeAllByUserId(userId);
+        deviceTokenRepository.deleteAllByUserId(userId);
     }
 
     private void deleteAdmin(UUID userId, String password) {

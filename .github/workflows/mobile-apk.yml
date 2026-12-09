@@ -29,7 +29,7 @@ jobs:
       - name: Patch AndroidManifest
         run: |
           M=android/app/src/main/AndroidManifest.xml
-          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|' $M
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS"/>\n    <application|' $M
           sed -i 's|android:label="[^"]*"|android:label="ApartmentLedger"|' $M
           # Pre-deployment test builds talk to http://<laptop-ip>:8080. Set repo variable ALLOW_CLEARTEXT=false once the backend is on HTTPS.
           if [ "${{ vars.ALLOW_CLEARTEXT }}" != "false" ]; then
@@ -58,7 +58,7 @@ jobs:
       - name: Build APK
         run: |
           set +e
-          flutter build apk --release --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
+          flutter build apk --release --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} --dart-define=FIREBASE_API_KEY=${{ vars.FIREBASE_API_KEY }} --dart-define=FIREBASE_APP_ID=${{ vars.FIREBASE_APP_ID }} --dart-define=FIREBASE_SENDER_ID=${{ vars.FIREBASE_SENDER_ID }} --dart-define=FIREBASE_PROJECT_ID=${{ vars.FIREBASE_PROJECT_ID }} 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
           [ $rc -eq 0 ] || echo "::error title=apk build failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
           exit $rc
       - uses: actions/upload-artifact@v4

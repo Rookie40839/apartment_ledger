@@ -56,6 +56,9 @@ app:
     refresh-expiry-ms: ${JWT_REFRESH_EXPIRY_MS:604800000}   # 7 days
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  push:
+    enabled: ${PUSH_ENABLED:false}
+    firebase-credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
   otp:
     expiry-seconds: 300   # 5 minutes
     max-attempts: 5

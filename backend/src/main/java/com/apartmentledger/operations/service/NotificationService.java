@@ -9,6 +9,8 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
 import java.util.Map;
@@ -21,6 +23,7 @@ public class NotificationService {
 
     private final NotificationRepository notificationRepository;
     private final SesEmailService sesEmailService;
+    private final PushService pushService;
 
     @Transactional
     public void sendNotification(UUID societyId, UUID userId, String userType, String type, String title, String body, String link, String email) {
@@ -36,6 +39,7 @@ public class NotificationService {
                 .build();
 
         notificationRepository.save(notification);
+        pushAfterCommit(societyId, userId, title, body);
 
         if (email != null && !email.isEmpty()) {
             String htmlBody = String.format("<html><body><h3>%s</h3><p>%s</p></body></html>", title, body);
@@ -44,6 +48,20 @@ public class NotificationService {
             } catch (Exception e) {
                 log.error("Failed to send email to {}", email, e);
             }
+        }
+    }
+
+    /** Push only once the notification row is committed, so a rollback never sends a phantom alert. */
+    private void pushAfterCommit(UUID societyId, UUID userId, String title, String body) {
+        if (TransactionSynchronizationManager.isSynchronizationActive()) {
+            TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+                @Override
+                public void afterCommit() {
+                    pushService.sendToUser(societyId, userId, title, body);
+                }
+            });
+        } else {
+            pushService.sendToUser(societyId, userId, title, body);
         }
     }
 

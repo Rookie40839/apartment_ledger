@@ -32,6 +32,7 @@ class AccountDeletionServiceTest {
     @Mock private AdminRepository adminRepository;
     @Mock private ResidentRepository residentRepository;
     @Mock private RefreshTokenRepository refreshTokenRepository;
+    @Mock private com.apartmentledger.operations.repository.DeviceTokenRepository deviceTokenRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @InjectMocks private AccountDeletionService service;
