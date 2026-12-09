@@ -30,6 +30,8 @@ import '../features/helpdesk/new_complaint_screen.dart';
 import '../features/community/community_screen.dart';
 import '../features/documents/documents_screen.dart';
 import '../features/splash_screen.dart';
+import '../features/update/update_screens.dart';
+import 'version_check.dart';
 
 const _publicPaths = {'/login', '/forgot'};
 
@@ -37,8 +39,18 @@ const _publicPaths = {'/login', '/forgot'};
 bool isPublicPath(String location) =>
     _publicPaths.contains(location) || location == '/register' || location.startsWith('/register/');
 
-/// Decides where [location] should go for the current session state. Null means stay.
-String? redirectFor(AsyncValue<Session?> session, String location) {
+/// Decides where [location] should go for the current session and version check. Null means stay.
+/// The version check runs first: while it loads everything waits on the splash, and a
+/// required update holds every path on /update. Its failures never block (see [versionCheckProvider]).
+String? redirectFor(
+  AsyncValue<Session?> session,
+  String location, [
+  AsyncValue<VersionCheck> version = const AsyncData(VersionCheck.ok),
+]) {
+  if (version.isLoading && !version.hasValue) return location == '/' ? null : '/';
+  if (version.valueOrNull?.status == VersionStatus.updateRequired) {
+    return location == '/update' ? null : '/update';
+  }
   if (session.isLoading && !session.hasValue) return location == '/' ? null : '/';
   final s = session.valueOrNull;
   if (s == null) return isPublicPath(location) ? null : '/login';
@@ -50,12 +62,15 @@ String? redirectFor(AsyncValue<Session?> session, String location) {
 final routerProvider = Provider<GoRouter>((ref) {
   final refresh = ValueNotifier<int>(0);
   ref.listen(sessionProvider, (_, __) => refresh.value++);
+  ref.listen(versionCheckProvider, (_, __) => refresh.value++);
   final router = GoRouter(
     initialLocation: '/',
     refreshListenable: refresh,
-    redirect: (context, state) => redirectFor(ref.read(sessionProvider), state.matchedLocation),
+    redirect: (context, state) =>
+        redirectFor(ref.read(sessionProvider), state.matchedLocation, ref.read(versionCheckProvider)),
     routes: [
       GoRoute(path: '/', builder: (_, __) => const SplashScreen()),
+      GoRoute(path: '/update', builder: (_, __) => const UpdateRequiredScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/forgot', builder: (_, __) => const ForgotPasswordScreen()),
       GoRoute(path: '/register', redirect: (_, __) => '/register/invite'),

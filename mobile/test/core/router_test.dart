@@ -2,12 +2,52 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/core/router.dart';
+import 'package:apartment_ledger/core/version_check.dart';
 import 'package:apartment_ledger/features/auth/session_provider.dart';
 
 AsyncValue<Session?> _as(AppRole r) =>
     AsyncData(Session(role: r, userType: 'X', societyId: 's'));
 
+const _out = AsyncData<Session?>(null);
+const _required = AsyncData(VersionCheck(VersionStatus.updateRequired, updateUrl: 'https://x.y'));
+const _available = AsyncData(VersionCheck(VersionStatus.updateAvailable, updateUrl: 'https://x.y'));
+
 void main() {
+  group('version check', () {
+    test('while it loads everything waits on the splash, even with a session', () {
+      const loading = AsyncLoading<VersionCheck>();
+      expect(redirectFor(_out, '/', loading), isNull);
+      expect(redirectFor(_out, '/login', loading), '/');
+      expect(redirectFor(_as(AppRole.resident), '/resident', loading), '/');
+    });
+
+    test('a required update holds every path on /update', () {
+      for (final session in [_out, _as(AppRole.resident), _as(AppRole.admin), const AsyncLoading<Session?>()]) {
+        for (final p in ['/', '/login', '/register/invite', '/resident', '/admin/billing']) {
+          expect(redirectFor(session, p, _required), '/update', reason: '$session $p');
+        }
+        expect(redirectFor(session, '/update', _required), isNull);
+      }
+    });
+
+    test('an optional update does not change routing', () {
+      expect(redirectFor(_out, '/login', _available), isNull);
+      expect(redirectFor(_out, '/', _available), '/login');
+      expect(redirectFor(_as(AppRole.resident), '/resident', _available), isNull);
+    });
+
+    test('a failed check does not block (fail open)', () {
+      final failed = AsyncError<VersionCheck>(Exception('offline'), StackTrace.empty);
+      expect(redirectFor(_out, '/', failed), '/login');
+      expect(redirectFor(_as(AppRole.admin), '/', failed), '/admin');
+    });
+
+    test('/update is not reachable once no update is required', () {
+      expect(redirectFor(_out, '/update'), '/login');
+      expect(redirectFor(_as(AppRole.resident), '/update', _available), '/resident');
+    });
+  });
+
   test('while the session loads everything waits on the splash', () {
     const loading = AsyncLoading<Session?>();
     expect(redirectFor(loading, '/'), isNull);

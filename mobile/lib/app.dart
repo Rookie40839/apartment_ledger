@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/router.dart';
 import 'core/theme.dart';
+import 'features/update/update_screens.dart';
 
 class App extends ConsumerWidget {
   const App({super.key});
@@ -14,6 +15,7 @@ class App extends ConsumerWidget {
       theme: buildTheme(),
       routerConfig: ref.watch(routerProvider),
       debugShowCheckedModeBanner: false,
+      builder: (_, child) => UpdateBannerHost(child: child ?? const SizedBox.shrink()),
     );
   }
 }
