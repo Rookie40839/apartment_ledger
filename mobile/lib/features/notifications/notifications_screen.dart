@@ -36,7 +36,8 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
       _allRead = false;
     });
     ref.invalidate(unreadCountProvider);
-    await ref.refresh(notificationsFirstPageProvider.future);
+    ref.invalidate(notificationsFirstPageProvider);
+    await ref.read(notificationsFirstPageProvider.future);
   }
 
   Future<void> _loadMore(NotificationPage first) async {
