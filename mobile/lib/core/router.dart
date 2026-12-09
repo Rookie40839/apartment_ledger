@@ -18,6 +18,7 @@ import '../features/admin/people/flats_screen.dart';
 import '../features/admin/people/invites_screen.dart';
 import '../features/admin/settings/audit_log_screen.dart';
 import '../features/admin/settings/billing_settings_screen.dart';
+import '../features/account/delete_account_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
@@ -88,7 +89,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(
               path: '/resident',
               builder: (_, __) => const ResidentDashboardScreen(),
-              routes: [GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen())],
+              routes: [
+                GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
+                GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
+              ],
             ),
           ]),
           StatefulShellBranch(routes: [
@@ -126,7 +130,10 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(
               path: '/admin',
               builder: (_, __) => const AdminDashboardScreen(),
-              routes: [GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen())],
+              routes: [
+                GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
+                GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
+              ],
             ),
           ]),
           StatefulShellBranch(routes: [

@@ -11,6 +11,9 @@ abstract class AuthRepository {
   Future<Tokens> otpLogin(String identifier, String otp);
   Future<void> resetPassword(String email, String otp, String newPassword);
   Future<void> logout(String refreshToken);
+
+  /// Anonymizes the signed-in user's account on the server. Needs the current password.
+  Future<void> deleteAccount(String password);
 }
 
 class DioAuthRepository implements AuthRepository {
@@ -58,4 +61,8 @@ class DioAuthRepository implements AuthRepository {
         data: {'refreshToken': refreshToken},
         options: ApiClient.noAuth,
       ));
+
+  @override
+  Future<void> deleteAccount(String password) =>
+      _run(() => _client.dio.post<void>('/auth/delete-account', data: {'password': password}));
 }

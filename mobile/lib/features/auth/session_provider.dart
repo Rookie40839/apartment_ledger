@@ -79,4 +79,12 @@ class SessionNotifier extends AsyncNotifier<Session?> {
       }
     }
   }
+
+  /// Deletes the account on the server, then clears this phone. If the server refuses
+  /// (wrong password, last admin, payment in progress) the error is thrown and the user stays signed in.
+  Future<void> deleteAccount(String password) async {
+    await ref.read(authRepositoryProvider).deleteAccount(password);
+    await ref.read(tokenStoreProvider).clear();
+    state = const AsyncData(null);
+  }
 }

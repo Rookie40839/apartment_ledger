@@ -21,10 +21,16 @@ class ResidentDashboardScreen extends ConsumerWidget {
         title: const Text('Home'),
         actions: [
           const NotificationBell(path: '/resident/notifications'),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(sessionProvider.notifier).logout(),
+          PopupMenuButton<String>(
+            tooltip: 'Account',
+            onSelected: (v) {
+              if (v == 'delete') context.go('/resident/delete-account');
+              if (v == 'logout') ref.read(sessionProvider.notifier).logout();
+            },
+            itemBuilder: (_) => const [
+              PopupMenuItem(value: 'logout', child: Text('Sign out')),
+              PopupMenuItem(value: 'delete', child: Text('Delete account')),
+            ],
           ),
         ],
       ),

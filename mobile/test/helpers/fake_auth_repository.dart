@@ -37,4 +37,12 @@ class FakeAuthRepository implements AuthRepository {
     loggedOut.add(refreshToken);
     if (logoutThrows) throw const ApiError('offline');
   }
+
+  final List<String> deletedWith = [];
+
+  @override
+  Future<void> deleteAccount(String password) async {
+    if (failWith != null) throw failWith!;
+    deletedWith.add(password);
+  }
 }

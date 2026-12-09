@@ -25,7 +25,8 @@ Never commit `key.properties`, `*.jks` or `*.keystore` (they are in `.gitignore`
 ## 4. Account deletion (required)
 Apps that let users create an account must offer deletion **in the app and on the web**, and the web URL goes in the Data safety form. Source: https://support.google.com/googleplay/android-developer/answer/13327111
 - In app: Settings > Delete account (see backend/app task A5).
-- Web: a public page explaining how to request deletion. Needed before submission.
+- Web: `frontend/public/delete-account.html` is served at `/delete-account.html` on your web domain. **Before submitting, replace `__SUPPORT_EMAIL__` in that file with a real mailbox you monitor** and put the page URL in the Data safety form.
+- Backend: `POST /api/v1/auth/delete-account` anonymizes the account (see `AccountDeletionService`). Complaint photos and posts written by the user are not removed; the page and the in-app text say so. Decide whether that is acceptable before launch.
 - When deleting, personal data must go; accounting records are kept in anonymized form. Say so on the page.
 
 ## 5. Store listing and App content forms
