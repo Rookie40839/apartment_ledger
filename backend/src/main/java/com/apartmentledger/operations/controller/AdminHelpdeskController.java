@@ -1,5 +1,7 @@
 package com.apartmentledger.operations.controller;
 
+import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import com.apartmentledger.operations.dto.HelpdeskAnalyticsResponse;
 import com.apartmentledger.operations.entity.Complaint;
@@ -55,12 +57,27 @@ public class AdminHelpdeskController {
         return ResponseEntity.ok(updated);
     }
 
+    @GetMapping("/assignees")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<List<Map<String, String>>> getAssignees(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        List<Map<String, String>> staff = complaintService.getAssignableStaff(principal.societyId()).stream()
+                .map((Admin a) -> Map.of("id", a.getId().toString(), "fullName", a.getFullName(), "role", a.getRole()))
+                .toList();
+        return ResponseEntity.ok(staff);
+    }
+
     @PostMapping("/complaints/{id}/assign")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Complaint> assignComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @PathVariable UUID id,
                                                      @RequestBody Map<String, String> request) {
-        UUID assigneeId = UUID.fromString(request.get("adminId"));
+        String raw = request.get("adminId");
+        UUID assigneeId;
+        try {
+            assigneeId = (raw == null || raw.isBlank()) ? null : UUID.fromString(raw);
+        } catch (IllegalArgumentException e) {
+            throw new BadRequestException("adminId is not a valid id");
+        }
         Complaint updated = complaintService.assignComplaint(principal.societyId(), id, assigneeId, principal.userId());
         return ResponseEntity.ok(updated);
     }

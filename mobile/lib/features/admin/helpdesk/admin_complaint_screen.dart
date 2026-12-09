@@ -99,11 +99,50 @@ class _DetailState extends ConsumerState<_Detail> {
     }
   }
 
+  Future<void> _assign(List<Assignee> staff) async {
+    if (_busy) return;
+    final current = widget.complaint.assignedTo;
+    // '' means "unassign"; null means the sheet was dismissed.
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: ListView(shrinkWrap: true, children: [
+          for (final a in staff)
+            ListTile(
+              title: Text(a.fullName),
+              subtitle: Text(a.role.replaceAll('_', ' ').toLowerCase()),
+              trailing: a.id == current ? const Icon(Icons.check) : null,
+              onTap: () => Navigator.pop(ctx, a.id),
+            ),
+          if (current != null)
+            ListTile(
+              leading: const Icon(Icons.person_off_outlined),
+              title: const Text('Unassign'),
+              onTap: () => Navigator.pop(ctx, ''),
+            ),
+        ]),
+      ),
+    );
+    if (picked == null || !mounted || picked == current) return;
+    setState(() => _busy = true);
+    try {
+      final ok = await runWithToast(context,
+          () => ref.read(adminHelpdeskRepositoryProvider).assign(widget.complaint.id, picked.isEmpty ? null : picked));
+      if (ok) await _refresh();
+    } on ApiError {
+      // The change went through; the refresh failed and pull-to-refresh will retry it.
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = widget.complaint;
     final canAct = ref.watch(sessionProvider).valueOrNull?.role.canManageCommunity ?? false;
     final timeline = ref.watch(adminTimelineProvider(c.id));
+    final staff = canAct ? ref.watch(adminAssigneesProvider).valueOrNull : null;
+    final assignee = staff?.where((a) => a.id == c.assignedTo).firstOrNull;
     final photos = ref.watch(adminAttachmentsProvider(c.id)).valueOrNull ?? const <ComplaintAttachment>[];
     return Column(children: [
       Expanded(
@@ -145,6 +184,21 @@ class _DetailState extends ConsumerState<_Detail> {
               if (c.resolutionNotes != null && c.resolutionNotes!.isNotEmpty) ...[
                 const SizedBox(height: 12),
                 Card(child: Padding(padding: const EdgeInsets.all(12), child: Text('Resolution: ${c.resolutionNotes}'))),
+              ],
+              if (canAct && staff != null) ...[
+                const SizedBox(height: 12),
+                Row(children: [
+                  Expanded(
+                    child: Text(
+                      c.assignedTo == null ? 'Unassigned' : 'Assigned to ${assignee?.fullName ?? 'another admin'}',
+                      style: const TextStyle(color: AppColors.neutral500),
+                    ),
+                  ),
+                  TextButton(
+                    onPressed: _busy || staff.isEmpty ? null : () => _assign(staff),
+                    child: Text(c.assignedTo == null ? 'Assign' : 'Reassign'),
+                  ),
+                ]),
               ],
               if (canAct) ...[
                 const SizedBox(height: 12),

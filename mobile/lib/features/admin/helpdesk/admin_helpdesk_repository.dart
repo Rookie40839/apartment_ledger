@@ -2,6 +2,7 @@ import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_error.dart';
+import '../../../core/json.dart';
 import '../../../core/providers.dart';
 import '../../helpdesk/helpdesk_repository.dart';
 
@@ -14,7 +15,21 @@ List<(String, String)> nextStatuses(String current) => switch (current) {
       _ => const [('IN_PROGRESS', 'Start work'), ('RESOLVED', 'Mark resolved'), ('CLOSED', 'Close')],
     };
 
+/// An admin a complaint can be assigned to.
+class Assignee {
+  const Assignee({required this.id, required this.fullName, required this.role});
+  final String id;
+  final String fullName;
+  final String role;
+
+  factory Assignee.fromJson(Map<String, dynamic> j) =>
+      Assignee(id: jsonStr(j, 'id'), fullName: jsonStr(j, 'fullName'), role: jsonStr(j, 'role'));
+}
+
 abstract class AdminHelpdeskRepository {
+  Future<List<Assignee>> assignees();
+  /// Passing a null [adminId] unassigns the complaint.
+  Future<void> assign(String id, String? adminId);
   Future<List<Complaint>> complaints();
   Future<List<TimelineEntry>> timeline(String id);
   Future<List<ComplaintAttachment>> attachments(String id);
@@ -43,6 +58,13 @@ class DioAdminHelpdeskRepository implements AdminHelpdeskRepository {
       });
 
   @override
+  Future<List<Assignee>> assignees() => _list('/assignees', Assignee.fromJson);
+
+  @override
+  Future<void> assign(String id, String? adminId) =>
+      _run(() => _dio.post<void>('$_base/complaints/$id/assign', data: {'adminId': adminId}));
+
+  @override
   Future<List<Complaint>> complaints() => _list('/complaints', Complaint.fromJson);
 
   @override
@@ -66,6 +88,8 @@ final adminHelpdeskRepositoryProvider =
 
 final adminComplaintsProvider =
     FutureProvider.autoDispose<List<Complaint>>((ref) => ref.watch(adminHelpdeskRepositoryProvider).complaints());
+final adminAssigneesProvider =
+    FutureProvider.autoDispose<List<Assignee>>((ref) => ref.watch(adminHelpdeskRepositoryProvider).assignees());
 final adminTimelineProvider = FutureProvider.autoDispose.family<List<TimelineEntry>, String>(
     (ref, id) => ref.watch(adminHelpdeskRepositoryProvider).timeline(id));
 final adminAttachmentsProvider = FutureProvider.autoDispose.family<List<ComplaintAttachment>, String>(

@@ -15,5 +15,11 @@ public interface AdminRepository extends JpaRepository<Admin, UUID> {
     boolean existsByEmail(String email);
 
     long countBySocietyId(UUID societyId);
+
+    Optional<Admin> findByIdAndSocietyId(UUID id, UUID societyId);
+
+    java.util.List<Admin> findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(
+            UUID societyId, String status, java.util.Collection<String> roles);
+
     long countBySocietyIdAndStatusAndRoleIn(UUID societyId, String status, java.util.Collection<String> roles);
 }

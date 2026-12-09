@@ -1,5 +1,7 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.auth.repository.AdminRepository;
 import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ForbiddenException;
@@ -37,6 +39,10 @@ public class ComplaintService {
     private final HelpdeskAttachmentRepository attachmentRepository;
     private final S3StorageService s3StorageService;
     private final NotificationService notificationService;
+    private final AdminRepository adminRepository;
+
+    /** Roles that can work a complaint, and therefore be assigned one. */
+    static final List<String> ASSIGNABLE_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
     public List<ComplaintCategory> getCategories(UUID societyId) {
         return categoryRepository.findBySocietyId(societyId);
@@ -238,16 +244,40 @@ public class ComplaintService {
         return updateStatus(complaint.getSocietyId(), complaintId, "REOPEN", note, residentId, "RESIDENT");
     }
 
+    /** Active staff of this society who can be given a complaint. */
+    public List<Admin> getAssignableStaff(UUID societyId) {
+        return adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ASSIGNABLE_ROLES);
+    }
+
+    /** Assigns the complaint to an active admin of the same society, or unassigns it when assigneeId is null. */
     @Auditable(module = "HELPDESK", action = "ASSIGN_COMPLAINT")
     @Transactional
-    public Complaint assignComplaint(UUID societyId, UUID complaintId, UUID adminId, UUID assigningAdminId) {
+    public Complaint assignComplaint(UUID societyId, UUID complaintId, UUID assigneeId, UUID assigningAdminId) {
         Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
+        if ("CLOSED".equals(complaint.getStatus())) {
+            throw new BadRequestException("A closed complaint cannot be reassigned. Reopen it first.");
+        }
 
-        complaint.setAssignedTo(adminId);
+        String note;
+        if (assigneeId == null) {
+            if (complaint.getAssignedTo() == null) {
+                return complaint;
+            }
+            complaint.setAssignedTo(null);
+            note = "Unassigned";
+        } else {
+            Admin assignee = adminRepository.findByIdAndSocietyId(assigneeId, societyId)
+                    .filter(a -> "ACTIVE".equals(a.getStatus()) && ASSIGNABLE_ROLES.contains(a.getRole()))
+                    .orElseThrow(() -> new BadRequestException("Assignee must be an active admin of this society"));
+            if (assigneeId.equals(complaint.getAssignedTo())) {
+                return complaint;
+            }
+            complaint.setAssignedTo(assigneeId);
+            note = "Assigned to " + assignee.getFullName();
+        }
+
         complaint = complaintRepository.save(complaint);
-        
-        addTimelineEntry(complaintId, assigningAdminId, "ADMIN", "ASSIGNMENT", null, null, "Assigned to admin: " + adminId);
-        
+        addTimelineEntry(complaintId, assigningAdminId, "ADMIN", "ASSIGNMENT", null, null, note);
         return complaint;
     }
 
