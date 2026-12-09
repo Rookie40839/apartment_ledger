@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.entity.LedgerEntry;
@@ -35,6 +36,7 @@ public class AccountingScheduler {
 
     // Runs every day at 2:00 AM
     @Scheduled(cron = "0 0 2 * * ?")
+    @SchedulerLock(name = "processLateFees", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void processLateFees() {
         log.info("Starting Late Fee Processing Job");
         

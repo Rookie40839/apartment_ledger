@@ -47,6 +47,7 @@ public class SecurityConfig {
             "/api/v1/app/version-check",
             // Infrastructure
             "/actuator/health",
+            "/actuator/health/**",
             // Swagger / OpenAPI
             "/v3/api-docs/**",
             "/swagger-ui/**",

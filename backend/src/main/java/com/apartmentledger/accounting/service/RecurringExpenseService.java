@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.RecurringExpenseTemplate;
 import com.apartmentledger.accounting.repository.ExpenseRepository;
@@ -32,6 +33,7 @@ public class RecurringExpenseService {
 
     // Run every day at 1 AM
     @Scheduled(cron = "0 0 1 * * ?")
+    @SchedulerLock(name = "generateRecurringExpenses", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void generateRecurringExpenses() {
         ZonedDateTime now = ZonedDateTime.now();
         log.info("Running recurring expenses job at {}", now);

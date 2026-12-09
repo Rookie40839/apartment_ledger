@@ -1,4 +1,6 @@
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   application:
     name: ApartmentLedger
   profiles:
@@ -83,11 +85,30 @@ app:
 
 # --- Server ---
 server:
+  shutdown: graceful
   forward-headers-strategy: native
   port: 8080
   error:
     include-message: always
     include-binding-errors: always
+
+# --- Actuator: only liveness/readiness probes are exposed ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db,redis
+  health:
+    mail:
+      enabled: false
 
 # --- Springdoc OpenAPI ---
 # Fail-closed: disabled by default, enabled only in dev profile
