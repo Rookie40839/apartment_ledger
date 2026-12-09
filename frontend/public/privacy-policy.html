@@ -22,6 +22,7 @@
     <li><strong>Location:</strong> your phone's location once, at resident registration, to check that you are at the society. It is not tracked afterwards.</li>
     <li><strong>Accounting records:</strong> bills, payments and receipts for your flat. Committee members also see expenses and ledger entries.</li>
     <li><strong>Content you add:</strong> complaints, photos attached to complaints, discussion posts, and documents or invoices a committee member uploads.</li>
+    <li><strong>Device identifier for notifications:</strong> a token issued by Google Firebase that lets us send alerts to your phone. It is removed when you sign out or delete your account.</li>
     <li><strong>Technical logs:</strong> sign-in times and actions on financial records, kept in an audit log so changes can be traced.</li>
   </ul>
 
@@ -37,7 +38,7 @@
   <ul>
     <li>Residents see their own flat's bills and payments, plus notices and posts shared with the society.</li>
     <li>Committee members, the accountant and the auditor of your society see society-wide records according to their role.</li>
-    <li>Service providers process data for us: cloud hosting and file storage, SMS or email delivery, and the payment gateway (Razorpay) when you pay online. We do not store your card or bank details.</li>
+    <li>Service providers process data for us: cloud hosting and file storage, SMS or email delivery, Google Firebase (push notifications and, where enabled, checking your mobile number by SMS code), and the payment gateway (Razorpay) when you pay online. We do not store your card or bank details.</li>
   </ul>
 
   <h2>Keeping and deleting your data</h2>
