@@ -11,8 +11,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.util.List;
 import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
+import com.apartmentledger.operations.service.S3StorageService;
+import java.util.Map;
+import java.util.Set;
 import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
@@ -25,6 +27,49 @@ public class ExpenseService {
     private final ExpenseRepository expenseRepository;
     private final ExpenseCategoryRepository expenseCategoryRepository;
     private final LedgerService ledgerService;
+    private final S3StorageService s3StorageService;
+
+    public static final long MAX_INVOICE_BYTES = 5L * 1024 * 1024;
+    public static final Set<String> INVOICE_CONTENT_TYPES =
+            Set.of("application/pdf", "image/png", "image/jpeg", "image/webp");
+
+    public Map<String, String> getInvoiceUploadUrl(UUID societyId, String fileName, String contentType, long sizeBytes) {
+        if (contentType == null || !INVOICE_CONTENT_TYPES.contains(contentType.toLowerCase())) {
+            throw new BadRequestException("Invoice must be a PDF, PNG, JPEG or WebP file");
+        }
+        if (sizeBytes <= 0 || sizeBytes > MAX_INVOICE_BYTES) {
+            throw new BadRequestException("Invoice size must be between 1 byte and 5 MB");
+        }
+        String base = (fileName == null) ? "" : fileName.replace("\\", "/");
+        int slash = base.lastIndexOf('/');
+        if (slash >= 0) base = base.substring(slash + 1);
+        String sanitized = base.replaceAll("[^a-zA-Z0-9._-]", "_");
+        if (sanitized.isBlank() || sanitized.equals(".") || sanitized.equals("..")) sanitized = "invoice";
+        String key = invoiceKeyPrefix(societyId) + UUID.randomUUID() + "/" + sanitized;
+        return Map.of("url", s3StorageService.generateUploadPresignedUrl(key, contentType.toLowerCase()), "s3Key", key);
+    }
+
+    public String getInvoiceDownloadUrl(UUID societyId, UUID expenseId) {
+        Expense expense = expenseRepository.findById(expenseId)
+                .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
+        if (!expense.getSocietyId().equals(societyId)) {
+            throw new ResourceNotFoundException("Expense not found");
+        }
+        if (expense.getInvoiceS3Key() == null || expense.getInvoiceS3Key().isBlank()) {
+            throw new ResourceNotFoundException("This expense has no invoice");
+        }
+        return s3StorageService.generateDownloadPresignedUrl(expense.getInvoiceS3Key());
+    }
+
+    static String invoiceKeyPrefix(UUID societyId) {
+        return "societies/" + societyId + "/expenses/";
+    }
+
+    private void validateInvoiceKey(UUID societyId, String key) {
+        if (!key.startsWith(invoiceKeyPrefix(societyId)) || key.contains("..") || key.length() > 500) {
+            throw new BadRequestException("Invalid invoice reference");
+        }
+    }
 
     @Transactional
     public Expense recordExpense(ExpenseRequest request, UUID adminId) {
@@ -37,9 +82,9 @@ public class ExpenseService {
         expense.setDescription(request.getDescription());
         expense.setCreatedBy(adminId);
 
-        if (request.getInvoiceFileName() != null && !request.getInvoiceFileName().isEmpty()) {
-            // Mock S3 upload
-            expense.setInvoiceS3Key("s3://mock-bucket/" + request.getSocietyId() + "/expenses/" + request.getInvoiceFileName());
+        if (request.getInvoiceS3Key() != null && !request.getInvoiceS3Key().isBlank()) {
+            validateInvoiceKey(request.getSocietyId(), request.getInvoiceS3Key());
+            expense.setInvoiceS3Key(request.getInvoiceS3Key());
         }
 
         expense = expenseRepository.save(expense);

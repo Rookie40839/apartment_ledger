@@ -223,6 +223,20 @@ public class AdminAccountingController {
         return ResponseEntity.ok(expenseService.recordExpense(request, principal.userId()));
     }
 
+    @GetMapping("/expenses/invoice-upload-url")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<java.util.Map<String, String>> getInvoiceUploadUrl(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam String fileName, @RequestParam String contentType, @RequestParam long sizeBytes) {
+        return ResponseEntity.ok(expenseService.getInvoiceUploadUrl(principal.societyId(), fileName, contentType, sizeBytes));
+    }
+
+    @GetMapping("/expenses/{expenseId}/invoice-url")
+    public ResponseEntity<java.util.Map<String, String>> getInvoiceDownloadUrl(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal, @PathVariable UUID expenseId) {
+        return ResponseEntity.ok(java.util.Map.of("url", expenseService.getInvoiceDownloadUrl(principal.societyId(), expenseId)));
+    }
+
     @GetMapping("/expenses")
     public ResponseEntity<List<Expense>> getExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) UUID societyId) {

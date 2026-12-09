@@ -12,6 +12,6 @@ public class ExpenseRequest {
     private Long amountPaise;
     private String vendor;
     private String description;
-    // We will just mock invoice upload by passing a filename for now
-    private String invoiceFileName;
+    /** S3 key returned by GET /expenses/invoice-upload-url after the client uploaded the file. */
+    private String invoiceS3Key;
 }
