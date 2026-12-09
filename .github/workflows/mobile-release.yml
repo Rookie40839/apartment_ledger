@@ -1,0 +1,81 @@
+name: mobile-release
+# Builds the signed app bundle (.aab) for Google Play. Run it from the Actions tab or push a tag like v1.0.0.
+# It never uses cleartext HTTP and refuses to build unless API_BASE_URL is an https:// URL.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+jobs:
+  bundle:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        shell: bash
+        working-directory: mobile
+    steps:
+      - uses: actions/checkout@v4
+      - name: Check configuration
+        env:
+          API_BASE_URL: ${{ vars.API_BASE_URL }}
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          case "$API_BASE_URL" in
+            https://*) ;;
+            *) echo "::error title=API_BASE_URL::Set the repository variable API_BASE_URL to the production https:// URL (including /api/v1)."; exit 1 ;;
+          esac
+          for v in KS KSP KA KP; do
+            [ -n "${!v}" ] || { echo "::error title=Missing secret::One of ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD is empty."; exit 1; }
+          done
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          cache: true
+      - name: Generate Android template
+        run: |
+          flutter create --platforms=android --org com.apartmentledger --project-name apartment_ledger .
+          rm -f test/widget_test.dart
+      - name: Patch AndroidManifest (no cleartext)
+        run: |
+          M=android/app/src/main/AndroidManifest.xml
+          sed -i 's|<application|<uses-permission android:name="android.permission.INTERNET"/>\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION"/>\n    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION"/>\n    <application|' $M
+          sed -i 's|android:label="[^"]*"|android:label="ApartmentLedger"|' $M
+          sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 24|; s|minSdkVersion flutter.minSdkVersion|minSdkVersion 24|' android/app/build.gradle*
+          ! grep -q usesCleartextTraffic $M
+      - name: Set up signing
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KSP: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KA: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KP: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          echo "$KS" | base64 -d > android/app/upload-keystore.jks
+          {
+            echo "storeFile=upload-keystore.jks"
+            echo "storePassword=$KSP"
+            echo "keyAlias=$KA"
+            echo "keyPassword=$KP"
+          } > android/key.properties
+          python3 tool/patch_android_release.py
+      - run: flutter pub get
+      - run: flutter analyze --no-fatal-infos
+      - run: flutter test
+      - name: Build app bundle
+        run: |
+          flutter build appbundle --release \
+            --dart-define=API_BASE_URL=${{ vars.API_BASE_URL }} \
+            --build-number=${{ github.run_number }}
+      - name: Show signing certificate
+        run: |
+          # Compare this fingerprint with the one Play Console shows for your upload key.
+          unzip -p build/app/outputs/bundle/release/app-release.aab META-INF/*.RSA | keytool -printcert | grep -E "Owner|SHA256" || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: apartment-ledger-aab
+          path: mobile/build/app/outputs/bundle/release/app-release.aab

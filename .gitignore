@@ -39,3 +39,8 @@ docker-compose.override.yml
 # ===== Spec docs (keep in repo but ignore generated) =====
 # Uncomment if you don't want spec .txt files tracked:
 # *.txt
+
+# ===== Android signing (never commit) =====
+key.properties
+*.jks
+*.keystore
