@@ -8,7 +8,7 @@ import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.service.PdfReceiptService;
-import com.apartmentledger.config.TenantStatementInspector;
+import com.apartmentledger.config.rls.TenantContext;
 import com.apartmentledger.operations.service.S3StorageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -32,7 +32,7 @@ public class NotificationListener {
     @Async
     @EventListener
     public void handleBillGeneratedEvent(BillGeneratedEvent event) {
-        TenantStatementInspector.setTenantId(event.societyId().toString());
+        TenantContext.setTenantId(event.societyId().toString());
         try {
             String title = "New Bill Generated";
             String body = String.format("A new bill of Rs. %.2f has been generated for month %s.", 
@@ -51,14 +51,14 @@ public class NotificationListener {
             );
             log.info("Handled BillGeneratedEvent for resident {}", event.residentId());
         } finally {
-            TenantStatementInspector.clear();
+            TenantContext.clear();
         }
     }
 
     @Async
     @EventListener
     public void handlePaymentReceivedEvent(PaymentReceivedEvent event) {
-        TenantStatementInspector.setTenantId(event.societyId().toString());
+        TenantContext.setTenantId(event.societyId().toString());
         try {
             String title = "Payment Received";
             String body = String.format("Your payment of Rs. %.2f (Ref: %s) has been received.", 
@@ -95,7 +95,7 @@ public class NotificationListener {
             );
             log.info("Handled PaymentReceivedEvent for resident {}", event.residentId());
         } finally {
-            TenantStatementInspector.clear();
+            TenantContext.clear();
         }
     }
 }

@@ -9,7 +9,7 @@ import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.SocietyRepository;
-import com.apartmentledger.config.TenantStatementInspector;
+import com.apartmentledger.config.rls.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -45,7 +45,7 @@ public class AccountingScheduler {
 
         for (Society society : societies) {
             UUID societyId = society.getId();
-            TenantStatementInspector.setTenantId(societyId.toString());
+            TenantContext.setTenantId(societyId.toString());
             try {
                 transactionTemplate.executeWithoutResult(status -> {
                     BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
@@ -120,7 +120,7 @@ public class AccountingScheduler {
                     }
                 });
             } finally {
-                TenantStatementInspector.clear();
+                TenantContext.clear();
             }
         }
         log.info("Finished Late Fee Processing Job");

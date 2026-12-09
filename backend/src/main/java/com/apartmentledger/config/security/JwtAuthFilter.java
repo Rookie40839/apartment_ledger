@@ -15,7 +15,7 @@ import org.springframework.security.web.authentication.WebAuthenticationDetailsS
 import org.springframework.stereotype.Component;
 import org.springframework.util.StringUtils;
 import org.springframework.web.filter.OncePerRequestFilter;
-import com.apartmentledger.config.TenantStatementInspector;
+import com.apartmentledger.config.rls.TenantContext;
 
 import java.io.IOException;
 import java.util.List;
@@ -61,7 +61,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
                     // Set tenant ID for RLS
                     if (principal.societyId() != null) {
-                        TenantStatementInspector.setTenantId(principal.societyId().toString());
+                        TenantContext.setTenantId(principal.societyId().toString());
                     }
 
                 } catch (JwtException ex) {
@@ -72,7 +72,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
 
             filterChain.doFilter(request, response);
         } finally {
-            TenantStatementInspector.clear();
+            TenantContext.clear();
         }
     }
 

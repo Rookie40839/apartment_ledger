@@ -1,5 +1,7 @@
 package com.apartmentledger.config;
 
+import com.apartmentledger.config.rls.SystemScope;
+
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
@@ -48,6 +50,7 @@ public class DatabaseSeeder implements CommandLineRunner {
 
     @Override
     @Transactional
+    @SystemScope
     public void run(String... args) {
         if (societyRepository.count() > 0) {
             log.info("Database already contains societies. Skipping demo data seeding.");

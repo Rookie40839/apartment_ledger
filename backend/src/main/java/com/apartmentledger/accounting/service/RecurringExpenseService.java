@@ -7,7 +7,7 @@ import com.apartmentledger.accounting.repository.ExpenseRepository;
 import com.apartmentledger.accounting.repository.RecurringExpenseTemplateRepository;
 import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.SocietyRepository;
-import com.apartmentledger.config.TenantStatementInspector;
+import com.apartmentledger.config.rls.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -43,7 +43,7 @@ public class RecurringExpenseService {
         UUID systemUserId = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
         for (Society society : societies) {
-            TenantStatementInspector.setTenantId(society.getId().toString());
+            TenantContext.setTenantId(society.getId().toString());
             try {
                 transactionTemplate.executeWithoutResult(status -> {
                     List<RecurringExpenseTemplate> templates = templateRepository.findByActiveTrueAndNextRunAtBefore(now);
@@ -107,7 +107,7 @@ public class RecurringExpenseService {
                     }
                 });
             } finally {
-                TenantStatementInspector.clear();
+                TenantContext.clear();
             }
         }
     }

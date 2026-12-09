@@ -1,0 +1,37 @@
+name: backend-rls
+# Row-level security cannot be tested with mocks, so this runs the real migrations and policies
+# against a PostgreSQL service container.
+on:
+  push:
+  pull_request:
+jobs:
+  rls:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_PASSWORD: ci_superuser_pw
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      RLS_IT_URL: jdbc:postgresql://localhost:5432/postgres
+      RLS_IT_ADMIN_USER: postgres
+      RLS_IT_ADMIN_PASSWORD: ci_superuser_pw
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+          cache: maven
+      - run: chmod +x mvnw
+      - run: ./mvnw -B -ntp test -Dtest=RlsDatabaseIT

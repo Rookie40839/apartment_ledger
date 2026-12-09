@@ -16,7 +16,7 @@ Accounting-first management app for one apartment society at a time: a committee
 
 ## Known gaps
 See `docs/deployment.md` (section 4) and the open list below.
-- Row-level security is defined in the database but not enforced. Isolation depends on `society_id` checks in code.
+- Row-level security is enforced in code and policies (V23, `@SystemScope`, `RlsStartupCheck`) but only when the app connects as a non-superuser role; see docs/deployment.md section 1c. Verified by `RlsDatabaseIT` in the `backend-rls` workflow.
 - Elections: tables exist (migration V10) but there is no API or screen yet. Polls are done.
 - No SMS provider, so mobile numbers are unverified. No push notifications.
 - Integration tests (`*IT`) are not run in CI.

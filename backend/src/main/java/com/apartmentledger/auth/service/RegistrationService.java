@@ -1,5 +1,7 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.config.rls.SystemScope;
+
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
@@ -7,7 +9,7 @@ import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
 import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
-import com.apartmentledger.config.TenantStatementInspector;
+import com.apartmentledger.config.rls.TenantContext;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
@@ -42,6 +44,7 @@ public class RegistrationService {
      * Derives apt_code_prefix from society name.
      */
     @Transactional
+    @SystemScope
     public SocietyRegisterResponse registerSociety(SocietyRegisterRequest request) {
         // Check duplicate
         if (societyRepository.existsByPinAndName(request.addressPin(), request.name())) {
@@ -89,7 +92,7 @@ public class RegistrationService {
         // it explicitly here, the very next insert (the founding admin) is rejected by
         // Postgres as an RLS violation and the whole transaction rolls back — which is
         // why society registration failed unconditionally before this fix.
-        TenantStatementInspector.setTenantId(society.getId().toString());
+        TenantContext.setTenantId(society.getId().toString());
         try {
             // Create founding admin (SUPER_ADMIN)
             Admin admin = Admin.builder()
@@ -115,7 +118,7 @@ public class RegistrationService {
                     admin.getEmail()
             );
         } finally {
-            TenantStatementInspector.clear();
+            TenantContext.clear();
         }
     }
 
@@ -137,6 +140,7 @@ public class RegistrationService {
      * Register an additional admin via invite token.
      */
     @Transactional
+    @SystemScope
     public AdminRegisterResponse registerAdmin(AdminRegisterRequest request) {
         // Validate invite token
         InviteToken invite = validateInviteToken(request.token());
@@ -154,7 +158,7 @@ public class RegistrationService {
         // See the comment in registerSociety(): every table with society_id (admins
         // included) enforces RLS, and this endpoint is unauthenticated, so the tenant
         // context has to be set explicitly here before the insert.
-        TenantStatementInspector.setTenantId(invite.getSocietyId().toString());
+        TenantContext.setTenantId(invite.getSocietyId().toString());
         try {
             Admin admin = Admin.builder()
                     .societyId(invite.getSocietyId())
@@ -175,7 +179,7 @@ public class RegistrationService {
 
             return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId());
         } finally {
-            TenantStatementInspector.clear();
+            TenantContext.clear();
         }
     }
 
@@ -184,6 +188,7 @@ public class RegistrationService {
      * Assigns pre-assigned apt_code, captures GPS, computes location match.
      */
     @Transactional
+    @SystemScope
     public ResidentRegisterResponse registerResident(ResidentRegisterRequest request) {
         InviteToken invite = validateInviteToken(request.token());
 
@@ -194,7 +199,7 @@ public class RegistrationService {
         // See the comment in registerSociety(): every table with society_id (residents,
         // flats included) enforces RLS, and this endpoint is unauthenticated, so the
         // tenant context has to be set explicitly here before any further queries.
-        TenantStatementInspector.setTenantId(invite.getSocietyId().toString());
+        TenantContext.setTenantId(invite.getSocietyId().toString());
         try {
             if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
                 throw new ConflictException("Email already registered in this society");
@@ -257,7 +262,7 @@ public class RegistrationService {
                     invite.getSocietyId()
             );
         } finally {
-            TenantStatementInspector.clear();
+            TenantContext.clear();
         }
     }
 

@@ -1,5 +1,7 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.config.rls.SystemScope;
+
 import com.apartmentledger.accounting.entity.PaymentOrder;
 import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
@@ -30,6 +32,7 @@ public class RazorpayWebhookController {
     private final PaymentOrderRepository paymentOrderRepository;
 
     @PostMapping
+    @SystemScope
     public ResponseEntity<String> handleWebhook(
             @RequestBody String payload,
             @RequestHeader(value = "X-Razorpay-Signature", required = false) String signature) {

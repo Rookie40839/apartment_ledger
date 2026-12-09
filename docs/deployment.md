@@ -26,6 +26,26 @@ OTP login, password reset and notification emails are sent through Amazon SES. B
 - New SES accounts start in sandbox, which only allows sending to verified addresses. Request production access in the SES console, or every resident's OTP email will fail. The app logs the failure and tells the user nothing, by design.
 - Give the app's IAM role `ses:SendEmail` and `s3:PutObject/GetObject` on the bucket.
 
+## 1c. Database roles (row-level security)
+Tenant isolation is enforced by PostgreSQL row-level security (migration V23). The application sets the caller's society on every connection; rows of other societies are invisible and unwritable. For this to mean anything the application must **not** connect as a superuser or a role with `BYPASSRLS`. In `prod` the app refuses to start if it does (`RlsStartupCheck`).
+
+Two roles:
+- **Owner** (`al_owner`): runs Flyway migrations (`SPRING_FLYWAY_USER/PASSWORD`). It owns the tables.
+- **Application** (`al_app`): what `POSTGRES_USER` is set to. `NOSUPERUSER NOBYPASSRLS`, and only `SELECT, INSERT, UPDATE, DELETE` on tables plus `USAGE, SELECT` on sequences.
+
+```sql
+CREATE ROLE al_app LOGIN PASSWORD '<strong password>' NOSUPERUSER NOBYPASSRLS;
+GRANT CONNECT ON DATABASE apartmentledger TO al_app;
+GRANT USAGE ON SCHEMA public TO al_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE al_owner IN SCHEMA public
+  GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO al_app;
+ALTER DEFAULT PRIVILEGES FOR ROLE al_owner IN SCHEMA public
+  GRANT USAGE, SELECT ON SEQUENCES TO al_app;
+```
+Run the migrations once as `al_owner`, then re-run `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO al_app;` and the sequence equivalent for tables that existed before the default privileges. On RDS the master user is not a true superuser but is in `rds_superuser`, which bypasses RLS: do not use it as the application role.
+
+Code that legitimately runs before a society is known (login, token refresh, registration, public invite lookup, the Razorpay webhook, startup seeding) is annotated `@SystemScope`, which bypasses RLS for that call only. New unauthenticated endpoints must be annotated too, or they will see no rows.
+
 ## 2. Target shape (single region, Mumbai `ap-south-1` is closest to Hyderabad)
 - 2 app containers (the app is stateless: rate limits and OTPs are in Redis, scheduled jobs are guarded by ShedLock in Postgres).
 - Application Load Balancer terminating HTTPS (ACM certificate), health check path `/actuator/health/readiness`, target deregistration delay at least 30 s to match graceful shutdown.
@@ -42,6 +62,5 @@ Cost: the ALB bills per hour plus per LCU-hour (AWS pricing page, Elastic Load B
 5. Play Console: follow `docs/play-store-checklist.md` (closed test with 12 testers for 14 days applies to new personal accounts).
 
 ## 4. Known gaps (not blocking an internal APK test)
-- Row-level security is enabled in the database, but I found no place where `TenantStatementInspector` is registered with Hibernate, and a `SET LOCAL` prefix only works inside a transaction. If the DB user is a superuser it bypasses RLS anyway. Treat it as not enforced: tenant isolation rests on `society_id` checks in the code. Making it real needs its own branch (non-superuser DB role, per-transaction tenant setting, a Postgres CI job).
 - Complaint photos and posts written by a deleted user remain.
 - Mobile numbers are collected but not verified (there is no SMS provider); sign-in OTPs are email-only.

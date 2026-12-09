@@ -1,5 +1,7 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.config.rls.SystemScope;
+
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
@@ -42,6 +44,7 @@ public class AuthService {
      * Checks admins first, then residents.
      */
     @Transactional
+    @SystemScope
     public TokenResponse login(LoginRequest request) {
         return authenticate(request.email(),
                 hash -> passwordEncoder.matches(request.password(), hash));
@@ -51,6 +54,7 @@ public class AuthService {
      * Passwordless login: a valid single-use LOGIN OTP proves ownership of the email.
      */
     @Transactional
+    @SystemScope
     public TokenResponse loginWithOtp(OtpLoginRequest request) {
         if (!otpService.verifyOtp(request.identifier(), "LOGIN", request.otp())) {
             throw new UnauthorizedException("Invalid or expired OTP");
@@ -95,6 +99,7 @@ public class AuthService {
      * For purposes that need an existing account the response is identical whether or not the
      * account exists, so this endpoint cannot be used to discover registered emails.
      */
+    @SystemScope
     public void sendOtp(OtpSendRequest request) {
         String purpose = request.purpose();
         if (!OTP_PURPOSES.contains(purpose)) {
@@ -126,6 +131,7 @@ public class AuthService {
      * All refresh tokens are revoked so other devices are signed out.
      */
     @Transactional
+    @SystemScope
     public void resetPassword(ResetPasswordRequest request) {
         if (!otpService.verifyOtp(request.email(), "RESET_PASSWORD", request.otp())) {
             throw new UnauthorizedException("Invalid or expired OTP");
@@ -165,6 +171,7 @@ public class AuthService {
     /**
      * Verify OTP and return a verification token for form completion.
      */
+    @SystemScope
     public OtpVerifyResponse verifyOtp(OtpVerifyRequest request) {
         boolean valid = otpService.verifyOtp(request.identifier(), request.purpose(), request.otp());
         if (!valid) {
@@ -182,6 +189,7 @@ public class AuthService {
      * Refresh access token using a valid refresh token.
      */
     @Transactional
+    @SystemScope
     public TokenResponse refreshToken(RefreshTokenRequest request) {
         String tokenHash = HashUtils.sha256(request.refreshToken());
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
@@ -230,6 +238,7 @@ public class AuthService {
      * Logout: revoke refresh token.
      */
     @Transactional
+    @SystemScope
     public void logout(String refreshToken) {
         String tokenHash = HashUtils.sha256(refreshToken);
         refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token -> {
