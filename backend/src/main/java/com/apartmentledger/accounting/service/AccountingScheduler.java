@@ -3,9 +3,9 @@ package com.apartmentledger.accounting.service;
 import net.javacrumbs.shedlock.spring.annotation.SchedulerLock;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
-import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
+import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.SocietyRepository;
@@ -18,7 +18,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
-import java.util.Comparator;
 import java.util.List;
 import java.util.UUID;
 
@@ -33,6 +32,7 @@ public class AccountingScheduler {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final SocietyRepository societyRepository;
     private final TransactionTemplate transactionTemplate;
+    private final LateFeeWaiverRepository lateFeeWaiverRepository;
 
     // Runs every day at 2:00 AM
     @Scheduled(cron = "0 0 2 * * ?")
@@ -61,19 +61,9 @@ public class AccountingScheduler {
                             continue;
                         }
 
-                        // Monthly recurring late fee: check if a late fee was already applied
-                        // within the last 30 days by looking at ledger entries
-                        boolean canApplyLateFee = true;
-                        if (bill.getLateFeePaise() > 0) {
-                            List<LedgerEntry> lateFeeEntries = ledgerEntryRepository
-                                    .findByReferenceTypeAndReferenceId("BILL", bill.getId());
-                            ZonedDateTime thirtyDaysAgo = ZonedDateTime.now().minusDays(30);
-                            canApplyLateFee = lateFeeEntries.stream()
-                                    .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
-                                    .max(Comparator.comparing(LedgerEntry::getCreatedAt))
-                                    .map(e -> e.getCreatedAt().isBefore(thirtyDaysAgo))
-                                    .orElse(true);
-                        }
+                        // Monthly recurring late fee. Eligibility comes from the ledger and the
+                        // waivers, not from bill.lateFeePaise (a waiver resets that to 0).
+                        boolean canApplyLateFee = lateFeeEligible(bill);
 
                         if (canApplyLateFee) {
                             long lateFee = 0;
@@ -124,6 +114,22 @@ public class AccountingScheduler {
             }
         }
         log.info("Finished Late Fee Processing Job");
+    }
+
+    /**
+     * A bill may get a late fee only if it had no LATE_FEE credit and no late fee waiver in the
+     * last 30 days.
+     */
+    boolean lateFeeEligible(Bill bill) {
+        ZonedDateTime thirtyDaysAgo = ZonedDateTime.now().minusDays(30);
+        boolean recentFee = ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
+                .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
+                .anyMatch(e -> !e.getCreatedAt().isBefore(thirtyDaysAgo));
+        if (recentFee) {
+            return false;
+        }
+        return lateFeeWaiverRepository.findByBillId(bill.getId()).stream()
+                .noneMatch(w -> !w.getCreatedAt().isBefore(thirtyDaysAgo));
     }
 }
 

@@ -1,0 +1,283 @@
+package com.apartmentledger.accounting.service;
+
+import com.apartmentledger.accounting.dto.GenerateBillsRequest;
+import com.apartmentledger.accounting.dto.TrialBalanceResponse;
+import com.apartmentledger.accounting.entity.Bill;
+import com.apartmentledger.accounting.entity.BillingConfig;
+import com.apartmentledger.accounting.entity.LateFeeWaiver;
+import com.apartmentledger.accounting.entity.LedgerEntry;
+import com.apartmentledger.accounting.repository.BillRepository;
+import com.apartmentledger.accounting.repository.BillingConfigRepository;
+import com.apartmentledger.accounting.repository.FlatBillingConfigRepository;
+import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
+import com.apartmentledger.accounting.repository.LedgerEntryRepository;
+import com.apartmentledger.accounting.repository.PaymentRepository;
+import com.apartmentledger.auth.entity.Flat;
+import com.apartmentledger.auth.entity.Society;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.auth.repository.ResidentRepository;
+import com.apartmentledger.auth.repository.SocietyRepository;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.mockito.junit.jupiter.MockitoSettings;
+import org.mockito.quality.Strictness;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.transaction.support.TransactionTemplate;
+
+import java.time.LocalDate;
+import java.time.ZonedDateTime;
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Optional;
+import java.util.UUID;
+import java.util.function.Consumer;
+
+import static org.junit.jupiter.api.Assertions.*;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doAnswer;
+import static org.mockito.Mockito.when;
+
+/**
+ * Late fee window, void of a part-paid bill, waiver on a paid bill and billing-month
+ * normalisation, run through the real Billing/Ledger/Advance services and the scheduler
+ * over an in-memory ledger.
+ */
+@ExtendWith(MockitoExtension.class)
+@MockitoSettings(strictness = Strictness.LENIENT)
+class BillingAccountingRulesTest {
+
+    @Mock private BillRepository billRepository;
+    @Mock private BillingConfigRepository billingConfigRepository;
+    @Mock private FlatBillingConfigRepository flatBillingConfigRepository;
+    @Mock private FlatRepository flatRepository;
+    @Mock private ResidentRepository residentRepository;
+    @Mock private LateFeeWaiverRepository lateFeeWaiverRepository;
+    @Mock private LedgerEntryRepository ledgerEntryRepository;
+    @Mock private PaymentRepository paymentRepository;
+    @Mock private SocietyRepository societyRepository;
+    @Mock private TransactionTemplate transactionTemplate;
+    @Mock private ApplicationEventPublisher eventPublisher;
+
+    private final List<LedgerEntry> ledger = new ArrayList<>();
+    private final List<LateFeeWaiver> waivers = new ArrayList<>();
+    private final Map<UUID, Bill> bills = new HashMap<>();
+
+    private LedgerService ledgerService;
+    private AdvanceService advanceService;
+    private BillingService billingService;
+    private AccountingScheduler scheduler;
+
+    private final UUID societyId = UUID.randomUUID();
+    private final UUID flatId = UUID.randomUUID();
+    private final UUID adminId = UUID.randomUUID();
+    private BillingConfig config;
+
+    @BeforeEach
+    void setUp() {
+        AdvanceServiceTest.FakeLedger.wire(ledgerEntryRepository, ledger);
+        when(billRepository.save(any(Bill.class))).thenAnswer(i -> {
+            Bill b = i.getArgument(0);
+            if (b.getId() == null) b.setId(UUID.randomUUID());
+            bills.put(b.getId(), b);
+            return b;
+        });
+        when(billRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(bills.get(i.getArgument(0))));
+        when(billRepository.findByIdForUpdate(any())).thenAnswer(i -> Optional.ofNullable(bills.get(i.getArgument(0))));
+        when(billRepository.findByFlatIdAndBillingMonthAndBillType(any(), any(), any())).thenAnswer(i -> bills.values().stream()
+                .filter(b -> b.getFlatId().equals(i.getArgument(0)) && b.getBillingMonth().equals(i.getArgument(1))
+                        && b.getBillType().equals(i.getArgument(2)))
+                .findFirst());
+        when(billRepository.findBySocietyIdAndStatusIn(any(), any())).thenAnswer(i -> {
+            List<String> statuses = i.getArgument(1);
+            return bills.values().stream().filter(b -> statuses.contains(b.getStatus())).toList();
+        });
+        when(lateFeeWaiverRepository.save(any(LateFeeWaiver.class))).thenAnswer(i -> {
+            waivers.add(i.getArgument(0));
+            return i.getArgument(0);
+        });
+        when(lateFeeWaiverRepository.findByBillId(any())).thenAnswer(i -> waivers.stream()
+                .filter(w -> w.getBillId().equals(i.getArgument(0))).toList());
+
+        config = new BillingConfig();
+        config.setSocietyId(societyId);
+        config.setDefaultMaintenancePaise(500_000L);
+        config.setDueDayOfMonth(10);
+        config.setLateFeeType("FLAT");
+        config.setLateFeeValuePaise(10_000L);
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
+
+        Flat flat = new Flat();
+        flat.setId(flatId);
+        flat.setSocietyId(societyId);
+        when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(flat));
+        when(residentRepository.findByFlatId(any())).thenReturn(List.of());
+
+        Society society = new Society();
+        society.setId(societyId);
+        when(societyRepository.findAll()).thenReturn(List.of(society));
+        doAnswer(i -> {
+            Consumer<Object> action = i.getArgument(0);
+            action.accept(null);
+            return null;
+        }).when(transactionTemplate).executeWithoutResult(any());
+
+        ledgerService = new LedgerService(ledgerEntryRepository);
+        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository);
+        billingService = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
+                flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository, eventPublisher);
+        scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
+                societyRepository, transactionTemplate, lateFeeWaiverRepository);
+    }
+
+    private Bill generateOverdueBill() {
+        GenerateBillsRequest req = new GenerateBillsRequest();
+        req.setSocietyId(societyId);
+        req.setBillingMonth(LocalDate.now().minusMonths(3).withDayOfMonth(1));
+        return billingService.generateBills(req, adminId).bills().get(0);
+    }
+
+    /** Offline-style payment straight into the books: Dr BANK / Cr AR, bill updated. */
+    private void pay(Bill bill, long amount) {
+        UUID ref = UUID.randomUUID();
+        ledgerService.recordEntry(societyId, flatId, "A101", "BANK", "DEBIT", amount, "pay", "PAYMENT", ref, adminId);
+        ledgerService.recordEntry(societyId, flatId, "A101", "ACCOUNTS_RECEIVABLE", "CREDIT", amount, "pay", "PAYMENT", ref, adminId);
+        bill.setAmountPaidPaise(bill.getAmountPaidPaise() + amount);
+        bill.setStatus(bill.getAmountPaidPaise() >= bill.getTotalPaise() ? "PAID" : "PARTIALLY_PAID");
+    }
+
+    private long flatReceivable() {
+        return ledger.stream().filter(e -> "ACCOUNTS_RECEIVABLE".equals(e.getAccountType()) && flatId.equals(e.getFlatId()))
+                .mapToLong(e -> "DEBIT".equals(e.getEntryType()) ? e.getAmountPaise() : -e.getAmountPaise()).sum();
+    }
+
+    private long lateFeeCredits(Bill bill) {
+        return ledger.stream().filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType())
+                && bill.getId().equals(e.getReferenceId())).count();
+    }
+
+    private void assertTrialBalanceEqual() {
+        TrialBalanceResponse tb = ledgerService.generateTrialBalance(societyId);
+        assertEquals(tb.getTotalDebits(), tb.getTotalCredits());
+    }
+
+    private void ageEverything(int days) {
+        ledger.forEach(e -> e.setCreatedAt(e.getCreatedAt().minusDays(days)));
+        waivers.forEach(w -> w.setCreatedAt(w.getCreatedAt().minusDays(days)));
+    }
+
+    @Test
+    void waivedLateFee_notReappliedNextRun_butReappliedAfter30DaysIfUnpaid() {
+        Bill bill = generateOverdueBill();
+        scheduler.processLateFees();
+        assertEquals(1, lateFeeCredits(bill));
+        assertEquals(10_000L, bill.getLateFeePaise());
+
+        billingService.waiveLateFee(societyId, bill.getId(), "first time", adminId);
+        assertEquals(0L, bill.getLateFeePaise());
+        assertTrialBalanceEqual();
+
+        scheduler.processLateFees(); // next run: fee and waiver are both recent
+        assertEquals(1, lateFeeCredits(bill));
+        assertEquals(0L, bill.getLateFeePaise());
+
+        ageEverything(31); // a month later, still unpaid
+        scheduler.processLateFees();
+        assertEquals(2, lateFeeCredits(bill));
+        assertEquals(10_000L, bill.getLateFeePaise());
+        assertEquals(510_000L, bill.getTotalPaise());
+        assertTrialBalanceEqual();
+    }
+
+    @Test
+    void recentWaiverAlone_blocksLateFee() {
+        Bill bill = generateOverdueBill();
+        LateFeeWaiver w = new LateFeeWaiver();
+        w.setBillId(bill.getId());
+        w.setCreatedAt(ZonedDateTime.now().minusDays(5));
+        waivers.add(w);
+
+        scheduler.processLateFees();
+
+        assertEquals(0, lateFeeCredits(bill));
+    }
+
+    @Test
+    void voidPartPaidBill_restoresReceivable_andHoldsPaidAsAdvance() {
+        long arBefore = flatReceivable();
+        Bill bill = generateOverdueBill();
+        pay(bill, 200_000L);
+        assertTrialBalanceEqual();
+
+        billingService.voidBill(societyId, bill.getId(), "billed twice", adminId);
+
+        assertEquals(arBefore, flatReceivable());
+        assertEquals(200_000L, advanceService.balance(societyId, flatId));
+        assertEquals(200_000L, bill.getAmountPaidPaise()); // kept as history
+        assertEquals("VOID", bill.getStatus());
+        assertTrue(ledger.stream().filter(e -> "BILL_VOID".equals(e.getReferenceType()))
+                .allMatch(e -> e.getDescription().contains("billed twice")));
+        assertTrialBalanceEqual();
+        assertTrue(ledgerService.getBalanceSheet(societyId).balanced());
+    }
+
+    @Test
+    void voidPaidBill_stillBlocked() {
+        Bill bill = generateOverdueBill();
+        pay(bill, 500_000L);
+
+        assertThrows(com.apartmentledger.common.exception.BadRequestException.class,
+                () -> billingService.voidBill(societyId, bill.getId(), "x", adminId));
+        assertEquals(0L, advanceService.balance(societyId, flatId));
+    }
+
+    @Test
+    void waiveLateFeeOnPaidBill_holdsWaivedAmountAsAdvance() {
+        Bill bill = generateOverdueBill();
+        scheduler.processLateFees();
+        pay(bill, 510_000L);
+        assertEquals("PAID", bill.getStatus());
+
+        billingService.waiveLateFee(societyId, bill.getId(), "goodwill", adminId);
+
+        assertEquals(10_000L, advanceService.balance(societyId, flatId));
+        assertEquals("PAID", bill.getStatus());
+        assertEquals(500_000L, bill.getTotalPaise());
+        assertEquals(0L, flatReceivable());
+        assertTrialBalanceEqual();
+        assertTrue(ledgerService.getBalanceSheet(societyId).balanced());
+    }
+
+    @Test
+    void waiveLateFeeOnUnpaidBill_createsNoAdvance() {
+        Bill bill = generateOverdueBill();
+        scheduler.processLateFees();
+
+        billingService.waiveLateFee(societyId, bill.getId(), "goodwill", adminId);
+
+        assertEquals(0L, advanceService.balance(societyId, flatId));
+        assertTrialBalanceEqual();
+    }
+
+    @Test
+    void billingMonthMidMonthAndFirst_produceOneBill() {
+        GenerateBillsRequest mid = new GenerateBillsRequest();
+        mid.setSocietyId(societyId);
+        mid.setBillingMonth(LocalDate.of(2026, 12, 15));
+        GenerateBillsRequest first = new GenerateBillsRequest();
+        first.setSocietyId(societyId);
+        first.setBillingMonth(LocalDate.of(2026, 12, 1));
+
+        assertEquals(1, billingService.generateBills(mid, adminId).created());
+        var second = billingService.generateBills(first, adminId);
+
+        assertEquals(0, second.created());
+        assertEquals(1, second.skippedExisting());
+        assertEquals(1, bills.size());
+        assertEquals(LocalDate.of(2026, 12, 1), bills.values().iterator().next().getBillingMonth());
+    }
+}
