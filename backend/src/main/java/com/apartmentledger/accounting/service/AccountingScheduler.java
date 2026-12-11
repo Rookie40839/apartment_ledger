@@ -8,6 +8,7 @@ import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.auth.entity.Society;
+import com.apartmentledger.common.AppTime;
 import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.config.rls.TenantContext;
 import lombok.RequiredArgsConstructor;
@@ -59,7 +60,7 @@ public class AccountingScheduler {
      * society, and a request already carries the caller's society.
      */
     public void processLateFeesForSociety(UUID societyId) {
-        LocalDate today = LocalDate.now();
+        LocalDate today = AppTime.today();
         transactionTemplate.executeWithoutResult(status -> {
             BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
             if (config == null || config.getLateFeeValuePaise() == null || config.getLateFeeValuePaise() <= 0) {

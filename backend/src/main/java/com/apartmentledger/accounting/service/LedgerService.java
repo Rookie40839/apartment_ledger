@@ -6,13 +6,13 @@ import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
 import com.apartmentledger.accounting.dto.TrialBalanceResponse;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
+import com.apartmentledger.common.AppTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -110,8 +110,9 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public ProfitAndLossResponse getProfitAndLoss(UUID societyId, LocalDate from, LocalDate to) {
-        ZonedDateTime fromDt = from.atStartOfDay(ZoneOffset.UTC);
-        ZonedDateTime toDt = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).minusNanos(1);
+        // Day boundaries in the society's time zone (IST), not UTC.
+        ZonedDateTime fromDt = from.atStartOfDay(AppTime.ZONE);
+        ZonedDateTime toDt = to.plusDays(1).atStartOfDay(AppTime.ZONE).minusNanos(1);
         List<LedgerEntry> entries = ledgerEntryRepository
                 .findBySocietyIdAndCreatedAtBetweenOrderByCreatedAtAsc(societyId, fromDt, toDt);
 

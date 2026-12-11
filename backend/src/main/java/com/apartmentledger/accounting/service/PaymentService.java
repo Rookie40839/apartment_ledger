@@ -60,7 +60,7 @@ public class PaymentService {
             throw new BadRequestException("Payment amount must be > 0 and <= remaining outstanding (" + outstanding + ")");
         }
 
-        if (request.getPaymentDate() == null || request.getPaymentDate().isAfter(LocalDate.now())) {
+        if (request.getPaymentDate() == null || request.getPaymentDate().isAfter(com.apartmentledger.common.AppTime.today())) {
             throw new BadRequestException("Payment date cannot be in the future");
         }
 
