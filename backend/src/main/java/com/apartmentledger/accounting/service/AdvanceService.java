@@ -57,6 +57,16 @@ public class AdvanceService {
         return balance;
     }
 
+    /** True if an advance was already recorded for this reference (idempotency for webhooks). */
+    @Transactional(readOnly = true)
+    public boolean hasAdvanceFor(String referenceType, UUID referenceId) {
+        if (referenceId == null) {
+            return false;
+        }
+        return ledgerEntryRepository.findByReferenceTypeAndReferenceId(referenceType, referenceId).stream()
+                .anyMatch(e -> ACCOUNT.equals(e.getAccountType()));
+    }
+
     /** Flats in the society holding a positive advance balance. */
     @Transactional(readOnly = true)
     public List<AdvanceBalanceDto> listPositiveBalances(UUID societyId) {

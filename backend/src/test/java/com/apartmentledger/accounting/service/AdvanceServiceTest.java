@@ -281,8 +281,8 @@ public class AdvanceServiceTest {
     }
 
     /** Backs a mocked LedgerEntryRepository with a list, for the finders the services use. */
-    static final class FakeLedger {
-        static void wire(LedgerEntryRepository repo, List<LedgerEntry> ledger) {
+    public static final class FakeLedger {
+        public static void wire(LedgerEntryRepository repo, List<LedgerEntry> ledger) {
             lenient().when(repo.save(any(LedgerEntry.class))).thenAnswer(i -> {
                 LedgerEntry e = i.getArgument(0);
                 e.setId(UUID.randomUUID());
@@ -299,6 +299,11 @@ public class AdvanceServiceTest {
                     .thenAnswer(i -> newestFirst(ledger).stream()
                             .filter(e -> e.getSocietyId().equals(i.getArgument(0))
                                     && e.getAccountType().equals(i.getArgument(1)))
+                            .toList());
+            lenient().when(repo.findByReferenceTypeAndReferenceId(anyString(), any()))
+                    .thenAnswer(i -> ledger.stream()
+                            .filter(e -> i.getArgument(0).equals(e.getReferenceType())
+                                    && i.getArgument(1).equals(e.getReferenceId()))
                             .toList());
             lenient().when(repo.findBySocietyIdOrderByCreatedAtDesc(any()))
                     .thenAnswer(i -> newestFirst(ledger).stream()

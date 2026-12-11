@@ -7,7 +7,6 @@ import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.service.PaymentService;
 import com.apartmentledger.accounting.service.RazorpayService;
-import com.apartmentledger.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
@@ -16,9 +15,6 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
-
-import java.math.BigDecimal;
-import java.time.LocalDate;
 
 @RestController
 @RequestMapping(value = {"/api/v1/webhooks/razorpay", "/api/webhooks/razorpay"}, produces = MediaType.APPLICATION_JSON_VALUE)
@@ -73,35 +69,12 @@ public class RazorpayWebhookController {
                 return ResponseEntity.ok("OK");
             }
 
-            // payment.captured validation
+            // payment.captured: the money is taken. From here on, never answer 4xx, or Razorpay
+            // retries forever and the payment is never recorded. Mismatches go to advance for review.
+            long amountInPaise = paymentEntity.optLong("amount", 0L);
             String currency = paymentEntity.optString("currency", "");
-            if (!"INR".equalsIgnoreCase(currency)) {
-                log.error("Unsupported currency={} for order_id={} payment_id={}", currency, rzpOrderId, rzpPaymentId);
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Invalid currency");
-            }
-
-            long amountInPaise = paymentEntity.getLong("amount");
-            if (amountInPaise != order.getAmountPaise()) {
-                log.error("Amount mismatch for order_id={}: expected={} got={}", rzpOrderId, order.getAmountPaise(), amountInPaise);
-                return ResponseEntity.status(HttpStatus.BAD_REQUEST).body("Amount mismatch");
-            }
-
-            // Idempotency check
-            if (paymentRepository.findByRazorpayPaymentId(rzpPaymentId).isPresent()) {
-                log.info("Duplicate webhook for razorpay_payment_id={}, skipping", rzpPaymentId);
-                return ResponseEntity.ok("OK");
-            }
-
             try {
-                paymentService.recordPayment(
-                        order.getBillId(),
-                        BigDecimal.valueOf(amountInPaise),
-                        "ONLINE",
-                        rzpPaymentId,
-                        LocalDate.now(),
-                        rzpOrderId,
-                        rzpPaymentId
-                );
+                paymentService.handleCapturedPayment(rzpOrderId, rzpPaymentId, amountInPaise, currency);
             } catch (DataIntegrityViolationException dive) {
                 if (paymentRepository.findByRazorpayPaymentId(rzpPaymentId).isPresent()) {
                     log.info("Concurrent duplicate webhook for razorpay_payment_id={}, returning OK", rzpPaymentId);
@@ -110,11 +83,8 @@ public class RazorpayWebhookController {
                 throw dive;
             }
 
-            log.info("Successfully processed Razorpay payment {} for bill {} (order {})", rzpPaymentId, order.getBillId(), rzpOrderId);
+            log.info("Processed Razorpay payment {} for bill {} (order {})", rzpPaymentId, order.getBillId(), rzpOrderId);
             return ResponseEntity.ok("OK");
-        } catch (BadRequestException bre) {
-            log.warn("Rejected Razorpay webhook: {}", bre.getMessage());
-            return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(bre.getMessage());
         } catch (Exception e) {
             log.error("Error processing Razorpay webhook", e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body("Error processing webhook");
