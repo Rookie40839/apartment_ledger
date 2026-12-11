@@ -12,4 +12,5 @@ import java.util.UUID;
 public interface RecurringExpenseTemplateRepository extends JpaRepository<RecurringExpenseTemplate, UUID> {
     List<RecurringExpenseTemplate> findBySocietyIdAndActiveTrue(UUID societyId);
     List<RecurringExpenseTemplate> findByActiveTrueAndNextRunAtBefore(ZonedDateTime time);
+    List<RecurringExpenseTemplate> findBySocietyIdAndActiveTrueAndNextRunAtBefore(UUID societyId, ZonedDateTime time);
 }

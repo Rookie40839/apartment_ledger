@@ -39,76 +39,85 @@ public class RecurringExpenseService {
         log.info("Running recurring expenses job at {}", now);
 
         List<Society> societies = societyRepository.findAll();
-        // Use a system user UUID for automated actions
-        UUID systemUserId = UUID.fromString("00000000-0000-0000-0000-000000000000");
 
         for (Society society : societies) {
             TenantContext.setTenantId(society.getId().toString());
             try {
-                transactionTemplate.executeWithoutResult(status -> {
-                    List<RecurringExpenseTemplate> templates = templateRepository.findByActiveTrueAndNextRunAtBefore(now);
-                    
-                    for (RecurringExpenseTemplate template : templates) {
-                        try {
-                            // Generate expense
-                            Expense expense = new Expense();
-                            expense.setSocietyId(template.getSocietyId());
-                            expense.setCategoryId(template.getCategoryId());
-                            expense.setExpenseDate(LocalDate.now());
-                            expense.setAmountPaise(template.getAmountPaise());
-                            expense.setVendor(template.getVendorName());
-                            expense.setDescription("Recurring: " + template.getTitle());
-                            expense.setIsRecurring(true);
-                            expense.setRecurringTemplateId(template.getId());
-                            expense.setCreatedBy(systemUserId);
-                            
-                            Expense savedExpense = expenseRepository.save(expense);
-                            
-                            // Note: Actual payment (CASH/BANK out) might not happen automatically unless we assume auto-pay.
-                            // Assuming it's recorded as an expense (Debit Expense, Credit Accounts Payable or Bank).
-                            // If it's a paid expense, we debit the expense account, credit the bank account.
-                            ledgerService.recordEntry(
-                                    savedExpense.getSocietyId(),
-                                    null,
-                                    null,
-                                    "EXPENSE", // Assuming EXPENSE category code
-                                    "DEBIT",
-                                    savedExpense.getAmountPaise(),
-                                    savedExpense.getDescription(),
-                                    "EXPENSE",
-                                    savedExpense.getId(),
-                                    systemUserId
-                            );
-                            
-                            ledgerService.recordEntry(
-                                    savedExpense.getSocietyId(),
-                                    null,
-                                    null,
-                                    "BANK", // Assuming paid from BANK automatically
-                                    "CREDIT",
-                                    savedExpense.getAmountPaise(),
-                                    savedExpense.getDescription(),
-                                    "EXPENSE",
-                                    savedExpense.getId(),
-                                    systemUserId
-                            );
-
-                            // Update next run time
-                            CronExpression cron = CronExpression.parse(template.getCronExpression());
-                            ZonedDateTime nextRun = cron.next(now);
-                            template.setNextRunAt(nextRun);
-                            templateRepository.save(template);
-                            
-                            log.info("Generated recurring expense for template: {}", template.getId());
-                            
-                        } catch (Exception e) {
-                            log.error("Failed to process recurring expense for template: {}", template.getId(), e);
-                        }
-                    }
-                });
+                generateRecurringExpensesForSociety(society.getId(), now);
             } finally {
                 TenantContext.clear();
             }
         }
+    }
+
+    /** Recurring expenses for one society, without touching TenantContext. */
+    public void generateRecurringExpensesForSociety(UUID societyId) {
+        generateRecurringExpensesForSociety(societyId, ZonedDateTime.now());
+    }
+
+    private void generateRecurringExpensesForSociety(UUID societyId, ZonedDateTime now) {
+        // Use a system user UUID for automated actions
+        UUID systemUserId = UUID.fromString("00000000-0000-0000-0000-000000000000");
+        transactionTemplate.executeWithoutResult(status -> {
+            List<RecurringExpenseTemplate> templates = templateRepository.findBySocietyIdAndActiveTrueAndNextRunAtBefore(societyId, now);
+            
+            for (RecurringExpenseTemplate template : templates) {
+                try {
+                    // Generate expense
+                    Expense expense = new Expense();
+                    expense.setSocietyId(template.getSocietyId());
+                    expense.setCategoryId(template.getCategoryId());
+                    expense.setExpenseDate(LocalDate.now());
+                    expense.setAmountPaise(template.getAmountPaise());
+                    expense.setVendor(template.getVendorName());
+                    expense.setDescription("Recurring: " + template.getTitle());
+                    expense.setIsRecurring(true);
+                    expense.setRecurringTemplateId(template.getId());
+                    expense.setCreatedBy(systemUserId);
+                    
+                    Expense savedExpense = expenseRepository.save(expense);
+                    
+                    // Note: Actual payment (CASH/BANK out) might not happen automatically unless we assume auto-pay.
+                    // Assuming it's recorded as an expense (Debit Expense, Credit Accounts Payable or Bank).
+                    // If it's a paid expense, we debit the expense account, credit the bank account.
+                    ledgerService.recordEntry(
+                            savedExpense.getSocietyId(),
+                            null,
+                            null,
+                            "EXPENSE", // Assuming EXPENSE category code
+                            "DEBIT",
+                            savedExpense.getAmountPaise(),
+                            savedExpense.getDescription(),
+                            "EXPENSE",
+                            savedExpense.getId(),
+                            systemUserId
+                    );
+                    
+                    ledgerService.recordEntry(
+                            savedExpense.getSocietyId(),
+                            null,
+                            null,
+                            "BANK", // Assuming paid from BANK automatically
+                            "CREDIT",
+                            savedExpense.getAmountPaise(),
+                            savedExpense.getDescription(),
+                            "EXPENSE",
+                            savedExpense.getId(),
+                            systemUserId
+                    );
+
+                    // Update next run time
+                    CronExpression cron = CronExpression.parse(template.getCronExpression());
+                    ZonedDateTime nextRun = cron.next(now);
+                    template.setNextRunAt(nextRun);
+                    templateRepository.save(template);
+                    
+                    log.info("Generated recurring expense for template: {}", template.getId());
+                    
+                } catch (Exception e) {
+                    log.error("Failed to process recurring expense for template: {}", template.getId(), e);
+                }
+            }
+        });
     }
 }

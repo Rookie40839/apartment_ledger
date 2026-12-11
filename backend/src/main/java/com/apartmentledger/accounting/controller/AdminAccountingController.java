@@ -304,8 +304,9 @@ public class AdminAccountingController {
 
     @PostMapping("/scheduler/recurring-expenses")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<String> triggerRecurringExpenses() {
-        recurringExpenseService.generateRecurringExpenses();
+    public ResponseEntity<String> triggerRecurringExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        // Only the caller's society; the request already carries its tenant context.
+        recurringExpenseService.generateRecurringExpensesForSociety(principal.societyId());
         return ResponseEntity.ok("Recurring expenses processed successfully");
     }
 
@@ -386,8 +387,9 @@ public class AdminAccountingController {
     // SCHEDULER
     @PostMapping("/scheduler/late-fees")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<String> triggerLateFees() {
-        accountingScheduler.processLateFees();
+    public ResponseEntity<String> triggerLateFees(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        // Only the caller's society; the request already carries its tenant context.
+        accountingScheduler.processLateFeesForSociety(principal.societyId());
         return ResponseEntity.ok("Late fees processed successfully");
     }
 }
