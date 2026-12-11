@@ -85,6 +85,8 @@ public class LedgerService {
     public List<FlatLedgerEntryDto> getFlatLedger(UUID societyId, UUID flatId) {
         List<LedgerEntry> entries = ledgerEntryRepository
                 .findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(societyId, flatId, "ACCOUNTS_RECEIVABLE");
+        long advanceBalance = AdvanceService.sum(ledgerEntryRepository
+                .findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(societyId, flatId, AdvanceService.ACCOUNT));
         List<FlatLedgerEntryDto> result = new ArrayList<>(entries.size());
         long running = 0L;
         for (LedgerEntry entry : entries) {
@@ -99,7 +101,8 @@ public class LedgerService {
                     entry.getReferenceId(),
                     debit,
                     credit,
-                    running
+                    running,
+                    advanceBalance
             ));
         }
         return result;
@@ -162,12 +165,24 @@ public class LedgerService {
         long retainedSurplus = maintenanceIncome + lateFeeIncome + specialCharge - expenses + manual;
         equity.put("RETAINED_SURPLUS", retainedSurplus);
 
+        // Liabilities: RESIDENT_ADVANCE has a credit (negative raw) balance; show it positive.
+        Map<String, Long> liabilities = new LinkedHashMap<>();
+        long residentAdvance = -raw.getOrDefault(AdvanceService.ACCOUNT, 0L);
+        liabilities.put(AdvanceService.ACCOUNT, residentAdvance);
+        long totalLiabilities = residentAdvance;
+
+        // The app renders this combined map as "Liabilities and equity".
+        Map<String, Long> liabilitiesAndEquity = new LinkedHashMap<>(liabilities);
+        liabilitiesAndEquity.putAll(equity);
+
         return new BalanceSheetResponse(
                 totalAssets,
-                retainedSurplus,
-                totalAssets == retainedSurplus,
+                totalLiabilities + retainedSurplus,
+                totalAssets == totalLiabilities + retainedSurplus,
                 assets,
-                equity
+                liabilitiesAndEquity,
+                totalLiabilities,
+                liabilities
         );
     }
 }

@@ -39,6 +39,7 @@ public class BillingService {
     private final FlatRepository flatRepository;
     private final ResidentRepository residentRepository;
     private final LedgerService ledgerService;
+    private final AdvanceService advanceService;
     private final LateFeeWaiverRepository lateFeeWaiverRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
@@ -116,6 +117,9 @@ public class BillingService {
                 savedBill.getId(),
                 adminId
             );
+
+            // Spend any credit the flat already holds against the new bill.
+            advanceService.applyAdvanceToBill(request.getSocietyId(), savedBill.getId(), adminId);
 
             residentRepository.findByFlatId(flat.getId()).stream().findFirst().ifPresent(resident -> {
                 eventPublisher.publishEvent(new com.apartmentledger.accounting.event.BillGeneratedEvent(

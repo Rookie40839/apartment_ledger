@@ -1,6 +1,10 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.dto.AdvanceBalanceDto;
+import com.apartmentledger.accounting.dto.AdvanceRefundRequest;
 import com.apartmentledger.accounting.dto.BalanceSheetResponse;
+import com.apartmentledger.accounting.service.AdvanceService;
+import jakarta.validation.Valid;
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
 import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
 import com.apartmentledger.accounting.dto.GenerateBillsResponse;
@@ -68,6 +72,7 @@ public class AdminAccountingController {
     private final BillingService billingService;
     private final PaymentService paymentService;
     private final LedgerService ledgerService;
+    private final AdvanceService advanceService;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
@@ -160,6 +165,23 @@ public class AdminAccountingController {
             throw new ForbiddenException("Flat does not belong to your society");
         }
         return ResponseEntity.ok(ledgerService.getFlatLedger(principal.societyId(), flatId));
+    }
+
+    // ADVANCES (resident credit held by the society)
+    @GetMapping("/advances")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<List<AdvanceBalanceDto>> listAdvances(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(advanceService.listPositiveBalances(principal.societyId()));
+    }
+
+    // Records a refund the committee already paid out; it does not move money.
+    @PostMapping("/advances/refund")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Void> refundAdvance(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                              @Valid @RequestBody AdvanceRefundRequest request) {
+        advanceService.recordRefund(principal.societyId(), request.getFlatId(), request.getAmountPaise(),
+                request.getNote(), principal.userId());
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/ledger/trial-balance")

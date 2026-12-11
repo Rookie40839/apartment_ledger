@@ -1,7 +1,11 @@
 package com.apartmentledger.accounting.repository;
 
 import com.apartmentledger.accounting.entity.Bill;
+import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
 import java.time.LocalDate;
 import java.util.List;
@@ -16,4 +20,8 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
     Optional<Bill> findByFlatIdAndBillingMonthAndBillType(UUID flatId, LocalDate billingMonth, String billType);
     List<Bill> findBySocietyIdAndStatus(UUID societyId, String status);
     List<Bill> findBySocietyIdAndStatusIn(UUID societyId, List<String> statuses);
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select b from Bill b where b.id = :id")
+    Optional<Bill> findByIdForUpdate(@Param("id") UUID id);
 }
