@@ -80,8 +80,10 @@ public class BillingService {
                 amount = flatConfig.get().getCustomAmountPaise();
             }
 
-            String aptCode = residentRepository.findByFlatId(flat.getId()).stream()
-                    .map(Resident::getAptCode).findFirst().orElse("UNASSIGNED");
+            List<Resident> activeResidents = residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE");
+            String aptCode = activeResidents.stream().map(Resident::getAptCode).findFirst()
+                    .or(() -> residentRepository.findByFlatId(flat.getId()).stream().map(Resident::getAptCode).findFirst())
+                    .orElse("UNASSIGNED");
 
             Bill bill = new Bill();
             bill.setSocietyId(request.getSocietyId());
@@ -127,7 +129,7 @@ public class BillingService {
             // Spend any credit the flat already holds against the new bill.
             advanceService.applyAdvanceToBill(request.getSocietyId(), savedBill.getId(), adminId);
 
-            residentRepository.findByFlatId(flat.getId()).stream().findFirst().ifPresent(resident -> {
+            activeResidents.forEach(resident -> {
                 eventPublisher.publishEvent(new com.apartmentledger.accounting.event.BillGeneratedEvent(
                     request.getSocietyId(),
                     resident.getId(),

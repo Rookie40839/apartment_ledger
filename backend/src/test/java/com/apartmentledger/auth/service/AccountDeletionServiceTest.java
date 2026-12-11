@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Resident;
@@ -34,6 +35,7 @@ class AccountDeletionServiceTest {
     @Mock private RefreshTokenRepository refreshTokenRepository;
     @Mock private com.apartmentledger.operations.repository.DeviceTokenRepository deviceTokenRepository;
     @Mock private PaymentRepository paymentRepository;
+    @Mock private PaymentOrderRepository paymentOrderRepository;
     @Mock private PasswordEncoder passwordEncoder;
     @InjectMocks private AccountDeletionService service;
 
@@ -74,8 +76,6 @@ class AccountDeletionServiceTest {
         when(residentRepository.findById(r.getId())).thenReturn(Optional.of(r));
         when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
         when(passwordEncoder.encode(anyString())).thenReturn("random-hash");
-        when(paymentRepository.existsByFlatIdAndStatusAndCreatedAtAfter(eq(r.getFlatId()), eq("PENDING"), any(ZonedDateTime.class)))
-                .thenReturn(false);
 
         service.deleteAccount(r.getId(), "RESIDENT", "pw");
 
@@ -106,18 +106,49 @@ class AccountDeletionServiceTest {
         verify(refreshTokenRepository, never()).revokeAllByUserId(any());
     }
 
+    /** The order repository answers like the database would for one order created at {@code createdAt}. */
+    private void openOrderCreatedAt(Resident r, ZonedDateTime createdAt) {
+        when(paymentOrderRepository.existsByFlatIdAndStatusAndCreatedAtAfter(eq(r.getFlatId()), eq("CREATED"), any(ZonedDateTime.class)))
+                .thenAnswer(i -> createdAt.isAfter(i.getArgument(2)));
+    }
+
     @Test
-    void residentWithPaymentInFlightIsBlocked() {
+    void residentWithRecentOpenOrderIsBlocked() {
         Resident r = resident("ACTIVE");
         when(residentRepository.findById(r.getId())).thenReturn(Optional.of(r));
         when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
-        when(paymentRepository.existsByFlatIdAndStatusAndCreatedAtAfter(eq(r.getFlatId()), eq("PENDING"), any(ZonedDateTime.class)))
-                .thenReturn(true);
+        openOrderCreatedAt(r, ZonedDateTime.now().minusMinutes(10));
 
         BadRequestException e = assertThrows(BadRequestException.class,
                 () -> service.deleteAccount(r.getId(), "RESIDENT", "pw"));
 
         assertTrue(e.getMessage().contains("payment"));
+        verify(residentRepository, never()).save(any());
+    }
+
+    @Test
+    void residentWithOldOpenOrderCanDelete() {
+        Resident r = resident("ACTIVE");
+        when(residentRepository.findById(r.getId())).thenReturn(Optional.of(r));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+        when(passwordEncoder.encode(anyString())).thenReturn("random-hash");
+        openOrderCreatedAt(r, ZonedDateTime.now().minusMinutes(45));
+
+        service.deleteAccount(r.getId(), "RESIDENT", "pw");
+
+        assertEquals("INACTIVE", r.getStatus());
+    }
+
+    @Test
+    void residentWithPaymentConfirmedMomentsAgoIsBlocked() {
+        Resident r = resident("ACTIVE");
+        when(residentRepository.findById(r.getId())).thenReturn(Optional.of(r));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+        ZonedDateTime confirmedAt = ZonedDateTime.now().minusMinutes(2);
+        when(paymentRepository.existsByFlatIdAndStatusAndCreatedAtAfter(eq(r.getFlatId()), eq("CONFIRMED"), any(ZonedDateTime.class)))
+                .thenAnswer(i -> confirmedAt.isAfter(i.getArgument(2)));
+
+        assertThrows(BadRequestException.class, () -> service.deleteAccount(r.getId(), "RESIDENT", "pw"));
         verify(residentRepository, never()).save(any());
     }
 

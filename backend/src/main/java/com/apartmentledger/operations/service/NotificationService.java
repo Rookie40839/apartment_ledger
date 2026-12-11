@@ -1,5 +1,7 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.auth.entity.Resident;
+import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.entity.Notification;
 import com.apartmentledger.operations.repository.NotificationRepository;
@@ -24,6 +26,7 @@ public class NotificationService {
     private final NotificationRepository notificationRepository;
     private final SesEmailService sesEmailService;
     private final PushService pushService;
+    private final ResidentRepository residentRepository;
 
     @Transactional
     public void sendNotification(UUID societyId, UUID userId, String userType, String type, String title, String body, String link, String email) {
@@ -49,6 +52,19 @@ public class NotificationService {
                 log.error("Failed to send email to {}", email, e);
             }
         }
+    }
+
+    /**
+     * Society-wide announcement (notice, meeting, poll): one notification per ACTIVE resident.
+     * Inactive (moved-out or deleted) residents are not told. Returns the number notified.
+     */
+    @Transactional
+    public int notifyActiveResidents(UUID societyId, String type, String title, String body, String link) {
+        List<Resident> residents = residentRepository.findBySocietyIdAndStatus(societyId, "ACTIVE");
+        for (Resident resident : residents) {
+            sendNotification(societyId, resident.getId(), "RESIDENT", type, title, body, link, null);
+        }
+        return residents.size();
     }
 
     /** Push only once the notification row is committed, so a rollback never sends a phantom alert. */

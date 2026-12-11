@@ -24,5 +24,7 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
     java.util.List<Resident> findBySocietyId(UUID societyId);
 
+    java.util.List<Resident> findBySocietyIdAndStatus(UUID societyId, String status);
+
     long countBySocietyIdAndStatus(UUID societyId, String status);
 }

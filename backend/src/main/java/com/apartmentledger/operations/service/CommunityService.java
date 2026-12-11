@@ -38,17 +38,12 @@ public class CommunityService {
         notice.setArchived(false);
         Notice saved = noticeRepository.save(notice);
 
-        // Notify all residents (simple approach, send to everyone in society)
-        // A real app might fetch all resident IDs and send bulk notifications
-        notificationService.sendNotification(
+        notificationService.notifyActiveResidents(
                 notice.getSocietyId(),
-                null, // null could mean broadcast to society
-                "RESIDENT",
                 "NEW_NOTICE",
                 "New Notice: " + notice.getTitle(),
                 notice.getBody(),
-                "/community/notices/" + saved.getId(),
-                null
+                "/community/notices/" + saved.getId()
         );
 
         return saved;
@@ -117,15 +112,12 @@ public class CommunityService {
         meeting.setScheduledBy(adminId);
         Meeting saved = meetingRepository.save(meeting);
 
-        notificationService.sendNotification(
+        notificationService.notifyActiveResidents(
                 meeting.getSocietyId(),
-                null, 
-                "RESIDENT",
                 "NEW_MEETING",
                 "Meeting Scheduled: " + meeting.getTitle(),
                 "Scheduled for: " + meeting.getScheduledAt(),
-                "/community/meetings/" + saved.getId(),
-                null
+                "/community/meetings/" + saved.getId()
         );
 
         return saved;

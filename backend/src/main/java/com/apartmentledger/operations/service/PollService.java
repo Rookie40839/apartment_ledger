@@ -106,9 +106,9 @@ public class PollService {
             saved.add(optionRepository.save(o));
         }
 
-        notificationService.sendNotification(societyId, null, "RESIDENT", "NEW_POLL",
+        notificationService.notifyActiveResidents(societyId, "NEW_POLL",
                 "New poll: " + title, description.isEmpty() ? "Cast your vote." : description,
-                "/community/polls/" + poll.getId(), null);
+                "/community/polls/" + poll.getId());
 
         return toView(poll, saved, true, false, OffsetDateTime.now());
     }

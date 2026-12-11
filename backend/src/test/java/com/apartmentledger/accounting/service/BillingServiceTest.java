@@ -24,6 +24,8 @@ import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 @ExtendWith(MockitoExtension.class)
@@ -152,6 +154,80 @@ public class BillingServiceTest {
         assertEquals(0L, realAdvance.balance(societyId, flat.getId()));
         assertEquals(2, ledger.stream().filter(e -> "ADVANCE_APPLIED".equals(e.getReferenceType())).count());
         assertTrue(realLedger.getBalanceSheet(societyId).balanced());
+    }
+
+    @Test
+    void generateBills_notifiesEveryActiveResidentOfTheFlat_notInactive() {
+        BillingConfig config = new BillingConfig();
+        config.setSocietyId(societyId);
+        config.setDefaultMaintenancePaise(500000L);
+        config.setDueDayOfMonth(10);
+        Flat flat = new Flat();
+        flat.setId(UUID.randomUUID());
+        flat.setSocietyId(societyId);
+
+        // Inactive resident first, as findByFlatId(..).findFirst() used to pick it.
+        com.apartmentledger.auth.entity.Resident gone = resident(flat.getId(), "INACTIVE", "OLD-01");
+        com.apartmentledger.auth.entity.Resident a = resident(flat.getId(), "ACTIVE", "A-101");
+        com.apartmentledger.auth.entity.Resident b = resident(flat.getId(), "ACTIVE", "A-101");
+        List<com.apartmentledger.auth.entity.Resident> residents = List.of(gone, a, b);
+        lenient().when(residentRepository.findByFlatId(flat.getId())).thenReturn(residents);
+        when(residentRepository.findByFlatIdAndStatus(eq(flat.getId()), anyString())).thenAnswer(i -> residents.stream()
+                .filter(r -> r.getStatus().equals(i.getArgument(1))).toList());
+
+        GenerateBillsRequest request = new GenerateBillsRequest();
+        request.setSocietyId(societyId);
+        request.setBillingMonth(LocalDate.of(2026, 12, 1));
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
+        when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(flat));
+        when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArguments()[0]);
+
+        var result = billingService.generateBills(request, UUID.randomUUID());
+
+        org.mockito.ArgumentCaptor<Object> events = org.mockito.ArgumentCaptor.forClass(Object.class);
+        verify(eventPublisher, times(2)).publishEvent(events.capture());
+        List<UUID> notified = events.getAllValues().stream()
+                .map(e -> ((com.apartmentledger.accounting.event.BillGeneratedEvent) e).residentId()).toList();
+        assertEquals(List.of(a.getId(), b.getId()), notified);
+        assertEquals("A-101", result.bills().get(0).getAptCode(), "apt code comes from an active resident");
+    }
+
+    @Test
+    void generateBills_aptCodeFallsBackToAnyResidentThenUnassigned() {
+        BillingConfig config = new BillingConfig();
+        config.setSocietyId(societyId);
+        config.setDefaultMaintenancePaise(500000L);
+        config.setDueDayOfMonth(10);
+        Flat withFormer = new Flat();
+        withFormer.setId(UUID.randomUUID());
+        Flat empty = new Flat();
+        empty.setId(UUID.randomUUID());
+        when(residentRepository.findByFlatIdAndStatus(any(), eq("ACTIVE"))).thenReturn(List.of());
+        when(residentRepository.findByFlatId(withFormer.getId()))
+                .thenReturn(List.of(resident(withFormer.getId(), "INACTIVE", "B-202")));
+        when(residentRepository.findByFlatId(empty.getId())).thenReturn(List.of());
+        GenerateBillsRequest request = new GenerateBillsRequest();
+        request.setSocietyId(societyId);
+        request.setBillingMonth(LocalDate.of(2026, 12, 1));
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
+        when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(withFormer, empty));
+        when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArguments()[0]);
+
+        var bills = billingService.generateBills(request, UUID.randomUUID()).bills();
+
+        assertEquals("B-202", bills.get(0).getAptCode());
+        assertEquals("UNASSIGNED", bills.get(1).getAptCode());
+        verify(eventPublisher, never()).publishEvent(any());
+    }
+
+    private static com.apartmentledger.auth.entity.Resident resident(UUID flatId, String status, String aptCode) {
+        com.apartmentledger.auth.entity.Resident r = new com.apartmentledger.auth.entity.Resident();
+        r.setId(UUID.randomUUID());
+        r.setFlatId(flatId);
+        r.setStatus(status);
+        r.setAptCode(aptCode);
+        r.setEmail(UUID.randomUUID() + "@example.com");
+        return r;
     }
 
     @Test

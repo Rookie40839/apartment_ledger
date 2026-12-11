@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Resident;
@@ -37,7 +38,10 @@ public class AccountDeletionService {
     public static final String DELETED_EMAIL_DOMAIN = "@deleted.invalid";
     static final String DELETED_NAME = "Deleted user";
     static final String DELETED_MOBILE = "deleted";
-    private static final long IN_FLIGHT_PAYMENT_HOURS = 24;
+    /** Razorpay checkout window: an order created this recently may still be paid. */
+    private static final long OPEN_ORDER_MINUTES = 30;
+    /** A payment confirmed this recently may still be sending receipts and notifications. */
+    private static final long RECENT_PAYMENT_MINUTES = 5;
     private static final List<String> MANAGING_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
     private final AdminRepository adminRepository;
@@ -45,6 +49,7 @@ public class AccountDeletionService {
     private final RefreshTokenRepository refreshTokenRepository;
     private final com.apartmentledger.operations.repository.DeviceTokenRepository deviceTokenRepository;
     private final PaymentRepository paymentRepository;
+    private final PaymentOrderRepository paymentOrderRepository;
     private final PasswordEncoder passwordEncoder;
 
     @Auditable(module = "ACCOUNT", action = "DELETE_ACCOUNT")
@@ -86,8 +91,11 @@ public class AccountDeletionService {
         if (!"ACTIVE".equals(resident.getStatus())) {
             throw new BadRequestException("This account is already closed");
         }
-        if (paymentRepository.existsByFlatIdAndStatusAndCreatedAtAfter(
-                resident.getFlatId(), "PENDING", ZonedDateTime.now().minusHours(IN_FLIGHT_PAYMENT_HOURS))) {
+        ZonedDateTime now = ZonedDateTime.now();
+        if (paymentOrderRepository.existsByFlatIdAndStatusAndCreatedAtAfter(
+                    resident.getFlatId(), "CREATED", now.minusMinutes(OPEN_ORDER_MINUTES))
+                || paymentRepository.existsByFlatIdAndStatusAndCreatedAtAfter(
+                    resident.getFlatId(), "CONFIRMED", now.minusMinutes(RECENT_PAYMENT_MINUTES))) {
             throw new BadRequestException(
                     "A payment for your flat is still being confirmed. Try again once it has completed.");
         }

@@ -3,6 +3,8 @@ package com.apartmentledger.auth.service;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.Flat;
 import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.auth.repository.RefreshTokenRepository;
+import com.apartmentledger.operations.repository.DeviceTokenRepository;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.exception.*;
 import lombok.RequiredArgsConstructor;
@@ -24,6 +26,8 @@ public class FlatService {
 
     private final FlatRepository flatRepository;
     private final ResidentRepository residentRepository;
+    private final RefreshTokenRepository refreshTokenRepository;
+    private final DeviceTokenRepository deviceTokenRepository;
 
     /**
      * Create a new flat in the society.
@@ -110,11 +114,15 @@ public class FlatService {
                 .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
 
         if (!resident.getSocietyId().equals(societyId) || !resident.getFlatId().equals(flatId)) {
-            throw new UnauthorizedException("Resident mismatch for flat/society");
+            // 403, not 401: a 401 makes the app treat the admin's session as expired.
+            throw new ForbiddenException("Resident does not belong to this flat");
         }
 
         resident.setStatus("INACTIVE");
         residentRepository.save(resident);
+        // A moved-out resident must not stay signed in or keep getting the society's pushes.
+        refreshTokenRepository.revokeAllByUserId(residentId);
+        deviceTokenRepository.deleteAllByUserId(residentId);
 
         log.info("Resident {} deactivated in flat {}", residentId, flatId);
     }

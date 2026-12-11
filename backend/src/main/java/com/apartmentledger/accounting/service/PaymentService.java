@@ -127,17 +127,8 @@ public class PaymentService {
                 adminId
         );
 
-        residentRepository.findByFlatId(savedPayment.getFlatId()).stream().findFirst().ifPresent(resident -> {
-            eventPublisher.publishEvent(new com.apartmentledger.accounting.event.PaymentReceivedEvent(
-                    savedPayment.getSocietyId(),
-                    resident.getId(),
-                    resident.getEmail(),
-                    savedPayment.getAptCode(),
-                    savedPayment.getAmountPaise(),
-                    savedPayment.getReferenceId(),
-                    savedPayment.getId()
-            ));
-        });
+        publishPaymentReceived(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(),
+                savedPayment.getAmountPaise(), savedPayment.getReferenceId(), savedPayment.getId());
 
         return savedPayment;
     }

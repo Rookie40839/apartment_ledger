@@ -151,7 +151,7 @@ class PollServiceTest {
         PollView v = service.create(societyId, admin, new CreatePollRequest("Colour", " ", null, List.of("Blue", "Green", "")));
         assertEquals(List.of("Blue", "Green"), v.options().stream().map(PollView.Option::text).toList());
         assertNotNull(v.totalVotes(), "committee sees results");
-        verify(notificationService).sendNotification(eq(societyId), isNull(), eq("RESIDENT"), eq("NEW_POLL"), any(), any(), any(), isNull());
+        verify(notificationService).notifyActiveResidents(eq(societyId), eq("NEW_POLL"), any(), any(), any());
     }
 
     @Test
