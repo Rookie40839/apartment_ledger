@@ -36,6 +36,7 @@ class ComplaintAssignmentTest {
     @Mock S3StorageService s3StorageService;
     @Mock NotificationService notificationService;
     @Mock AdminRepository adminRepository;
+    @Mock com.apartmentledger.auth.repository.ResidentRepository residentRepository;
 
     ComplaintService service;
     UUID societyId = UUID.randomUUID();
@@ -47,7 +48,7 @@ class ComplaintAssignmentTest {
     @BeforeEach
     void setUp() {
         service = new ComplaintService(complaintRepository, categoryRepository, timelineRepository,
-                attachmentRepository, s3StorageService, notificationService, adminRepository);
+                attachmentRepository, s3StorageService, notificationService, adminRepository, residentRepository);
         complaint = new Complaint();
         complaint.setId(complaintId);
         complaint.setSocietyId(societyId);

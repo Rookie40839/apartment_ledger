@@ -57,6 +57,7 @@ function App() {
             <Route path="/admin/settings" element={<AdminSettings />} />
             <Route path="/admin/audit" element={<AdminAuditLog />} />
             <Route path="/admin/helpdesk" element={<AdminHelpdesk />} />
+            <Route path="/admin/helpdesk/:complaintId" element={<AdminHelpdesk />} />
             <Route path="/admin/documents" element={<AdminDocuments />} />
           </Route>
         </Route>

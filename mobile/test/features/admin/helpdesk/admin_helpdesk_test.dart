@@ -19,12 +19,16 @@ void main() {
   group('nextStatuses', () {
     List<String> codes(String s) => [for (final (code, _) in nextStatuses(s)) code];
 
-    test('a closed complaint can only be reopened', () {
-      expect(codes('CLOSED'), ['REOPEN']);
+    test('offers exactly the server-allowed transitions', () {
+      expect(codes('OPEN').toSet(), {'IN_PROGRESS', 'RESOLVED', 'CLOSED'});
+      expect(codes('IN_PROGRESS').toSet(), {'RESOLVED', 'CLOSED', 'OPEN'});
+      expect(codes('RESOLVED').toSet(), {'CLOSED', 'OPEN'});
+      expect(codes('CLOSED'), ['OPEN']);
     });
-    test('open and in-progress cannot be reopened', () {
-      expect(codes('OPEN'), isNot(contains('REOPEN')));
-      expect(codes('IN_PROGRESS'), isNot(contains('REOPEN')));
+    test('only sends real status values, never REOPEN', () {
+      for (final s in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']) {
+        expect(codes(s), isNot(contains('REOPEN')));
+      }
     });
     test('never offers the status it is already in', () {
       for (final s in ['OPEN', 'IN_PROGRESS', 'RESOLVED', 'CLOSED']) {
