@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.config.rls.TestScopes;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.service.LedgerService;
@@ -30,7 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-public class BillingRollbackIT {
+public class BillingRollbackIT extends com.apartmentledger.support.PostgresRedisIT {
 
     @Autowired
     private MockMvc mockMvc;
@@ -45,13 +46,16 @@ public class BillingRollbackIT {
     private BillRepository billRepository;
 
     @Autowired
+    private com.apartmentledger.accounting.repository.BillingConfigRepository billingConfigRepository;
+
+    @Autowired
     private JwtService jwtService;
 
     @MockBean
     private LedgerService ledgerService;
 
     @Test
-    void generateBills_whenLedgerFails_returns5xxAndRollsBackBills() throws Exception {
+    void generateBills_whenLedgerFails_returnsErrorAndRollsBackBills() throws Exception {
         Society society = Society.builder()
                 .name("Rollback Test Society " + UUID.randomUUID())
                 .aptCodePrefix(UUID.randomUUID().toString().replace("-", "").substring(0, 3).toUpperCase())
@@ -67,7 +71,9 @@ public class BillingRollbackIT {
                 .flatCountApprox(1)
                 .status("ACTIVE")
                 .build();
-        society = societyRepository.save(society);
+        final Society unsaved = society;
+        society = TestScopes.asSystem(() -> societyRepository.save(unsaved));
+        final UUID societyId = society.getId();
 
         Flat flat = Flat.builder()
                 .societyId(society.getId())
@@ -76,7 +82,13 @@ public class BillingRollbackIT {
                 .floor(1)
                 .status("OCCUPIED")
                 .build();
-        flatRepository.save(flat);
+        TestScopes.asSystem(() -> flatRepository.save(flat));
+
+        // Generation refuses to run without a billing config, which would make this a 400.
+        com.apartmentledger.accounting.entity.BillingConfig config = new com.apartmentledger.accounting.entity.BillingConfig();
+        config.setSocietyId(societyId);
+        config.setDefaultMaintenancePaise(250000L);
+        TestScopes.asSystem(() -> billingConfigRepository.save(config));
 
         when(ledgerService.recordEntry(any(), any(), any(), any(), any(), any(), any(), any(), any(), any()))
                 .thenThrow(new DataIntegrityViolationException("Simulated le_account_type_check failure"));
@@ -97,9 +109,9 @@ public class BillingRollbackIT {
                         .content("{\"societyId\":\"" + society.getId()
                                 + "\",\"billingMonth\":\"" + testMonth
                                 + "\",\"description\":\"Rollback test\"}"))
-                .andExpect(status().is5xxServerError());
+                .andExpect(status().isConflict()); // DataIntegrityViolationException maps to 409 (F9)
 
-        List<Bill> persisted = billRepository.findBySocietyIdOrderByBillingMonthDesc(society.getId());
+        List<Bill> persisted = TestScopes.asSystem(() -> billRepository.findBySocietyIdOrderByBillingMonthDesc(societyId));
         assertEquals(0, persisted.size(), "Expected zero bills persisted after ledger failure");
     }
 }

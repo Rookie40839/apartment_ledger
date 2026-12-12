@@ -56,6 +56,9 @@ public class ResidentIsolationIT {
     private PdfReceiptService pdfReceiptService;
 
     @MockBean
+    private com.apartmentledger.accounting.service.AdvanceService advanceService;
+
+    @MockBean
     private ResidentRepository residentRepository;
 
     @MockBean
