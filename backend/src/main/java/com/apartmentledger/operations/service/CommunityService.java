@@ -1,6 +1,7 @@
 package com.apartmentledger.operations.service;
 
 import com.apartmentledger.common.audit.Auditable;
+import com.apartmentledger.common.exception.ConflictException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.entity.*;
 import com.apartmentledger.operations.repository.*;
@@ -164,7 +165,7 @@ public class CommunityService {
                 .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
         
         if (discussion.isClosed()) {
-            throw new IllegalStateException("Discussion is closed");
+            throw new ConflictException("Discussion is closed");
         }
 
         reply.setAuthorId(authorId);

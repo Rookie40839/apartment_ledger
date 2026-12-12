@@ -5,6 +5,7 @@ import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.ExpenseRepository;
 import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.ConflictException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -149,7 +150,7 @@ public class ExpenseService {
         }
 
         if (expense.getDeleted()) {
-            throw new IllegalStateException("Expense is already deleted");
+            throw new ConflictException("Expense is already deleted");
         }
 
         expense.setDeleted(true);

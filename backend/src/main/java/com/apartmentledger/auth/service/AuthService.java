@@ -67,11 +67,12 @@ public class AuthService {
         var adminOpt = adminRepository.findByEmail(email);
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
-            if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
-            }
             if (!credentialOk.test(admin.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
+            }
+            // Checked after the password, so a wrong password never reveals that the account exists.
+            if (!"ACTIVE".equals(admin.getStatus())) {
+                throw new ForbiddenException("Account is inactive");
             }
             return generateTokenPair(admin.getId(), admin.getSocietyId(),
                     List.of(admin.getRole()), "ADMIN", null);
@@ -81,11 +82,12 @@ public class AuthService {
         var residentOpt = residentRepository.findByEmail(email);
         if (residentOpt.isPresent()) {
             Resident resident = residentOpt.get();
-            if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
-            }
             if (!credentialOk.test(resident.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
+            }
+            // Checked after the password, so a wrong password never reveals that the account exists.
+            if (!"ACTIVE".equals(resident.getStatus())) {
+                throw new ForbiddenException("Account is inactive");
             }
             return generateTokenPair(resident.getId(), resident.getSocietyId(),
                     List.of("RESIDENT"), "RESIDENT", resident.getFlatId());
@@ -142,7 +144,7 @@ public class AuthService {
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
             if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             admin.setPasswordHash(newHash);
             adminRepository.save(admin);
@@ -153,7 +155,7 @@ public class AuthService {
         if (residentOpt.isPresent()) {
             Resident resident = residentOpt.get();
             if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             resident.setPasswordHash(newHash);
             residentRepository.save(resident);
@@ -215,7 +217,7 @@ public class AuthService {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
             if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             societyId = admin.getSocietyId();
             roles = List.of(admin.getRole());
@@ -224,7 +226,7 @@ public class AuthService {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
             if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             societyId = resident.getSocietyId();
             roles = List.of("RESIDENT");

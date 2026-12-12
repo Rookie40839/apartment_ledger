@@ -74,6 +74,21 @@ void main() {
     expect(expired, 1);
   });
 
+  // The server answers a refresh for a deactivated account with 403 (not 401), and a malformed
+  // or unknown token with 400. Both mean the session is over, exactly like a 401.
+  for (final status in [403, 400]) {
+    test('a refresh rejected with $status signs out like a 401', () async {
+      final adapter = FakeAdapter((o) => api(o, refresh: () => FakeResponse(status, '{"message":"Account is inactive"}')));
+      final client = build(adapter);
+
+      await expectLater(client.dio.get<dynamic>('/bills'), throwsA(isA<DioException>()));
+
+      expect(await store.read(), isNull);
+      expect(expired, 1);
+      expect(adapter.count('/bills'), 1, reason: 'the original request is not retried');
+    });
+  }
+
   test('login is never retried or refreshed', () async {
     final adapter = FakeAdapter((o) => FakeResponse(401, '{"message":"Invalid credentials"}'));
     final client = build(adapter);

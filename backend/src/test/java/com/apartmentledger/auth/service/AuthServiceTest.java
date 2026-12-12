@@ -8,6 +8,7 @@ import com.apartmentledger.auth.repository.RefreshTokenRepository;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.ForbiddenException;
 import com.apartmentledger.common.exception.UnauthorizedException;
 import com.apartmentledger.config.security.JwtService;
 import com.apartmentledger.operations.service.SesEmailService;
@@ -159,7 +160,41 @@ class AuthServiceTest {
         when(refreshTokenRepository.findByTokenHash(HashUtils.sha256("tok"))).thenReturn(Optional.of(stored));
         when(adminRepository.findById(a.getId())).thenReturn(Optional.of(a));
 
-        assertThrows(UnauthorizedException.class,
+        // The token itself is fine; the account is not allowed in. 403, and both clients sign out on it.
+        assertThrows(ForbiddenException.class,
                 () -> service.refreshToken(new RefreshTokenRequest("tok")));
     }
+
+    @Test
+    void loginToAnInactiveAccountWithTheRightPasswordIsForbidden() {
+        Admin a = admin("INACTIVE");
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("right", "old-hash")).thenReturn(true);
+
+        assertThrows(ForbiddenException.class, () -> service.login(new LoginRequest("a@x.com", "right")));
+    }
+
+    @Test
+    void wrongPasswordOnAnInactiveAccountLooksLikeAnyWrongPassword() {
+        Admin a = admin("INACTIVE");
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("wrong", "old-hash")).thenReturn(false);
+
+        UnauthorizedException ex = assertThrows(UnauthorizedException.class,
+                () -> service.login(new LoginRequest("a@x.com", "wrong")));
+        assertEquals("Invalid credentials", ex.getMessage());
+    }
+
+    @Test
+    void resetPasswordForAnInactiveAccountIsForbiddenAndChangesNothing() {
+        Admin a = admin("INACTIVE");
+        when(otpService.verifyOtp("a@x.com", "RESET_PASSWORD", "123456")).thenReturn(true);
+        when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(a));
+
+        assertThrows(ForbiddenException.class,
+                () -> service.resetPassword(new ResetPasswordRequest("a@x.com", "123456", "newpassword1")));
+        assertEquals("old-hash", a.getPasswordHash());
+        verify(refreshTokenRepository, never()).revokeAllByUserId(any());
+    }
+
 }

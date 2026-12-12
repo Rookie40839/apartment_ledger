@@ -7,6 +7,7 @@ import com.apartmentledger.accounting.dto.TrialBalanceResponse;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.common.AppTime;
+import com.apartmentledger.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -36,7 +37,7 @@ public class LedgerService {
             String entryType, Long amountPaise, String description,
             String referenceType, UUID referenceId, UUID createdBy) {
         if (amountPaise <= 0) {
-            throw new IllegalArgumentException("Ledger entry amount must be greater than zero");
+            throw new BadRequestException("Ledger entry amount must be greater than zero");
         }
 
         LedgerEntry entry = new LedgerEntry();

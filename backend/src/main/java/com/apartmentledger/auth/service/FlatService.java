@@ -92,7 +92,8 @@ public class FlatService {
         Flat flat = flatRepository.findById(flatId)
                 .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
         if (!flat.getSocietyId().equals(societyId)) {
-            throw new UnauthorizedException("Flat does not belong to this society");
+            // Same answer as a missing flat, and what row-level security gives: never confirm the id exists.
+            throw new ResourceNotFoundException("Flat not found");
         }
 
         flat.setBlock(request.block());
