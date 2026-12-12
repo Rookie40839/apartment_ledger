@@ -158,11 +158,18 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
   final _mobile = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  late final MobileVerification _verification = MobileVerification(ref.read(phoneVerifierProvider));
+  // Created in initState, not lazily: a lazy first read in dispose() would use ref after disposal.
+  late final MobileVerification _verification;
   bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   bool _busy = false;
   bool _done = false;
   String? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _verification = MobileVerification(ref.read(phoneVerifierProvider));
+  }
 
   @override
   void dispose() {
@@ -256,7 +263,8 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
   final _mobile = TextEditingController();
   final _password = TextEditingController();
   final _confirm = TextEditingController();
-  late final MobileVerification _verification = MobileVerification(ref.read(phoneVerifierProvider));
+  // Created in initState, not lazily: a lazy first read in dispose() would use ref after disposal.
+  late final MobileVerification _verification;
   bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   String _ownershipType = 'OWNER';
   DateTime? _moveIn;
@@ -267,6 +275,12 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
   bool _busy = false;
   String? _error;
   ResidentRegistered? _done;
+
+  @override
+  void initState() {
+    super.initState();
+    _verification = MobileVerification(ref.read(phoneVerifierProvider));
+  }
 
   @override
   void dispose() {

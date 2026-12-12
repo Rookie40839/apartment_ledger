@@ -53,37 +53,60 @@ Future<List<String>?> promptFields(
   required List<String> labels,
   List<int> maxLines = const [],
   String confirm = 'Save',
-}) async {
-  final controllers = [for (final _ in labels) TextEditingController()];
-  final result = await showDialog<List<String>>(
-    context: context,
-    builder: (ctx) => AlertDialog(
-      title: Text(title),
+}) =>
+    showDialog<List<String>>(
+      context: context,
+      builder: (_) => _FieldsDialog(title: title, labels: labels, maxLines: maxLines, confirm: confirm),
+    );
+
+/// Owns its controllers so they are disposed only when the dialog is gone, not while its
+/// closing animation is still drawing the fields.
+class _FieldsDialog extends StatefulWidget {
+  const _FieldsDialog({required this.title, required this.labels, required this.maxLines, required this.confirm});
+  final String title;
+  final List<String> labels;
+  final List<int> maxLines;
+  final String confirm;
+  @override
+  State<_FieldsDialog> createState() => _FieldsDialogState();
+}
+
+class _FieldsDialogState extends State<_FieldsDialog> {
+  late final _controllers = [for (final _ in widget.labels) TextEditingController()];
+
+  @override
+  void dispose() {
+    for (final c in _controllers) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AlertDialog(
+      title: Text(widget.title),
       content: SingleChildScrollView(
         child: Column(mainAxisSize: MainAxisSize.min, children: [
-          for (var i = 0; i < labels.length; i++)
+          for (var i = 0; i < widget.labels.length; i++)
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: TextField(
-                controller: controllers[i],
+                controller: _controllers[i],
                 minLines: 1,
-                maxLines: i < maxLines.length ? maxLines[i] : 1,
-                decoration: InputDecoration(labelText: labels[i]),
+                maxLines: i < widget.maxLines.length ? widget.maxLines[i] : 1,
+                decoration: InputDecoration(labelText: widget.labels[i]),
               ),
             ),
         ]),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
-          onPressed: () => Navigator.pop(ctx, [for (final c in controllers) c.text.trim()]),
-          child: Text(confirm),
+          onPressed: () => Navigator.pop(context, [for (final c in _controllers) c.text.trim()]),
+          child: Text(widget.confirm),
         ),
       ],
-    ),
-  );
-  for (final c in controllers) {
-    c.dispose();
+    );
   }
-  return result;
 }
