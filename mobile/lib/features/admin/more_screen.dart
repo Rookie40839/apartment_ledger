@@ -58,6 +58,11 @@ class MoreScreen extends ConsumerWidget {
         ),
         const Divider(),
         ListTile(
+          leading: const Icon(Icons.password),
+          title: const Text('Change password'),
+          onTap: () => context.go('/admin/change-password'),
+        ),
+        ListTile(
           leading: const Icon(Icons.person_off_outlined),
           title: const Text('Delete account'),
           onTap: () => context.go('/admin/delete-account'),

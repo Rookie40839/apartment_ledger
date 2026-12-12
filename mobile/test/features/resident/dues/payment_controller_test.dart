@@ -43,6 +43,8 @@ class _Repo implements DuesRepository {
   Future<List<LedgerEntry>> ledger() async => [];
   @override
   Future<Uint8List> receipt(String paymentId) async => Uint8List(0);
+  @override
+  Future<int> advanceBalance() async => 0;
 }
 
 class _Launcher implements CheckoutLauncher {

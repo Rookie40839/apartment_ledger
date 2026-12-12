@@ -29,6 +29,15 @@ abstract class BillingRepository {
     String? notes,
   });
   Future<Uint8List> receipt(String paymentId);
+
+  /// Offline payments the server held back as possible duplicates.
+  Future<List<Payment>> flaggedPayments();
+
+  /// Applies a flagged payment like a normal offline payment.
+  Future<void> confirmPayment(String paymentId);
+
+  /// Marks a flagged payment FAILED. [note] is required.
+  Future<void> rejectPayment(String paymentId, String note);
 }
 
 class DioBillingRepository implements BillingRepository {
@@ -96,6 +105,16 @@ class DioBillingRepository implements BillingRepository {
           }));
 
   @override
+  Future<List<Payment>> flaggedPayments() => _list('/payments/flagged', Payment.fromJson);
+
+  @override
+  Future<void> confirmPayment(String id) => _run(() => _dio.post<void>('$_base/payments/$id/confirm'));
+
+  @override
+  Future<void> rejectPayment(String id, String note) =>
+      _run(() => _dio.post<void>('$_base/payments/$id/reject', data: {'note': note}));
+
+  @override
   Future<Uint8List> receipt(String id) => _run(() async {
         final res = await _dio.get<List<int>>(
           '$_base/payments/$id/receipt',
@@ -110,5 +129,7 @@ final billingRepositoryProvider =
 
 final adminBillsProvider =
     FutureProvider.autoDispose<List<Bill>>((ref) => ref.watch(billingRepositoryProvider).bills());
+final flaggedPaymentsProvider =
+    FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).flaggedPayments());
 final adminPaymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).payments());

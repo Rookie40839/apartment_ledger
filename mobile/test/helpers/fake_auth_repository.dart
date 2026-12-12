@@ -39,6 +39,15 @@ class FakeAuthRepository implements AuthRepository {
   }
 
   final List<String> deletedWith = [];
+  final List<(String, String)> passwordChanges = [];
+  Tokens? changePasswordResult;
+
+  @override
+  Future<Tokens> changePassword(String currentPassword, String newPassword) async {
+    if (failWith != null) throw failWith!;
+    passwordChanges.add((currentPassword, newPassword));
+    return changePasswordResult!;
+  }
 
   @override
   Future<void> deleteAccount(String password) async {

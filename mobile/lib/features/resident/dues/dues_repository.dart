@@ -60,6 +60,8 @@ class Payment {
     this.paymentMethod,
     this.paymentDate,
     this.aptCode,
+    this.referenceId,
+    this.notes,
   });
 
   final String id;
@@ -69,6 +71,8 @@ class Payment {
   final String? paymentMethod;
   final String? paymentDate;
   final String? aptCode;
+  final String? referenceId;
+  final String? notes;
 
   bool get hasReceipt => status == 'CONFIRMED';
 
@@ -80,6 +84,8 @@ class Payment {
         paymentMethod: jsonStrOrNull(j, 'paymentMethod'),
         paymentDate: jsonStrOrNull(j, 'paymentDate'),
         aptCode: jsonStrOrNull(j, 'aptCode'),
+        referenceId: jsonStrOrNull(j, 'referenceId'),
+        notes: jsonStrOrNull(j, 'notes'),
       );
 }
 
@@ -151,6 +157,9 @@ abstract class DuesRepository {
   Future<List<LedgerEntry>> ledger();
   Future<RazorpayOrder> createOrder(String billId);
   Future<Uint8List> receipt(String paymentId);
+
+  /// The flat's credit with the society (RESIDENT_ADVANCE), in paise. 0 when there is none.
+  Future<int> advanceBalance();
 }
 
 class DioDuesRepository implements DuesRepository {
@@ -177,6 +186,12 @@ class DioDuesRepository implements DuesRepository {
   Future<List<Bill>> bills() => _list('/bills/flat', Bill.fromJson);
 
   @override
+  Future<int> advanceBalance() => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/advance');
+        return jsonInt(res.data!, 'balancePaise');
+      });
+
+  @override
   Future<List<Payment>> payments() => _list('/payments', Payment.fromJson);
 
   @override
@@ -201,6 +216,8 @@ class DioDuesRepository implements DuesRepository {
 final duesRepositoryProvider =
     Provider<DuesRepository>((ref) => DioDuesRepository(ref.watch(apiClientProvider).dio));
 
+final advanceBalanceProvider =
+    FutureProvider.autoDispose<int>((ref) => ref.watch(duesRepositoryProvider).advanceBalance());
 final billsProvider = FutureProvider.autoDispose<List<Bill>>((ref) => ref.watch(duesRepositoryProvider).bills());
 final paymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(duesRepositoryProvider).payments());

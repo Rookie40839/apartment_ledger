@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../auth/session_provider.dart';
+import 'advances_screen.dart';
 import 'export_file.dart';
 import 'journal_screen.dart';
 import 'reports_screens.dart';
@@ -14,6 +16,8 @@ class LedgerHubScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // The server lets SUPER_ADMIN, ADMIN and ACCOUNTANT read advances; AUDITOR is refused.
+    final canSeeAdvances = ref.watch(sessionProvider).valueOrNull?.role.canWrite ?? false;
     return Scaffold(
       appBar: AppBar(title: const Text('Ledger')),
       body: ListView(children: [
@@ -38,6 +42,13 @@ class LedgerHubScreen extends ConsumerWidget {
           subtitle: const Text('Manual debit and credit'),
           onTap: () => _open(context, const JournalListScreen()),
         ),
+        if (canSeeAdvances)
+          ListTile(
+            leading: const Icon(Icons.savings_outlined),
+            title: const Text('Resident advances'),
+            subtitle: const Text('Credit held for flats, and refunds'),
+            onTap: () => _open(context, const AdvancesScreen()),
+          ),
         const Divider(),
         ListTile(
           leading: const Icon(Icons.warning_amber_outlined),

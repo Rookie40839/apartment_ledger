@@ -11,6 +11,7 @@ import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.AdminRepository;
 import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.ConflictException;
 import com.apartmentledger.common.exception.ForbiddenException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.service.NotificationService;
@@ -87,6 +88,69 @@ public class PaymentService {
             return payment;
         }
 
+        return applyOfflinePayment(bill, payment, adminId);
+    }
+
+    /** Offline payments the duplicate check held back, newest first. */
+    @Transactional(readOnly = true)
+    public List<Payment> listFlagged(UUID societyId) {
+        return paymentRepository.findBySocietyIdAndStatusOrderByCreatedAtDesc(societyId, "FLAGGED");
+    }
+
+    /**
+     * A reviewer says a FLAGGED payment is genuine: apply it exactly like a normal offline payment.
+     * The bill is re-checked under its lock, since it may have been paid or voided since.
+     */
+    @Transactional
+    public Payment confirmFlagged(UUID societyId, UUID paymentId, UUID reviewerId) {
+        Payment payment = lockFlagged(societyId, paymentId);
+        Bill bill = billRepository.findByIdForUpdate(payment.getBillId())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
+            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + "). Reject this payment instead.");
+        }
+        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        if (payment.getAmountPaise() > outstanding) {
+            throw new BadRequestException("Payment amount " + payment.getAmountPaise()
+                    + " is more than the bill still owes (" + outstanding + "). Reject this payment instead.");
+        }
+        payment.setStatus("CONFIRMED");
+        payment.setNotes(appendNote(payment.getNotes(), "[Confirmed after review]"));
+        return applyOfflinePayment(bill, payment, reviewerId);
+    }
+
+    /** A reviewer says a FLAGGED payment is a duplicate: mark it FAILED. Nothing reaches the ledger. */
+    @Transactional
+    public Payment rejectFlagged(UUID societyId, UUID paymentId, String note, UUID reviewerId) {
+        if (note == null || note.isBlank()) {
+            throw new BadRequestException("A note is required to reject a payment");
+        }
+        if (note.length() > 500) {
+            throw new BadRequestException("The note must be at most 500 characters");
+        }
+        Payment payment = lockFlagged(societyId, paymentId);
+        payment.setStatus("FAILED");
+        payment.setNotes(appendNote(payment.getNotes(), "[Rejected after review: " + note.trim() + "]"));
+        log.info("Flagged payment {} rejected by {}", paymentId, reviewerId);
+        return paymentRepository.save(payment);
+    }
+
+    private Payment lockFlagged(UUID societyId, UUID paymentId) {
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
+                .filter(p -> p.getSocietyId().equals(societyId))
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+        if (!"FLAGGED".equals(payment.getStatus())) {
+            throw new ConflictException("Payment is " + payment.getStatus() + ", not awaiting review");
+        }
+        return payment;
+    }
+
+    private static String appendNote(String notes, String addition) {
+        return notes == null || notes.isBlank() ? addition : notes + " " + addition;
+    }
+
+    /** Saves a CONFIRMED offline payment and applies it: bill amounts, Dr BANK / Cr AR, PaymentReceivedEvent. Caller holds the bill lock. */
+    private Payment applyOfflinePayment(Bill bill, Payment payment, UUID adminId) {
         Payment savedPayment = paymentRepository.save(payment);
 
         // Update Bill Status

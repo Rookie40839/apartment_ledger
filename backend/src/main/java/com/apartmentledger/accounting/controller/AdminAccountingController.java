@@ -133,6 +133,28 @@ public class AdminAccountingController {
         return ResponseEntity.ok(payment);
     }
     
+    // FLAGGED PAYMENT REVIEW (offline payments held back as possible duplicates)
+    @GetMapping("/payments/flagged")
+    public ResponseEntity<List<Payment>> listFlaggedPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(paymentService.listFlagged(principal.societyId()));
+    }
+
+    @PostMapping("/payments/{id}/confirm")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Payment> confirmFlaggedPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                         @PathVariable UUID id) {
+        return ResponseEntity.ok(paymentService.confirmFlagged(principal.societyId(), id, principal.userId()));
+    }
+
+    @PostMapping("/payments/{id}/reject")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Payment> rejectFlaggedPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                        @PathVariable UUID id,
+                                                        @RequestBody(required = false) java.util.Map<String, String> body) {
+        String note = body == null ? null : body.get("note");
+        return ResponseEntity.ok(paymentService.rejectFlagged(principal.societyId(), id, note, principal.userId()));
+    }
+
     @GetMapping("/payments")
     public ResponseEntity<List<Payment>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) UUID societyId) {

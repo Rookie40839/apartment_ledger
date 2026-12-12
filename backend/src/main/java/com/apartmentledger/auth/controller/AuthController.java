@@ -76,10 +76,10 @@ public class AuthController {
     }
 
     @PostMapping("/change-password")
-    public ResponseEntity<Void> changePassword(
+    public ResponseEntity<TokenResponse> changePassword(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
             @Valid @RequestBody ChangePasswordRequest request) {
-        authService.changePassword(principal.userId(), principal.userType(), request);
-        return ResponseEntity.ok().build();
+        // Other devices are signed out; this one gets a fresh token pair so it stays signed in.
+        return ResponseEntity.ok(authService.changePassword(principal.userId(), principal.userType(), request));
     }
 }

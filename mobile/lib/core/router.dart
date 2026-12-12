@@ -18,6 +18,7 @@ import '../features/admin/people/flats_screen.dart';
 import '../features/admin/people/invites_screen.dart';
 import '../features/admin/settings/audit_log_screen.dart';
 import '../features/admin/settings/billing_settings_screen.dart';
+import '../features/account/change_password_screen.dart';
 import '../features/account/delete_account_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/resident/dashboard_screen.dart';
@@ -92,6 +93,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
+                GoRoute(path: 'change-password', builder: (_, __) => const ChangePasswordScreen()),
               ],
             ),
           ]),
@@ -133,6 +135,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               routes: [
                 GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
+                GoRoute(path: 'change-password', builder: (_, __) => const ChangePasswordScreen()),
               ],
             ),
           ]),

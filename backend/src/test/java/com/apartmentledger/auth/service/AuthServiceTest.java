@@ -197,4 +197,35 @@ class AuthServiceTest {
         verify(refreshTokenRepository, never()).revokeAllByUserId(any());
     }
 
+    @Test
+    void changePasswordSignsOutOtherDevicesButKeepsThisOne() {
+        Admin a = admin("ACTIVE");
+        when(adminRepository.findById(a.getId())).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("current-pw", "old-hash")).thenReturn(true);
+        when(passwordEncoder.encode("brand-new-pw")).thenReturn("new-hash");
+        when(jwtService.generateAccessToken(any(), any(), any(), any(), any())).thenReturn("access2");
+        when(jwtService.generateRefreshToken(any(), any(), any(), any(), any())).thenReturn("refresh2");
+
+        TokenResponse res = service.changePassword(a.getId(), "ADMIN", new ChangePasswordRequest("current-pw", "brand-new-pw"));
+
+        assertEquals("new-hash", a.getPasswordHash());
+        // Revoke everything first, then store the new refresh token for this device.
+        var order = inOrder(refreshTokenRepository);
+        order.verify(refreshTokenRepository).revokeAllByUserId(a.getId());
+        order.verify(refreshTokenRepository).save(any(RefreshToken.class));
+        assertEquals("access2", res.accessToken());
+        assertEquals("refresh2", res.refreshToken());
+    }
+
+    @Test
+    void changePasswordWithWrongCurrentPasswordChangesNothing() {
+        Admin a = admin("ACTIVE");
+        when(adminRepository.findById(a.getId())).thenReturn(Optional.of(a));
+        when(passwordEncoder.matches("nope", "old-hash")).thenReturn(false);
+
+        assertThrows(BadRequestException.class,
+                () -> service.changePassword(a.getId(), "ADMIN", new ChangePasswordRequest("nope", "brand-new-pw")));
+        assertEquals("old-hash", a.getPasswordHash());
+        verify(refreshTokenRepository, never()).revokeAllByUserId(any());
+    }
 }

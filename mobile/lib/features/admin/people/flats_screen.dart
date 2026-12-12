@@ -2,9 +2,11 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
+import '../../../core/money.dart';
 import '../../../core/theme.dart';
 import '../../../shared/async_body.dart';
 import '../../community/community_screen.dart' show runWithToast;
+import '../../resident/dues/dues_screen.dart' show monthLabel;
 import 'invites_screen.dart';
 import 'people_repository.dart';
 
@@ -17,6 +19,128 @@ import 'people_repository.dart';
 }
 
 const _statuses = [('OCCUPIED', 'Occupied'), ('PARTIAL', 'Partly occupied'), ('VACANT', 'Vacant')];
+
+/// The flat's own monthly maintenance amount. Empty means the society default applies.
+class FlatBillingSection extends ConsumerStatefulWidget {
+  const FlatBillingSection({super.key, required this.flatId});
+  final String flatId;
+  @override
+  ConsumerState<FlatBillingSection> createState() => _FlatBillingSectionState();
+}
+
+class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
+  final _amount = TextEditingController();
+  DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
+  bool _loaded = false;
+  bool _busy = false;
+  String? _error;
+
+  @override
+  void dispose() {
+    _amount.dispose();
+    super.dispose();
+  }
+
+  void _fill(FlatBilling? b) {
+    if (_loaded) return;
+    _loaded = true;
+    if (b != null) {
+      _amount.text = (b.customAmountPaise / 100).toStringAsFixed(2);
+      final d = DateTime.parse(b.effectiveFrom);
+      _month = DateTime(d.year, d.month);
+    }
+  }
+
+  Future<void> _pickMonth() async {
+    final d = await showDatePicker(
+      context: context,
+      initialDate: _month,
+      firstDate: DateTime(2020),
+      lastDate: DateTime(DateTime.now().year + 2, 12, 31),
+      helpText: 'Any day in the first month it applies',
+    );
+    if (d != null) setState(() => _month = DateTime(d.year, d.month));
+  }
+
+  Future<void> _run(Future<void> Function() action, String done) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+      ref.invalidate(flatBillingProvider(widget.flatId));
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
+    } on ApiError catch (e) {
+      if (mounted) setState(() => _error = e.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _save() async {
+    if (_busy) return;
+    final paise = parseRupeesToPaise(_amount.text);
+    if (paise == null || paise <= 0) {
+      setState(() => _error = 'Enter an amount in rupees greater than zero, with at most 2 decimals.');
+      return;
+    }
+    await _run(
+      () => ref.read(peopleRepositoryProvider)
+          .setFlatBilling(widget.flatId, customAmountPaise: paise, effectiveFrom: firstOfMonth(_month)),
+      'Custom amount saved.',
+    );
+  }
+
+  Future<void> _clear() async {
+    if (_busy) return;
+    await _run(() => ref.read(peopleRepositoryProvider).clearFlatBilling(widget.flatId), 'Back to the society default.');
+    _amount.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return AsyncBodyInline<FlatBilling?>(
+      value: ref.watch(flatBillingProvider(widget.flatId)),
+      onRetry: () => ref.invalidate(flatBillingProvider(widget.flatId)),
+      data: (billing) {
+        _fill(billing);
+        return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Text('Maintenance amount', style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(billing == null
+              ? 'Uses the society default. Set an amount to bill this flat differently.'
+              : 'Bills from ${monthLabel(billing.effectiveFrom)} use ${formatPaise(billing.customAmountPaise)}.'),
+          const SizedBox(height: 8),
+          TextField(
+            key: const ValueKey('flat-amount'),
+            controller: _amount,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: const InputDecoration(labelText: 'Custom monthly amount (₹)'),
+          ),
+          ListTile(
+            contentPadding: EdgeInsets.zero,
+            title: const Text('Starting from'),
+            subtitle: Text(monthLabel(firstOfMonth(_month))),
+            trailing: const Icon(Icons.calendar_month_outlined),
+            onTap: _busy ? null : _pickMonth,
+          ),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          Row(children: [
+            if (billing != null)
+              TextButton(onPressed: _busy ? null : _clear, child: const Text('Use default')),
+            const Spacer(),
+            FilledButton(onPressed: _busy ? null : _save, child: const Text('Save amount')),
+          ]),
+        ]);
+      },
+    );
+  }
+}
 
 class FlatsScreen extends ConsumerWidget {
   const FlatsScreen({super.key});
@@ -178,6 +302,8 @@ class FlatDetailScreen extends ConsumerWidget {
                 ),
               ),
             ),
+            const SizedBox(height: 20),
+            FlatBillingSection(flatId: f.id),
             const SizedBox(height: 20),
             Text('Residents', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),

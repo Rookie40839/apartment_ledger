@@ -61,17 +61,45 @@ class DuesScreen extends ConsumerWidget {
       body: AsyncBody<List<Bill>>(
         value: value,
         onRetry: () => ref.invalidate(billsProvider),
-        data: (bills) => RefreshIndicator(
-          onRefresh: () => ref.refresh(billsProvider.future),
-          child: bills.isEmpty
-              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No bills yet.'))])
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.all(16),
-                  itemCount: bills.length,
-                  itemBuilder: (_, i) => _BillTile(bills[i]),
-                ),
-        ),
+        data: (bills) {
+          final credit = ref.watch(advanceBalanceProvider).valueOrNull ?? 0;
+          return RefreshIndicator(
+            onRefresh: () async {
+              ref.invalidate(advanceBalanceProvider);
+              ref.invalidate(billsProvider);
+              await ref.read(billsProvider.future);
+            },
+            child: ListView(
+              physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.all(16),
+              children: [
+                if (credit > 0) AdvanceCreditCard(balancePaise: credit),
+                if (bills.isEmpty)
+                  const Padding(padding: EdgeInsets.only(top: 120), child: Center(child: Text('No bills yet.')))
+                else
+                  for (final b in bills) _BillTile(b),
+              ],
+            ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Money the society holds for this flat beyond what it owes. Shown only when there is some.
+class AdvanceCreditCard extends StatelessWidget {
+  const AdvanceCreditCard({super.key, required this.balancePaise});
+  final int balancePaise;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      color: const Color(0xFFECFDF5),
+      child: ListTile(
+        leading: const Icon(Icons.savings_outlined, color: Color(0xFF047857)),
+        title: Text('Credit ${formatPaise(balancePaise)}'),
+        subtitle: const Text('Paid in advance. The committee applies it to your next bills, or can refund it.'),
       ),
     );
   }

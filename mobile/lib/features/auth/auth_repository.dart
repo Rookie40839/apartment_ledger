@@ -14,6 +14,10 @@ abstract class AuthRepository {
 
   /// Anonymizes the signed-in user's account on the server. Needs the current password.
   Future<void> deleteAccount(String password);
+
+  /// Changes the signed-in user's password. The server signs out every other device and
+  /// returns a fresh token pair for this one.
+  Future<Tokens> changePassword(String currentPassword, String newPassword);
 }
 
 class DioAuthRepository implements AuthRepository {
@@ -65,4 +69,11 @@ class DioAuthRepository implements AuthRepository {
   @override
   Future<void> deleteAccount(String password) =>
       _run(() => _client.dio.post<void>('/auth/delete-account', data: {'password': password}));
+
+  @override
+  Future<Tokens> changePassword(String currentPassword, String newPassword) => _run(() async {
+        final res = await _client.dio.post<Map<String, dynamic>>('/auth/change-password',
+            data: {'currentPassword': currentPassword, 'newPassword': newPassword});
+        return Tokens.fromJson(res.data!);
+      });
 }

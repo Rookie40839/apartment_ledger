@@ -250,10 +250,12 @@ public class AuthService {
     }
 
     /**
-     * Change password: verify old, hash new, revoke all refresh tokens.
+     * Changes the caller's password and signs out every other device: all refresh tokens are revoked,
+     * then a fresh pair is issued for this device, so the caller stays signed in.
      */
     @Transactional
-    public void changePassword(UUID userId, String userType, ChangePasswordRequest request) {
+    public TokenResponse changePassword(UUID userId, String userType, ChangePasswordRequest request) {
+        TokenResponse fresh;
         if ("ADMIN".equals(userType)) {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Admin not found"));
@@ -262,6 +264,8 @@ public class AuthService {
             }
             admin.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             adminRepository.save(admin);
+            refreshTokenRepository.revokeAllByUserId(userId);
+            fresh = generateTokenPair(admin.getId(), admin.getSocietyId(), List.of(admin.getRole()), "ADMIN", null);
         } else {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
@@ -270,10 +274,11 @@ public class AuthService {
             }
             resident.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             residentRepository.save(resident);
+            refreshTokenRepository.revokeAllByUserId(userId);
+            fresh = generateTokenPair(resident.getId(), resident.getSocietyId(), List.of("RESIDENT"), "RESIDENT",
+                    resident.getFlatId());
         }
-
-        // Revoke all refresh tokens for this user
-        refreshTokenRepository.revokeAllByUserId(userId);
+        return fresh;
     }
 
     // --- Internal helpers ---

@@ -85,8 +85,27 @@ class Invite {
   }
 }
 
+/// A flat's own monthly maintenance amount, used from [effectiveFrom]'s month instead of the society default.
+class FlatBilling {
+  const FlatBilling({required this.customAmountPaise, required this.effectiveFrom});
+  final int customAmountPaise;
+  final String effectiveFrom; // yyyy-MM-01
+
+  factory FlatBilling.fromJson(Map<String, dynamic> j) =>
+      FlatBilling(customAmountPaise: jsonInt(j, 'customAmountPaise'), effectiveFrom: jsonStr(j, 'effectiveFrom'));
+}
+
+/// The first day of [month] as the server expects it: bills are monthly, so effectiveFrom is always the 1st.
+String firstOfMonth(DateTime month) =>
+    '${month.year.toString().padLeft(4, '0')}-${month.month.toString().padLeft(2, '0')}-01';
+
 abstract class PeopleRepository {
   Future<List<Flat>> flats();
+
+  /// Null when the flat uses the society's default amount.
+  Future<FlatBilling?> flatBilling(String flatId);
+  Future<void> setFlatBilling(String flatId, {required int customAmountPaise, required String effectiveFrom});
+  Future<void> clearFlatBilling(String flatId);
   Future<void> addFlat({required String flatNumber, String? block, int? floor});
   Future<void> setFlatStatus(Flat flat, String status);
   Future<void> deactivateResident(String flatId, String residentId);
@@ -114,6 +133,21 @@ class DioPeopleRepository implements PeopleRepository {
         final res = await _dio.get<List<dynamic>>('/admin/flats');
         return [for (final f in res.data!) Flat.fromJson(f as Map<String, dynamic>)];
       });
+
+  @override
+  Future<FlatBilling?> flatBilling(String flatId) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/admin/flats/$flatId/billing');
+        // 204 No Content: the flat uses the society default.
+        return res.statusCode == 204 || res.data == null ? null : FlatBilling.fromJson(res.data!);
+      });
+
+  @override
+  Future<void> setFlatBilling(String flatId, {required int customAmountPaise, required String effectiveFrom}) =>
+      _run(() => _dio.put<void>('/admin/flats/$flatId/billing',
+          data: {'customAmountPaise': customAmountPaise, 'effectiveFrom': effectiveFrom}));
+
+  @override
+  Future<void> clearFlatBilling(String flatId) => _run(() => _dio.delete<void>('/admin/flats/$flatId/billing'));
 
   @override
   Future<void> addFlat({required String flatNumber, String? block, int? floor}) =>
@@ -147,4 +181,6 @@ class DioPeopleRepository implements PeopleRepository {
 final peopleRepositoryProvider =
     Provider<PeopleRepository>((ref) => DioPeopleRepository(ref.watch(apiClientProvider).dio));
 final flatsProvider = FutureProvider.autoDispose<List<Flat>>((ref) => ref.watch(peopleRepositoryProvider).flats());
+final flatBillingProvider = FutureProvider.autoDispose.family<FlatBilling?, String>(
+    (ref, flatId) => ref.watch(peopleRepositoryProvider).flatBilling(flatId));
 final invitesProvider = FutureProvider.autoDispose<List<Invite>>((ref) => ref.watch(peopleRepositoryProvider).invites());

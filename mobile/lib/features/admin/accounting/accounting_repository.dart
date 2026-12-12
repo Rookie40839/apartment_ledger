@@ -225,7 +225,24 @@ class Journal {
       );
 }
 
+/// A flat's credit with the society (RESIDENT_ADVANCE), from GET /advances.
+class AdvanceBalance {
+  const AdvanceBalance({required this.flatId, required this.balancePaise, this.aptCode});
+  final String flatId;
+  final String? aptCode;
+  final int balancePaise;
+  factory AdvanceBalance.fromJson(Map<String, dynamic> j) => AdvanceBalance(
+        flatId: jsonStr(j, 'flatId'),
+        aptCode: jsonStrOrNull(j, 'aptCode'),
+        balancePaise: jsonInt(j, 'balancePaise'),
+      );
+}
+
 abstract class AccountingRepository {
+  Future<List<AdvanceBalance>> advances();
+
+  /// Records a refund the committee already paid out of [flatId]'s credit. [note] is required.
+  Future<void> recordRefund({required String flatId, required int amountPaise, required String note});
   Future<List<Journal>> journals();
   Future<void> addJournal({
     required String debitAccount,
@@ -297,6 +314,14 @@ class DioAccountingRepository implements AccountingRepository {
         final res = await _dio.get<Map<String, dynamic>>('$_base$path', queryParameters: query);
         return parse(res.data!);
       });
+
+  @override
+  Future<List<AdvanceBalance>> advances() => _list('/advances', AdvanceBalance.fromJson);
+
+  @override
+  Future<void> recordRefund({required String flatId, required int amountPaise, required String note}) =>
+      _run(() => _dio.post<void>('$_base/advances/refund',
+          data: {'flatId': flatId, 'amountPaise': amountPaise, 'note': note}));
 
   @override
   Future<List<Journal>> journals() => _list('/journal', Journal.fromJson);
@@ -409,6 +434,8 @@ class DioAccountingRepository implements AccountingRepository {
 final accountingRepositoryProvider =
     Provider<AccountingRepository>((ref) => DioAccountingRepository(ref.watch(apiClientProvider).dio));
 
+final advancesProvider =
+    FutureProvider.autoDispose<List<AdvanceBalance>>((ref) => ref.watch(accountingRepositoryProvider).advances());
 final journalsProvider =
     FutureProvider.autoDispose<List<Journal>>((ref) => ref.watch(accountingRepositoryProvider).journals());
 final expenseCategoriesProvider =

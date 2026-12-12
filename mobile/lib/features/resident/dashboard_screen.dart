@@ -24,10 +24,12 @@ class ResidentDashboardScreen extends ConsumerWidget {
           PopupMenuButton<String>(
             tooltip: 'Account',
             onSelected: (v) {
+              if (v == 'password') context.go('/resident/change-password');
               if (v == 'delete') context.go('/resident/delete-account');
               if (v == 'logout') ref.read(sessionProvider.notifier).logout();
             },
             itemBuilder: (_) => const [
+              PopupMenuItem(value: 'password', child: Text('Change password')),
               PopupMenuItem(value: 'logout', child: Text('Sign out')),
               PopupMenuItem(value: 'delete', child: Text('Delete account')),
             ],

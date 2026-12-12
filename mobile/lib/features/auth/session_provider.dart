@@ -103,6 +103,13 @@ class SessionNotifier extends AsyncNotifier<Session?> {
     }
   }
 
+  /// Changes the password and keeps this phone signed in with the fresh tokens the server returns.
+  /// Every other device is signed out by the server.
+  Future<void> changePassword(String currentPassword, String newPassword) async {
+    final tokens = await ref.read(authRepositoryProvider).changePassword(currentPassword, newPassword);
+    await _start(tokens);
+  }
+
   /// Deletes the account on the server, then clears this phone. If the server refuses
   /// (wrong password, last admin, payment in progress) the error is thrown and the user stays signed in.
   Future<void> deleteAccount(String password) async {
