@@ -182,7 +182,58 @@ class BalanceSheet {
       );
 }
 
+/// Ledger accounts a manual journal may use. Matches the server's LedgerAccounts.ALL (le_account_type_check).
+const journalAccounts = <String, String>{
+  'BANK': 'Bank',
+  'ACCOUNTS_RECEIVABLE': 'Accounts receivable (flat dues)',
+  'RESIDENT_ADVANCE': 'Resident advance (flat credit)',
+  'MAINTENANCE_INCOME': 'Maintenance income',
+  'LATE_FEE': 'Late fee income',
+  'SPECIAL_CHARGE': 'Special charge income',
+  'EXPENSE': 'Expense',
+  'MANUAL': 'Manual adjustment',
+};
+
+/// Accounts kept per flat: a journal touching one of them must name a flat.
+const perFlatAccounts = {'ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE'};
+
+String journalAccountLabel(String code) => journalAccounts[code] ?? code;
+
+class Journal {
+  const Journal({
+    required this.id,
+    required this.entryDate,
+    required this.debitAccount,
+    required this.creditAccount,
+    required this.amountPaise,
+    required this.description,
+  });
+  final String id;
+  final String entryDate; // yyyy-MM-dd
+  final String debitAccount;
+  final String creditAccount;
+  final int amountPaise;
+  final String description;
+
+  factory Journal.fromJson(Map<String, dynamic> j) => Journal(
+        id: jsonStr(j, 'id'),
+        entryDate: jsonStr(j, 'entryDate'),
+        debitAccount: jsonStr(j, 'debitAccount'),
+        creditAccount: jsonStr(j, 'creditAccount'),
+        amountPaise: jsonInt(j, 'debitAmountPaise'),
+        description: jsonStr(j, 'description'),
+      );
+}
+
 abstract class AccountingRepository {
+  Future<List<Journal>> journals();
+  Future<void> addJournal({
+    required String debitAccount,
+    required String creditAccount,
+    required int amountPaise,
+    required String description,
+    String? flatId,
+  });
   Future<List<ExpenseCategory>> categories();
   Future<List<Expense>> expenses();
   Future<List<RecurringExpense>> recurring();
@@ -246,6 +297,25 @@ class DioAccountingRepository implements AccountingRepository {
         final res = await _dio.get<Map<String, dynamic>>('$_base$path', queryParameters: query);
         return parse(res.data!);
       });
+
+  @override
+  Future<List<Journal>> journals() => _list('/journal', Journal.fromJson);
+
+  @override
+  Future<void> addJournal({
+    required String debitAccount,
+    required String creditAccount,
+    required int amountPaise,
+    required String description,
+    String? flatId,
+  }) =>
+      _run(() => _dio.post<void>('$_base/journal', data: {
+            'debitAccountType': debitAccount,
+            'creditAccountType': creditAccount,
+            'amountPaise': amountPaise,
+            'description': description,
+            if (flatId != null) 'flatId': flatId,
+          }));
 
   @override
   Future<List<ExpenseCategory>> categories() => _list('/expenses/categories', ExpenseCategory.fromJson);
@@ -339,6 +409,8 @@ class DioAccountingRepository implements AccountingRepository {
 final accountingRepositoryProvider =
     Provider<AccountingRepository>((ref) => DioAccountingRepository(ref.watch(apiClientProvider).dio));
 
+final journalsProvider =
+    FutureProvider.autoDispose<List<Journal>>((ref) => ref.watch(accountingRepositoryProvider).journals());
 final expenseCategoriesProvider =
     FutureProvider.autoDispose<List<ExpenseCategory>>((ref) => ref.watch(accountingRepositoryProvider).categories());
 final expensesProvider =

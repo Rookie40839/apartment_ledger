@@ -311,6 +311,12 @@ public class AdminAccountingController {
     }
 
     // MANUAL JOURNAL
+    // Read: any admin-tier role, AUDITOR included (class-level rule).
+    @GetMapping("/journal")
+    public ResponseEntity<List<JournalEntry>> listManualJournals(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(manualJournalService.listJournals(principal.societyId()));
+    }
+
     @PostMapping("/journal")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<JournalEntry> recordManualJournal(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ManualJournalRequest request) {

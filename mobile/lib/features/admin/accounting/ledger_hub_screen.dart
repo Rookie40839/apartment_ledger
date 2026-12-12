@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'export_file.dart';
+import 'journal_screen.dart';
 import 'reports_screens.dart';
 
 /// Entry point for the books: trial balance and the financial reports.
@@ -30,6 +31,12 @@ class LedgerHubScreen extends ConsumerWidget {
           leading: const Icon(Icons.account_balance),
           title: const Text('Balance sheet'),
           onTap: () => _open(context, const BalanceSheetScreen()),
+        ),
+        ListTile(
+          leading: const Icon(Icons.edit_note),
+          title: const Text('Journal entry'),
+          subtitle: const Text('Manual debit and credit'),
+          onTap: () => _open(context, const JournalListScreen()),
         ),
         const Divider(),
         ListTile(
