@@ -1,10 +1,11 @@
 import React, { useState, useEffect, useMemo } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
 export const RecordPayment: React.FC = () => {
-  const { societyId, token } = useAuth();
+  const { societyId } = useAuth();
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -26,11 +27,9 @@ export const RecordPayment: React.FC = () => {
   useEffect(() => {
     const fetchBills = async () => {
       try {
-        const response = await fetch(`/api/v1/admin/accounting/bills`, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (!response.ok) throw new Error('Failed to fetch bills');
-        const data = await response.json();
+        const data = (await api.get('/admin/accounting/bills').catch(() => {
+          throw new Error('Failed to fetch bills');
+        })).data;
         setBills(data);
       } catch (err: any) {
         setError(err.message);
@@ -68,19 +67,9 @@ export const RecordPayment: React.FC = () => {
         notes: formData.notes
       };
       
-      const response = await fetch('/api/v1/admin/accounting/payments/offline', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
+      await api.post('/admin/accounting/payments/offline', payload).catch((e) => {
+        throw new Error(e?.response?.data?.message || 'Failed to record payment');
       });
-      
-      if (!response.ok) {
-        const errData = await response.json().catch(() => null);
-        throw new Error(errData?.message || 'Failed to record payment');
-      }
       
       setSuccessMessage('Payment recorded successfully!');
       setFormData({ ...formData, amount: '', referenceId: '', notes: '' });

@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 
 export const AccountingReports: React.FC = () => {
-  const { societyId, token } = useAuth();
+  const { societyId } = useAuth();
   
   const [trialBalance, setTrialBalance] = useState<any>(null);
   const [defaulters, setDefaulters] = useState<any[]>([]);
@@ -12,17 +13,15 @@ export const AccountingReports: React.FC = () => {
   useEffect(() => {
     const fetchReports = async () => {
       try {
-        const headers = { 'Authorization': `Bearer ${token}` };
-        
         // Fetch Trial Balance
-        const tbRes = await fetch(`/api/v1/admin/accounting/ledger/trial-balance`, { headers });
-        if (!tbRes.ok) throw new Error('Failed to fetch Trial Balance');
-        const tbData = await tbRes.json();
-        
+        const tbData = (await api.get('/admin/accounting/ledger/trial-balance').catch(() => {
+          throw new Error('Failed to fetch Trial Balance');
+        })).data;
+
         // Fetch Defaulters
-        const defRes = await fetch(`/api/v1/admin/accounting/reports/defaulters`, { headers });
-        if (!defRes.ok) throw new Error('Failed to fetch Defaulters Report');
-        const defData = await defRes.json();
+        const defData = (await api.get('/admin/accounting/reports/defaulters').catch(() => {
+          throw new Error('Failed to fetch Defaulters Report');
+        })).data;
 
         setTrialBalance(tbData);
         setDefaulters(defData);

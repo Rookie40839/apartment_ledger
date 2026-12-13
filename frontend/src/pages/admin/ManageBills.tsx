@@ -1,21 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 
 export const ManageBills: React.FC = () => {
-  const { societyId, token } = useAuth();
+  const { societyId } = useAuth();
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
   const fetchBills = async () => {
     try {
-      const response = await fetch(`/api/v1/admin/accounting/bills`, {
-        headers: {
-          'Authorization': `Bearer ${token}`
-        }
-      });
-      if (!response.ok) throw new Error('Failed to fetch bills');
-      const data = await response.json();
+      const data = (await api.get('/admin/accounting/bills').catch(() => {
+        throw new Error('Failed to fetch bills');
+      })).data;
       setBills(data);
     } catch (err: any) {
       setError(err.message);

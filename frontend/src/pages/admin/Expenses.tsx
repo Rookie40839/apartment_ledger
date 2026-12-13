@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
@@ -10,7 +11,7 @@ interface ExpenseCategory {
 }
 
 export const Expenses: React.FC = () => {
-  const { societyId, token } = useAuth();
+  const { societyId } = useAuth();
   const [expenses, setExpenses] = useState<any[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -32,11 +33,9 @@ export const Expenses: React.FC = () => {
 
   const fetchExpenses = async () => {
     try {
-      const response = await fetch(`/api/v1/admin/accounting/expenses`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (!response.ok) throw new Error('Failed to fetch expenses');
-      const data = await response.json();
+      const data = (await api.get('/admin/accounting/expenses').catch(() => {
+        throw new Error('Failed to fetch expenses');
+      })).data;
       setExpenses(data);
     } catch (err: any) {
       setError(err.message);
@@ -47,11 +46,9 @@ export const Expenses: React.FC = () => {
 
   const fetchCategories = async () => {
     try {
-      const response = await fetch(`/api/v1/admin/accounting/expenses/categories`, {
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (!response.ok) throw new Error('Failed to fetch expense categories');
-      const data: ExpenseCategory[] = await response.json();
+      const data: ExpenseCategory[] = (await api.get('/admin/accounting/expenses/categories').catch(() => {
+        throw new Error('Failed to fetch expense categories');
+      })).data;
       setCategories(data);
       setFormData(prev => (prev.categoryId ? prev : { ...prev, categoryId: data[0]?.id || '' }));
     } catch (err: any) {
@@ -85,16 +82,9 @@ export const Expenses: React.FC = () => {
         invoiceFileName: formData.invoiceFileName
       };
       
-      const response = await fetch('/api/v1/admin/accounting/expenses', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify(payload)
+      await api.post('/admin/accounting/expenses', payload).catch(() => {
+        throw new Error('Failed to add expense');
       });
-      
-      if (!response.ok) throw new Error('Failed to add expense');
       
       await fetchExpenses();
       setIsModalOpen(false);

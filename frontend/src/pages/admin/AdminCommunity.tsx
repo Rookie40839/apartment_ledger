@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 import { Megaphone, Users, MessageCircle, Plus, Pin, Lock } from 'lucide-react';
 
 export const AdminCommunity: React.FC = () => {
   const [activeTab, setActiveTab] = useState('notices');
-  const { token } = useAuth();
   
   const [notices, setNotices] = useState<any[]>([]);
   const [discussions, setDiscussions] = useState<any[]>([]);
@@ -21,44 +20,38 @@ export const AdminCommunity: React.FC = () => {
   const fetchNotices = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/community/notices', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setNotices(await res.json());
+      const res = await api.get('/community/notices');
+      setNotices(res.data);
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
   const fetchDiscussions = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setDiscussions(await res.json());
+      const res = await api.get('/community/discussions');
+      setDiscussions(res.data);
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
   const fetchMeetings = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setMeetings(await res.json());
+      const res = await api.get('/community/meetings');
+      setMeetings(res.data);
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
   const togglePinDiscussion = async (id: string) => {
     try {
-      const res = await fetch(`/api/v1/community/admin/discussions/${id}/pin`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) fetchDiscussions();
+      await api.post(`/community/admin/discussions/${id}/pin`);
+      fetchDiscussions();
     } catch (e) { console.error(e); }
   };
 
   const toggleCloseDiscussion = async (id: string) => {
     try {
-      const res = await fetch(`/api/v1/community/admin/discussions/${id}/close`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${token}` }
-      });
-      if (res.ok) fetchDiscussions();
+      await api.post(`/community/admin/discussions/${id}/close`);
+      fetchDiscussions();
     } catch (e) { console.error(e); }
   };
 
