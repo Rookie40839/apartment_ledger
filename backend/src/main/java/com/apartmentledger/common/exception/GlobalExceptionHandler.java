@@ -44,6 +44,16 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, ex.getMessage());
     }
 
+    /**
+     * A state the request cannot be applied to (often a race). 409 so the client refreshes; the
+     * message can be internal (Spring and Hibernate throw this too), so it is logged, not returned.
+     */
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ErrorResponse> handleIllegalState(IllegalStateException ex) {
+        log.warn("Conflict: {}", ex.getMessage(), ex);
+        return buildResponse(HttpStatus.CONFLICT, "The request conflicts with the current state. Refresh and try again.");
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ErrorResponse> handleUnauthorized(UnauthorizedException ex) {
         return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());

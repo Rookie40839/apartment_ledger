@@ -72,19 +72,21 @@ class _DetailState extends ConsumerState<_Detail> {
     }
   }
 
-  Future<void> _changeStatus(String status, String label) async {
+  Future<void> _changeStatus(String from, String status, String label) async {
     if (_busy) return;
-    final needsNote = status == 'RESOLVED';
+    final needsNote = statusNeedsNote(from, status);
+    final noteLabel = status == 'RESOLVED' ? 'Resolution note' : 'Why are you closing it?';
     final v = await promptFields(
       context,
       title: label,
-      labels: [needsNote ? 'Resolution note' : 'Note (optional)'],
+      labels: [needsNote ? noteLabel : 'Note (optional)'],
       maxLines: const [3],
       confirm: 'Confirm',
     );
     if (v == null || !mounted) return;
     if (needsNote && v[0].isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Add a resolution note.')));
+      ScaffoldMessenger.of(context).showSnackBar(
+          SnackBar(content: Text(status == 'RESOLVED' ? 'Add a resolution note.' : 'Add a reason for closing.')));
       return;
     }
     setState(() => _busy = true);
@@ -204,7 +206,7 @@ class _DetailState extends ConsumerState<_Detail> {
                 const SizedBox(height: 12),
                 Wrap(spacing: 8, children: [
                   for (final (status, label) in nextStatuses(c.status))
-                    OutlinedButton(onPressed: _busy ? null : () => _changeStatus(status, label), child: Text(label)),
+                    OutlinedButton(onPressed: _busy ? null : () => _changeStatus(c.status, status, label), child: Text(label)),
                 ]),
               ],
               const SizedBox(height: 20),

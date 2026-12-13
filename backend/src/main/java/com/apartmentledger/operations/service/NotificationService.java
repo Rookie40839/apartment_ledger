@@ -10,6 +10,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
+import org.springframework.web.util.HtmlUtils;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -45,7 +46,9 @@ public class NotificationService {
         pushAfterCommit(societyId, userId, title, body);
 
         if (email != null && !email.isEmpty()) {
-            String htmlBody = String.format("<html><body><h3>%s</h3><p>%s</p></body></html>", title, body);
+            // Titles and bodies carry user text (complaint titles, comments): escape it for the email.
+            String htmlBody = String.format("<html><body><h3>%s</h3><p>%s</p></body></html>",
+                    HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(body == null ? "" : body));
             try {
                 sesEmailService.sendEmail(email, title, htmlBody);
             } catch (Exception e) {

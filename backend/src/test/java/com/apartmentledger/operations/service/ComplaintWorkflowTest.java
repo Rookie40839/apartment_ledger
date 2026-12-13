@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertNotNull;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
 import static org.mockito.ArgumentMatchers.eq;
@@ -51,7 +52,9 @@ class ComplaintWorkflowTest {
     @Mock NotificationService notificationService;
     @Mock AdminRepository adminRepository;
     @Mock com.apartmentledger.auth.repository.ResidentRepository residentRepository;
+    @Mock com.apartmentledger.auth.repository.SocietyRepository societyRepository;
 
+    static final String RESIDENT_EMAIL = "res@x.test";
     ComplaintService service;
     UUID societyId = UUID.randomUUID();
     UUID complaintId = UUID.randomUUID();
@@ -62,7 +65,8 @@ class ComplaintWorkflowTest {
     @BeforeEach
     void setUp() {
         service = new ComplaintService(complaintRepository, categoryRepository, timelineRepository,
-                attachmentRepository, s3StorageService, notificationService, adminRepository, residentRepository);
+                attachmentRepository, s3StorageService, notificationService, adminRepository, residentRepository,
+                societyRepository);
         complaint = new Complaint();
         complaint.setId(complaintId);
         complaint.setSocietyId(societyId);
@@ -72,12 +76,17 @@ class ComplaintWorkflowTest {
         lenient().when(complaintRepository.findById(complaintId)).thenReturn(Optional.of(complaint));
         lenient().when(complaintRepository.save(any(Complaint.class))).thenAnswer(i -> i.getArgument(0));
         residentAccount("ACTIVE");
+        com.apartmentledger.auth.entity.Society society = new com.apartmentledger.auth.entity.Society();
+        society.setId(societyId);
+        society.setLastTicketSeq(41);
+        lenient().when(societyRepository.findByIdForUpdate(societyId)).thenReturn(Optional.of(society));
     }
 
     private void residentAccount(String status) {
         com.apartmentledger.auth.entity.Resident r = new com.apartmentledger.auth.entity.Resident();
         r.setId(residentId);
         r.setSocietyId(societyId);
+        r.setEmail(RESIDENT_EMAIL);
         r.setStatus(status);
         lenient().when(residentRepository.findById(residentId)).thenReturn(Optional.of(r));
     }
@@ -106,10 +115,13 @@ class ComplaintWorkflowTest {
     static Stream<Arguments> forbiddenTransitions() {
         return Stream.of(
                 Arguments.of("OPEN", "OPEN"),
+                Arguments.of("OPEN", "RESOLVED"),
                 Arguments.of("IN_PROGRESS", "IN_PROGRESS"),
+                Arguments.of("IN_PROGRESS", "CLOSED"),
                 Arguments.of("RESOLVED", "RESOLVED"),
                 Arguments.of("RESOLVED", "IN_PROGRESS"),
                 Arguments.of("CLOSED", "CLOSED"),
+                Arguments.of("CLOSED", "OPEN"),
                 Arguments.of("CLOSED", "IN_PROGRESS"),
                 Arguments.of("CLOSED", "RESOLVED"),
                 Arguments.of("OPEN", "REOPEN"),
@@ -125,7 +137,7 @@ class ComplaintWorkflowTest {
         complaint.setStatus(from);
 
         assertThrows(BadRequestException.class,
-                () -> service.updateStatus(societyId, complaintId, to, null, actorId, "ADMIN"));
+                () -> service.updateStatus(societyId, complaintId, to, "a note", actorId, "ADMIN"));
 
         assertEquals(from, complaint.getStatus());
         verify(complaintRepository, never()).save(any());
@@ -134,10 +146,9 @@ class ComplaintWorkflowTest {
 
     static Stream<Arguments> allowedTransitions() {
         return Stream.of(
-                Arguments.of("OPEN", "IN_PROGRESS"), Arguments.of("OPEN", "RESOLVED"), Arguments.of("OPEN", "CLOSED"),
-                Arguments.of("IN_PROGRESS", "RESOLVED"), Arguments.of("IN_PROGRESS", "CLOSED"), Arguments.of("IN_PROGRESS", "OPEN"),
-                Arguments.of("RESOLVED", "CLOSED"), Arguments.of("RESOLVED", "OPEN"),
-                Arguments.of("CLOSED", "OPEN"));
+                Arguments.of("OPEN", "IN_PROGRESS"), Arguments.of("OPEN", "CLOSED"),
+                Arguments.of("IN_PROGRESS", "RESOLVED"), Arguments.of("IN_PROGRESS", "OPEN"),
+                Arguments.of("RESOLVED", "CLOSED"), Arguments.of("RESOLVED", "OPEN"));
     }
 
     @ParameterizedTest(name = "{0} -> {1} is allowed")
@@ -148,26 +159,55 @@ class ComplaintWorkflowTest {
         Complaint result = service.updateStatus(societyId, complaintId, to, "note", actorId, "ADMIN");
 
         assertEquals(to, result.getStatus());
-        notifiedOnce(residentId, "RESIDENT", "COMPLAINT_UPDATED");
+        // Status changes reach the resident's email too (HD-008, NT-005).
+        verify(notificationService).sendNotification(eq(societyId), eq(residentId), eq("RESIDENT"),
+                eq("COMPLAINT_UPDATED"), anyString(), any(), anyString(), eq(RESIDENT_EMAIL));
+    }
+
+    @ParameterizedTest(name = "closing an OPEN complaint with note \"{0}\" is rejected")
+    @org.junit.jupiter.params.provider.NullAndEmptySource
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"   "})
+    void closingAnOpenComplaintNeedsANote(String note) {
+        assertThrows(BadRequestException.class,
+                () -> service.updateStatus(societyId, complaintId, "CLOSED", note, actorId, "ADMIN"));
+        assertEquals("OPEN", complaint.getStatus());
+        verifyNoInteractions(timelineRepository, notificationService);
+    }
+
+    @Test
+    void closingAResolvedComplaintNeedsNoNote() {
+        complaint.setStatus("RESOLVED");
+        complaint.setResolvedAt(OffsetDateTime.now());
+        assertEquals("CLOSED", service.updateStatus(societyId, complaintId, "CLOSED", null, actorId, "ADMIN").getStatus());
     }
 
     @Test
     void reopeningClearsResolvedAndClosedTimes() {
         complaint.setStatus("CLOSED");
+        complaint.setResolvedAt(OffsetDateTime.now().minusDays(2));
+        complaint.setClosedAt(OffsetDateTime.now().minusDays(1));
+
+        service.reopenComplaintAsResident(residentId, complaintId, "still leaking");
+
+        assertNull(complaint.getResolvedAt());
+        assertNull(complaint.getClosedAt());
+    }
+
+    @Test
+    void adminReopeningAResolvedComplaintClearsResolvedAt() {
+        complaint.setStatus("RESOLVED");
         complaint.setResolvedAt(OffsetDateTime.now().minusDays(30));
-        complaint.setClosedAt(OffsetDateTime.now().minusDays(30));
 
         service.updateStatus(societyId, complaintId, "OPEN", null, actorId, "ADMIN");
 
         assertNull(complaint.getResolvedAt());
-        assertNull(complaint.getClosedAt());
     }
 
     // ---- close without resolve ----
 
     @Test
     void closingAnUnresolvedComplaintStampsResolvedAtSoTheResidentCanReopen() {
-        service.updateStatus(societyId, complaintId, "CLOSED", null, actorId, "ADMIN");
+        service.updateStatus(societyId, complaintId, "CLOSED", "duplicate of TKT-2026-0003", actorId, "ADMIN");
 
         assertNotNull(complaint.getClosedAt());
         assertEquals(complaint.getClosedAt(), complaint.getResolvedAt());
@@ -208,14 +248,38 @@ class ComplaintWorkflowTest {
     }
 
     @Test
-    void adminCanReopenAClosedComplaintLongAfterTheResidentWindow() {
+    void anAdminCannotReopenAClosedComplaint_onlyItsResidentCan() {
         complaint.setStatus("CLOSED");
-        complaint.setResolvedAt(OffsetDateTime.now().minusDays(60));
+        complaint.setResolvedAt(OffsetDateTime.now().minusDays(1));
         complaint.setClosedAt(complaint.getResolvedAt());
 
-        service.updateStatus(societyId, complaintId, "OPEN", "back on", actorId, "ADMIN");
+        BadRequestException e = assertThrows(BadRequestException.class,
+                () -> service.updateStatus(societyId, complaintId, "OPEN", "back on", actorId, "ADMIN"));
+        assertTrue(e.getMessage().contains("only be reopened by its resident"));
+        assertEquals("CLOSED", complaint.getStatus());
+    }
 
-        assertEquals("OPEN", complaint.getStatus());
+    @Test
+    void newComplaintsTakeTheNextTicketNumberOfTheirSociety() {
+        UUID categoryId = UUID.randomUUID();
+        ComplaintCategory category = new ComplaintCategory();
+        category.setId(categoryId);
+        category.setSocietyId(societyId);
+        when(categoryRepository.findById(categoryId)).thenReturn(Optional.of(category));
+        when(complaintRepository.save(any(Complaint.class))).thenAnswer(i -> {
+            Complaint c = i.getArgument(0);
+            if (c.getId() == null) c.setId(UUID.randomUUID());
+            return c;
+        });
+
+        Complaint first = service.createComplaint(societyId,
+                new CreateComplaintRequest(categoryId, "Leak", "Water", List.of()), residentId, "A-101", UUID.randomUUID());
+        Complaint second = service.createComplaint(societyId,
+                new CreateComplaintRequest(categoryId, "Lift", "Stuck", List.of()), residentId, "A-101", UUID.randomUUID());
+
+        int year = com.apartmentledger.common.AppTime.today().getYear();
+        assertEquals("TKT-" + year + "-0042", first.getTicketId());
+        assertEquals("TKT-" + year + "-0043", second.getTicketId());
     }
 
     @Test
