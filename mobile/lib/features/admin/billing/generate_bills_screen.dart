@@ -54,44 +54,88 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
     }
   }
 
+  int _step = 0;
+
+  /// DS4 (ADM-03): month, then an optional note, then review and generate.
   @override
   Widget build(BuildContext context) {
+    final monthText = DateFormat('MMMM y').format(_month);
+    final note = _description.text.trim();
     return Scaffold(
       appBar: AppBar(title: const Text('Generate bills')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        const Text('Creates one bill per flat for the month you choose, using your maintenance settings. '
-            'Flats that already have a bill for that month are skipped.'),
-        const SizedBox(height: 16),
-        InputDecorator(
-          decoration: const InputDecoration(labelText: 'Billing month'),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<DateTime>(
-              isExpanded: true,
-              value: _month,
-              items: [for (final m in _months) DropdownMenuItem(value: m, child: Text(DateFormat('MMMM y').format(m)))],
-              onChanged: _busy ? null : (v) => setState(() => _month = v ?? _month),
+      body: Stepper(
+        currentStep: _step,
+        onStepTapped: _busy ? null : (i) => setState(() => _step = i),
+        controlsBuilder: (context, details) {
+          final last = details.stepIndex == 2;
+          return Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Row(children: [
+              if (!last)
+                FilledButton(onPressed: details.onStepContinue, child: const Text('Next'))
+              else
+                FilledButton(
+                  onPressed: _busy ? null : _generate,
+                  child: _busy
+                      ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                      : const Text('Generate'),
+                ),
+              if (details.stepIndex > 0) ...[
+                const SizedBox(width: 8),
+                TextButton(onPressed: _busy ? null : details.onStepCancel, child: const Text('Back')),
+              ],
+            ]),
+          );
+        },
+        onStepContinue: () => setState(() => _step = (_step + 1).clamp(0, 2)),
+        onStepCancel: () => setState(() => _step = (_step - 1).clamp(0, 2)),
+        steps: [
+          Step(
+            title: const Text('Month'),
+            subtitle: Text(monthText),
+            isActive: _step >= 0,
+            state: _step > 0 ? StepState.complete : StepState.indexed,
+            content: InputDecorator(
+              decoration: const InputDecoration(labelText: 'Billing month'),
+              child: DropdownButtonHideUnderline(
+                child: DropdownButton<DateTime>(
+                  isExpanded: true,
+                  value: _month,
+                  items: [for (final m in _months) DropdownMenuItem(value: m, child: Text(DateFormat('MMMM y').format(m)))],
+                  onChanged: _busy ? null : (v) => setState(() => _month = v ?? _month),
+                ),
+              ),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _description,
-          decoration: const InputDecoration(labelText: 'Note on the bill (optional)'),
-        ),
-        const SizedBox(height: 16),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          Step(
+            title: const Text('Details'),
+            subtitle: Text(note.isEmpty ? 'No note' : note, maxLines: 1, overflow: TextOverflow.ellipsis),
+            isActive: _step >= 1,
+            state: _step > 1 ? StepState.complete : StepState.indexed,
+            content: TextField(
+              controller: _description,
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(labelText: 'Note on the bill (optional)'),
+            ),
           ),
-        if (_result != null) Padding(padding: const EdgeInsets.only(bottom: 12), child: Text(_result!)),
-        FilledButton(
-          onPressed: _busy ? null : _generate,
-          child: _busy
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Generate'),
-        ),
-      ]),
+          Step(
+            title: const Text('Review and generate'),
+            isActive: _step >= 2,
+            content: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text('Creates one bill per flat for $monthText, using your maintenance settings. '
+                  'Flats that already have a bill for that month are skipped.'),
+              if (note.isNotEmpty) ...[const SizedBox(height: 8), Text('Note: $note')],
+              const SizedBox(height: 12),
+              if (_error != null)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+                ),
+              if (_result != null) Padding(padding: const EdgeInsets.only(bottom: 8), child: Text(_result!)),
+            ]),
+          ),
+        ],
+      ),
     );
   }
 }
