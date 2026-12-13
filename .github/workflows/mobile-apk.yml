@@ -55,6 +55,15 @@ jobs:
           flutter test 2>&1 | tee /tmp/out.log; rc=${PIPESTATUS[0]}
           [ $rc -eq 0 ] || echo "::error title=flutter test failed::$(tail -n 40 /tmp/out.log | sed ':a;N;$!ba;s/\n/%0A/g')"
           exit $rc
+      # Golden mismatches: upload what CI rendered, so the goldens can be refreshed from Linux.
+      - name: Upload golden failures
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: golden-failures
+          path: mobile/test/goldens/failures/
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Build APK
         run: |
           set +e
