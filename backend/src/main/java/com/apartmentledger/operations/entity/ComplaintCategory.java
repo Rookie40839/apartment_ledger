@@ -26,4 +26,9 @@ public class ComplaintCategory {
 
     @Column(name = "is_default", nullable = false)
     private boolean isDefault;
+
+    /** HD-002: inactive categories are not offered to residents; complaints already filed keep them. */
+    @Column(name = "is_active", nullable = false)
+    @Builder.Default
+    private boolean active = true;
 }

@@ -11,5 +11,6 @@ import java.util.UUID;
 @Repository
 public interface PollRepository extends JpaRepository<Poll, UUID> {
     List<Poll> findBySocietyIdOrderByCreatedAtDesc(UUID societyId);
+    List<Poll> findBySocietyIdAndRemovedFalseOrderByCreatedAtDesc(UUID societyId);
     Optional<Poll> findByIdAndSocietyId(UUID id, UUID societyId);
 }

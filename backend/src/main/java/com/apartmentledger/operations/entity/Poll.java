@@ -38,6 +38,11 @@ public class Poll {
     @Column(name = "created_by", nullable = false)
     private UUID createdBy;
 
+    /** DP-005: removed by an admin. Kept for the record; hidden everywhere. */
+    @Column(name = "is_removed", nullable = false)
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    private boolean removed;
+
     @Column(name = "expires_at")
     private OffsetDateTime expiresAt;
 

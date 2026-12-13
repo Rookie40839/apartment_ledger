@@ -10,4 +10,6 @@ import java.util.UUID;
 @Repository
 public interface ComplaintCategoryRepository extends JpaRepository<ComplaintCategory, UUID> {
     List<ComplaintCategory> findBySocietyId(UUID societyId);
+    List<ComplaintCategory> findBySocietyIdAndActiveTrue(UUID societyId);
+    java.util.Optional<ComplaintCategory> findByIdAndSocietyId(UUID id, UUID societyId);
 }

@@ -14,6 +14,7 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import com.apartmentledger.operations.entity.ComplaintCategory;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -55,6 +56,51 @@ public class AdminHelpdeskController {
                                                   @RequestBody Map<String, String> request) {
         Complaint updated = complaintService.updateStatus(principal.societyId(), id, request.get("status"), request.get("note"), principal.userId(), "ADMIN");
         return ResponseEntity.ok(updated);
+    }
+
+    // ---- HD-002: complaint categories ----
+
+    public record CategoryRequest(String name) {}
+
+    @GetMapping("/categories")
+    public ResponseEntity<List<ComplaintCategory>> categories(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(complaintService.getAllCategories(principal.societyId()));
+    }
+
+    @PostMapping("/categories")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<ComplaintCategory> createCategory(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                            @RequestBody CategoryRequest request) {
+        return ResponseEntity.ok(complaintService.createCategory(principal.societyId(), request.name()));
+    }
+
+    @PutMapping("/categories/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<ComplaintCategory> renameCategory(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                            @PathVariable UUID id, @RequestBody CategoryRequest request) {
+        return ResponseEntity.ok(complaintService.renameCategory(principal.societyId(), id, request.name()));
+    }
+
+    @PostMapping("/categories/{id}/deactivate")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<ComplaintCategory> deactivateCategory(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                @PathVariable UUID id) {
+        return ResponseEntity.ok(complaintService.setCategoryActive(principal.societyId(), id, false));
+    }
+
+    @PostMapping("/categories/{id}/activate")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<ComplaintCategory> activateCategory(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                              @PathVariable UUID id) {
+        return ResponseEntity.ok(complaintService.setCategoryActive(principal.societyId(), id, true));
+    }
+
+    @DeleteMapping("/categories/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> deleteCategory(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                               @PathVariable UUID id) {
+        complaintService.deleteCategory(principal.societyId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @GetMapping("/assignees")

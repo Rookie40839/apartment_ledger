@@ -66,8 +66,9 @@ public class CommunityController {
     // --- Meetings ---
 
     @GetMapping("/meetings")
-    public ResponseEntity<List<Meeting>> getMeetings(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        return ResponseEntity.ok(communityService.getMeetings(principal.societyId()));
+    public ResponseEntity<List<Meeting>> getMeetings(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                     @RequestParam(required = false) String q) {
+        return ResponseEntity.ok(communityService.getMeetings(principal.societyId(), q));
     }
 
     @GetMapping("/meetings/{id}/rsvps")
@@ -102,6 +103,36 @@ public class CommunityController {
         return ResponseEntity.ok().build();
     }
 
+    // --- Meeting minutes (MT-003 / MT-004) ---
+
+    public record MinutesUploadRequest(String contentType, long sizeBytes) {}
+
+    public record MinutesRequest(String s3Key) {}
+
+    @PostMapping("/admin/meetings/{id}/minutes-upload-url")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Map<String, String>> minutesUploadUrl(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                @PathVariable UUID id,
+                                                                @RequestBody MinutesUploadRequest request) {
+        return ResponseEntity.ok(communityService.minutesUploadUrl(principal.societyId(), id,
+                request.contentType(), request.sizeBytes()));
+    }
+
+    @PostMapping("/admin/meetings/{id}/minutes")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Meeting> saveMinutes(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                               @PathVariable UUID id,
+                                               @RequestBody MinutesRequest request) {
+        return ResponseEntity.ok(communityService.saveMinutes(principal.societyId(), id, request.s3Key()));
+    }
+
+    @GetMapping("/meetings/{id}/minutes-url")
+    @PreAuthorize("isAuthenticated()")
+    public ResponseEntity<Map<String, String>> minutesUrl(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                          @PathVariable UUID id) {
+        return ResponseEntity.ok(communityService.minutesUrl(principal.societyId(), id));
+    }
+
     // --- Discussions ---
 
     @GetMapping("/discussions")
@@ -133,6 +164,14 @@ public class CommunityController {
         String authorType = (principal.hasRole("ADMIN") || principal.hasRole("SUPER_ADMIN"))
                 ? "ADMIN" : "RESIDENT";
         return ResponseEntity.ok(communityService.replyToDiscussion(principal.societyId(), reply, principal.userId(), authorType));
+    }
+
+    @DeleteMapping("/admin/discussions/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> removeDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                 @PathVariable UUID id) {
+        communityService.removeDiscussion(principal.societyId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/admin/discussions/{id}/pin")

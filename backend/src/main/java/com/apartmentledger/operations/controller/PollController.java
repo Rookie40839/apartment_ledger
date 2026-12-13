@@ -42,6 +42,13 @@ public class PollController {
         return ResponseEntity.ok(pollService.create(principal.societyId(), principal.userId(), request));
     }
 
+    @DeleteMapping("/admin/polls/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> remove(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @PathVariable UUID id) {
+        pollService.remove(principal.societyId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/admin/polls/{id}/close")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Void> close(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @PathVariable UUID id) {

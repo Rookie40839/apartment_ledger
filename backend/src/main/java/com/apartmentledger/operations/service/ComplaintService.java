@@ -50,8 +50,74 @@ public class ComplaintService {
     /** Roles that can work a complaint, and therefore be assigned one. */
     static final List<String> ASSIGNABLE_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
+    /** What residents can file under: active categories only. */
     public List<ComplaintCategory> getCategories(UUID societyId) {
+        return categoryRepository.findBySocietyIdAndActiveTrue(societyId);
+    }
+
+    // ---- HD-002: category management (admins) ----
+
+    public List<ComplaintCategory> getAllCategories(UUID societyId) {
         return categoryRepository.findBySocietyId(societyId);
+    }
+
+    @Auditable(module = "HELPDESK", action = "CREATE_CATEGORY")
+    @Transactional
+    public ComplaintCategory createCategory(UUID societyId, String name) {
+        String clean = categoryName(name);
+        requireUniqueName(societyId, clean, null);
+        return categoryRepository.save(ComplaintCategory.builder().societyId(societyId).name(clean).isDefault(false).build());
+    }
+
+    @Auditable(module = "HELPDESK", action = "RENAME_CATEGORY")
+    @Transactional
+    public ComplaintCategory renameCategory(UUID societyId, UUID categoryId, String name) {
+        ComplaintCategory category = categoryOfSociety(societyId, categoryId);
+        String clean = categoryName(name);
+        requireUniqueName(societyId, clean, categoryId);
+        category.setName(clean);
+        return categoryRepository.save(category);
+    }
+
+    @Auditable(module = "HELPDESK", action = "SET_CATEGORY_ACTIVE")
+    @Transactional
+    public ComplaintCategory setCategoryActive(UUID societyId, UUID categoryId, boolean active) {
+        ComplaintCategory category = categoryOfSociety(societyId, categoryId);
+        category.setActive(active);
+        return categoryRepository.save(category);
+    }
+
+    /** Only a category no complaint has used can be deleted; otherwise deactivate it. */
+    @Auditable(module = "HELPDESK", action = "DELETE_CATEGORY")
+    @Transactional
+    public void deleteCategory(UUID societyId, UUID categoryId) {
+        ComplaintCategory category = categoryOfSociety(societyId, categoryId);
+        if (complaintRepository.existsByCategoryId(categoryId)) {
+            throw new com.apartmentledger.common.exception.ConflictException(
+                    "Complaints use this category, so it cannot be deleted. Deactivate it instead.");
+        }
+        categoryRepository.delete(category);
+    }
+
+    private ComplaintCategory categoryOfSociety(UUID societyId, UUID categoryId) {
+        return categoryRepository.findByIdAndSocietyId(categoryId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Complaint category not found"));
+    }
+
+    private static String categoryName(String name) {
+        String clean = name == null ? "" : name.trim();
+        if (clean.isEmpty() || clean.length() > 100) {
+            throw new BadRequestException("A category name must be 1 to 100 characters");
+        }
+        return clean;
+    }
+
+    private void requireUniqueName(UUID societyId, String name, UUID exceptId) {
+        boolean taken = categoryRepository.findBySocietyId(societyId).stream()
+                .anyMatch(c -> !c.getId().equals(exceptId) && c.getName().equalsIgnoreCase(name));
+        if (taken) {
+            throw new com.apartmentledger.common.exception.ConflictException("A category with this name already exists");
+        }
     }
 
     public Map<String, String> getAttachmentUploadUrl(UUID societyId, String fileName, String contentType, long sizeBytes) {
@@ -146,6 +212,9 @@ public class ComplaintService {
                 .orElseThrow(() -> new ResourceNotFoundException("Complaint category not found"));
         if (!category.getSocietyId().equals(societyId)) {
             throw new ForbiddenException("Complaint category does not belong to your society");
+        }
+        if (!category.isActive()) {
+            throw new BadRequestException("This category is no longer in use. Choose another one.");
         }
 
         List<String> keys = request.attachmentKeys() != null ? request.attachmentKeys() : List.of();
