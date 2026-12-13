@@ -55,6 +55,34 @@ public class NotificationService {
     }
 
     /**
+     * An in-app notification with a plain-text [body], and an email with its own HTML and an
+     * optional attachment. HTML never goes into the in-app body: the apps show it as text.
+     */
+    @Transactional
+    public void sendNotification(UUID societyId, UUID userId, String userType, String type, String title, String body,
+                                 String link, String email, String emailHtml, EmailAttachment attachment) {
+        notificationRepository.save(Notification.builder()
+                .societyId(societyId)
+                .userId(userId)
+                .userType(userType)
+                .type(type)
+                .title(title)
+                .body(body)
+                .link(link)
+                .isRead(false)
+                .build());
+        pushAfterCommit(societyId, userId, title, body);
+
+        if (email != null && !email.isEmpty()) {
+            try {
+                sesEmailService.sendEmailWithAttachment(email, title, emailHtml, attachment);
+            } catch (Exception e) {
+                log.error("Failed to send email to {}", email, e);
+            }
+        }
+    }
+
+    /**
      * Society-wide announcement (notice, meeting, poll): one notification per ACTIVE resident.
      * Inactive (moved-out or deleted) residents are not told. Returns the number notified.
      */
