@@ -2,6 +2,7 @@ import 'package:apartment_ledger/core/api_client.dart';
 import 'package:apartment_ledger/core/api_config.dart';
 import 'package:apartment_ledger/core/api_error.dart';
 import 'package:apartment_ledger/core/phone_verification.dart';
+import 'package:apartment_ledger/features/auth/register/email_verification.dart';
 import 'package:apartment_ledger/features/auth/register/gps_capture.dart';
 import 'package:apartment_ledger/features/auth/register/invite_screen.dart';
 import 'package:apartment_ledger/features/auth/register/registration_repository.dart';
@@ -30,10 +31,20 @@ class _FakeRepo implements RegistrationRepository {
 
   @override
   Future<SocietyRegistered> registerSociety(Map<String, dynamic> body) => throw UnimplementedError();
+  final List<Map<String, dynamic>> adminBodies = [];
   @override
-  Future<void> registerAdmin(Map<String, dynamic> body) => throw UnimplementedError();
+  Future<void> registerAdmin(Map<String, dynamic> body) async => adminBodies.add(body);
   @override
   Future<ResidentRegistered> registerResident(Map<String, dynamic> body) => throw UnimplementedError();
+
+  final List<String> codesSentTo = [];
+  @override
+  Future<void> sendEmailCode(String email) async => codesSentTo.add(email);
+  @override
+  Future<String> verifyEmailCode(String email, String code) async {
+    if (code != '123456') throw const ApiError('Invalid or expired OTP', status: 401);
+    return 'proof-for-$email';
+  }
 }
 
 class _FakeLocation implements LocationSource {
@@ -98,6 +109,89 @@ void main() {
       expect(adapter.calls.single.data, {'token': _t});
       expect(done.aptCode, 'GVA-0001');
       expect(done.locationMatch, 'GREEN');
+    });
+  });
+
+  group('email verification', () {
+    ApiClient client(FakeAdapter a) =>
+        ApiClient(tokenStore: MemoryTokenStore(), config: ApiConfig(), onSessionExpired: () {}, adapter: a);
+
+    test('the repository asks for a REGISTRATION code and trades it for the token', () async {
+      final adapter = FakeAdapter((o) => o.path == '/auth/otp/verify'
+          ? FakeResponse(200, '{"verified":true,"verificationToken":"tok-1"}')
+          : FakeResponse(200, ''));
+      final repo = DioRegistrationRepository(client(adapter));
+      await repo.sendEmailCode('a@x.com');
+      final token = await repo.verifyEmailCode('a@x.com', '123456');
+      expect(adapter.calls[0].path, '/auth/otp/send');
+      expect(adapter.calls[0].data, {'identifier': 'a@x.com', 'purpose': 'REGISTRATION'});
+      expect(adapter.calls[0].headers['Authorization'], isNull);
+      expect(adapter.calls[1].path, '/auth/otp/verify');
+      expect(adapter.calls[1].data, {'identifier': 'a@x.com', 'purpose': 'REGISTRATION', 'otp': '123456'});
+      expect(token, 'tok-1');
+    });
+
+    test('a code is good only for the address it was sent to, in any case', () async {
+      final repo = _FakeRepo();
+      final v = EmailVerification(repo);
+      await v.sendCode(' New.Person@X.com ');
+      expect(repo.codesSentTo, ['new.person@x.com']);
+      expect(v.stage, EmailVerifyStage.codeSent);
+
+      await v.confirm('000000', 'new.person@x.com');
+      expect(v.stage, EmailVerifyStage.codeSent);
+      expect(v.error, contains('wrong or has expired'));
+
+      await v.confirm('123456', 'NEW.PERSON@x.com');
+      expect(v.isVerifiedFor('new.person@X.COM'), isTrue);
+      expect(v.token, 'proof-for-new.person@x.com');
+
+      v.emailChanged('other@x.com');
+      expect(v.stage, EmailVerifyStage.idle);
+      expect(v.isVerifiedFor('new.person@x.com'), isFalse);
+      expect(v.token, isNull);
+    });
+
+    test('an invalid address is not sent', () async {
+      final repo = _FakeRepo();
+      final v = EmailVerification(repo);
+      await v.sendCode('not-an-email');
+      expect(repo.codesSentTo, isEmpty);
+      expect(v.error, isNotNull);
+    });
+
+    testWidgets('the staff form refuses an unverified email, then sends the token', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _FakeRepo(info: const InviteInfo(role: 'ACCOUNTANT', societyName: 'Green Valley'));
+      await tester.pumpWidget(_app(const InviteScreen(initialCode: '/register/admin?token=$_t'), repo: repo));
+      await tester.pumpAndSettle();
+
+      Future<void> type(String label, String text) =>
+          tester.enterText(find.widgetWithText(TextFormField, label), text);
+      await type('Full name', 'New Person');
+      await type('Email', 'New.Person@X.com');
+      await type('Mobile number', '9876543210');
+      await type('Password', 'Password123');
+      await type('Confirm password', 'Password123');
+
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+      expect(find.text('Verify your email with the code we sent first.'), findsOneWidget);
+      expect(repo.adminBodies, isEmpty);
+
+      await tester.tap(find.text('Email me a code'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-code')), '123456');
+      await tester.tap(find.text('Verify email'));
+      await tester.pumpAndSettle();
+      expect(find.text('Email verified'), findsOneWidget);
+
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+      expect(repo.adminBodies.single['email'], 'new.person@x.com');
+      expect(repo.adminBodies.single['emailVerificationToken'], 'proof-for-new.person@x.com');
     });
   });
 

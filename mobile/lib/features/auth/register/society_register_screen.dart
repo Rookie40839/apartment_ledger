@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../auth_widgets.dart';
+import 'email_verification.dart';
 import 'gps_capture.dart';
 import 'register_widgets.dart';
 import 'registration_repository.dart';
@@ -34,9 +35,17 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
   bool _busy = false;
   String? _error;
   SocietyRegistered? _done;
+  late final EmailVerification _emailVerification;
+
+  @override
+  void initState() {
+    super.initState();
+    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider));
+  }
 
   @override
   void dispose() {
+    _emailVerification.dispose();
     for (final c in [_name, _street, _city, _state, _pin, _flats, _adminName, _email, _mobile, _password, _confirm]) {
       c.dispose();
     }
@@ -49,6 +58,10 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
     setState(() => _locationMissing = _location == null);
     if (!fieldsOk || _location == null) {
       setState(() => _error = 'Some details need fixing. Check the highlighted fields.');
+      return;
+    }
+    if (!_emailVerification.isVerifiedFor(_email.text)) {
+      setState(() => _error = 'Verify your email with the code we sent first.');
       return;
     }
     setState(() {
@@ -65,7 +78,8 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
         ..._location!.toJson(),
         'flatCountApprox': int.parse(_flats.text.trim()),
         'adminName': _adminName.text.trim(),
-        'adminEmail': _email.text.trim(),
+        'adminEmail': normalizeEmail(_email.text),
+        'emailVerificationToken': _emailVerification.token,
         'adminMobile': cleanMobile(_mobile.text),
         'adminPassword': _password.text,
       });
@@ -89,7 +103,7 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
             if (done.aptCodePrefix != null) 'Flat codes will start with ${done.aptCodePrefix}.',
           ],
           note: 'Next: add your flats, then invite residents from Admin > More > Invites.',
-          email: _email.text.trim(),
+          email: normalizeEmail(_email.text),
           password: _password.text,
         ),
       ]);
@@ -174,7 +188,14 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
             ),
           const SizedBox(height: 16),
           const SectionTitle('Your admin account'),
-          AccountFields(name: _adminName, email: _email, mobile: _mobile, password: _password, confirm: _confirm),
+          AccountFields(
+            name: _adminName,
+            email: _email,
+            mobile: _mobile,
+            password: _password,
+            confirm: _confirm,
+            emailVerification: _emailVerification,
+          ),
           const SizedBox(height: 16),
           ErrorText(_error),
           FilledButton(

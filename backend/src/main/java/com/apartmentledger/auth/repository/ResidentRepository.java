@@ -10,11 +10,14 @@ import java.util.UUID;
 @Repository
 public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
-    Optional<Resident> findByEmail(String email);
+    @org.springframework.data.jpa.repository.Query("select r from Resident r where lower(r.email) = lower(:email)")
+    Optional<Resident> findByEmail(@org.springframework.data.repository.query.Param("email") String email);
+
+    @org.springframework.data.jpa.repository.Query("select count(r) > 0 from Resident r where lower(r.email) = lower(:email)")
+    boolean existsByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
     Optional<Resident> findByAptCode(String aptCode);
 
-    boolean existsBySocietyIdAndEmail(UUID societyId, String email);
 
     Optional<Resident> findByMobile(String mobile);
 

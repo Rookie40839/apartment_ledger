@@ -10,9 +10,11 @@ import java.util.UUID;
 @Repository
 public interface AdminRepository extends JpaRepository<Admin, UUID> {
 
-    Optional<Admin> findByEmail(String email);
+    @org.springframework.data.jpa.repository.Query("select a from Admin a where lower(a.email) = lower(:email)")
+    Optional<Admin> findByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
-    boolean existsByEmail(String email);
+    @org.springframework.data.jpa.repository.Query("select count(a) > 0 from Admin a where lower(a.email) = lower(:email)")
+    boolean existsByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
     long countBySocietyId(UUID societyId);
 

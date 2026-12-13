@@ -6,4 +6,8 @@ public record OtpVerifyRequest(
         @NotBlank String identifier,
         @NotBlank String purpose,
         @NotBlank String otp
-) {}
+) {
+    public OtpVerifyRequest {
+        identifier = com.apartmentledger.common.Emails.normalize(identifier);
+    }
+}

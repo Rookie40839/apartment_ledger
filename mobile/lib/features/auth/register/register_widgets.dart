@@ -6,6 +6,7 @@ import '../../../core/api_error.dart';
 import '../../../core/theme.dart';
 import '../auth_widgets.dart';
 import '../session_provider.dart';
+import 'email_verification.dart';
 import 'mobile_verification.dart';
 import 'registration_validation.dart';
 
@@ -59,8 +60,11 @@ class AccountFields extends StatelessWidget {
     required this.mobile,
     required this.password,
     required this.confirm,
+    required this.emailVerification,
     this.verification,
   });
+  /// Proves the email before the account is created (the server requires it).
+  final EmailVerification emailVerification;
   /// Present when the server requires the mobile number to be verified by SMS.
   final MobileVerification? verification;
   final TextEditingController name;
@@ -88,6 +92,7 @@ class AccountFields extends StatelessWidget {
         decoration: const InputDecoration(labelText: 'Email', helperText: 'You will sign in with this'),
         validator: validateEmail,
       ),
+      EmailVerifyBox(controller: emailVerification, email: email),
       gap,
       TextFormField(
         controller: mobile,
@@ -116,8 +121,8 @@ class AccountFields extends StatelessWidget {
   }
 }
 
-/// Shown after a successful registration. The server creates accounts ACTIVE with no email
-/// verification, so we can sign straight in with the credentials just entered.
+/// Shown after a successful registration. The email was verified before submitting and the
+/// account is ACTIVE, so we can sign straight in with the credentials just entered.
 class RegistrationDone extends ConsumerStatefulWidget {
   const RegistrationDone({
     super.key,

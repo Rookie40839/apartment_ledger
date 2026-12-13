@@ -13,5 +13,10 @@ public interface InviteTokenRepository extends JpaRepository<InviteToken, UUID> 
 
     Optional<InviteToken> findByTokenHash(String tokenHash);
 
+    /** Row lock for registration: two registrations racing on one invite are serialised here. */
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select i from InviteToken i where i.tokenHash = :tokenHash")
+    Optional<InviteToken> findByTokenHashForUpdate(@org.springframework.data.repository.query.Param("tokenHash") String tokenHash);
+
     List<InviteToken> findBySocietyIdOrderByCreatedAtDesc(UUID societyId);
 }

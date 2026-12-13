@@ -68,6 +68,12 @@ abstract class RegistrationRepository {
   Future<SocietyRegistered> registerSociety(Map<String, dynamic> body);
   Future<void> registerAdmin(Map<String, dynamic> body);
   Future<ResidentRegistered> registerResident(Map<String, dynamic> body);
+
+  /// Emails a REGISTRATION code to [email].
+  Future<void> sendEmailCode(String email);
+
+  /// Exchanges the emailed code for the token registration must carry as emailVerificationToken.
+  Future<String> verifyEmailCode(String email, String code);
 }
 
 class DioRegistrationRepository implements RegistrationRepository {
@@ -106,6 +112,20 @@ class DioRegistrationRepository implements RegistrationRepository {
   @override
   Future<ResidentRegistered> registerResident(Map<String, dynamic> body) async =>
       ResidentRegistered.fromJson(await _post('/residents/register', body));
+
+  @override
+  Future<void> sendEmailCode(String email) =>
+      _post('/auth/otp/send', {'identifier': email, 'purpose': 'REGISTRATION'});
+
+  @override
+  Future<String> verifyEmailCode(String email, String code) async {
+    final res = await _post('/auth/otp/verify', {'identifier': email, 'purpose': 'REGISTRATION', 'otp': code});
+    final token = res['verificationToken'];
+    if (token is! String || token.isEmpty) {
+      throw const ApiError('The server did not confirm the email. Please try again.');
+    }
+    return token;
+  }
 }
 
 final registrationRepositoryProvider =
