@@ -6,6 +6,7 @@ import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.entity.LateFeeWaiver;
 import com.apartmentledger.accounting.entity.LedgerEntry;
+import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.FlatBillingConfigRepository;
@@ -17,6 +18,7 @@ import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.FlatRepository;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.auth.repository.SocietyRepository;
+import com.apartmentledger.common.AppTime;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
@@ -169,6 +171,76 @@ class BillingAccountingRulesTest {
     private void ageEverything(int days) {
         ledger.forEach(e -> e.setCreatedAt(e.getCreatedAt().minusDays(days)));
         waivers.forEach(w -> w.setCreatedAt(w.getCreatedAt().minusDays(days)));
+    }
+
+    private Bill billDue(LocalDate due, long paid, String status) {
+        Bill b = new Bill();
+        b.setSocietyId(societyId);
+        b.setFlatId(flatId);
+        b.setAptCode("A101");
+        b.setBillType("MAINTENANCE");
+        b.setBillingMonth(due.withDayOfMonth(1));
+        b.setDueDate(due);
+        b.setBaseAmountPaise(500_000L);
+        b.setTotalPaise(500_000L);
+        b.setAmountPaidPaise(paid);
+        b.setStatus(status);
+        return billRepository.save(b);
+    }
+
+    @Test
+    void noLateFeeConfigured_billsPastDueStillBecomeOverdue_withoutAnyFee() {
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.empty());
+        LocalDate today = AppTime.today();
+        Bill dueYesterday = billDue(today.minusDays(1), 0L, "PENDING");
+        Bill partPaid = billDue(today.minusDays(5), 100_000L, "PARTIALLY_PAID");
+        Bill dueToday = billDue(today, 0L, "PENDING");
+        Bill paid = billDue(today.minusDays(5), 500_000L, "PAID");
+
+        scheduler.processLateFees();
+
+        assertEquals("OVERDUE", dueYesterday.getStatus());
+        assertEquals("OVERDUE", partPaid.getStatus());
+        assertEquals("PENDING", dueToday.getStatus(), "due today is not overdue yet");
+        assertEquals("PAID", paid.getStatus());
+        assertEquals(0L, dueYesterday.getLateFeePaise());
+        assertTrue(ledger.isEmpty(), "no late fee is booked without a config");
+    }
+
+    @Test
+    void zeroLateFeeConfigured_billsPastDueStillBecomeOverdue() {
+        config.setLateFeeValuePaise(0L);
+        Bill dueYesterday = billDue(AppTime.today().minusDays(1), 0L, "PENDING");
+        scheduler.processLateFees();
+        assertEquals("OVERDUE", dueYesterday.getStatus());
+        assertTrue(ledger.isEmpty());
+    }
+
+    @Test
+    void anOverdueBillCanStillBePaidFromCredit() {
+        when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.empty());
+        when(paymentRepository.save(any(Payment.class))).thenAnswer(i -> {
+            Payment p = i.getArgument(0);
+            if (p.getId() == null) p.setId(UUID.randomUUID());
+            return p;
+        });
+        Bill bill = billDue(AppTime.today().minusDays(3), 0L, "PENDING");
+        scheduler.processLateFees();
+        assertEquals("OVERDUE", bill.getStatus());
+
+        advanceService.recordAdvance(societyId, flatId, "A101", 200_000L, "ADVANCE", UUID.randomUUID(), "cash", adminId);
+        advanceService.applyAdvanceToBill(societyId, bill.getId(), adminId);
+        assertEquals("PARTIALLY_PAID", bill.getStatus());
+
+        scheduler.processLateFees(); // still past due
+        assertEquals("OVERDUE", bill.getStatus());
+
+        advanceService.recordAdvance(societyId, flatId, "A101", 300_000L, "ADVANCE", UUID.randomUUID(), "cash", adminId);
+        advanceService.applyAdvanceToBill(societyId, bill.getId(), adminId);
+        assertEquals("PAID", bill.getStatus());
+        scheduler.processLateFees();
+        assertEquals("PAID", bill.getStatus());
+        assertTrialBalanceEqual();
     }
 
     @Test

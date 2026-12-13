@@ -47,7 +47,6 @@ import com.apartmentledger.accounting.entity.RecurringExpenseTemplate;
 import com.apartmentledger.accounting.repository.RecurringExpenseTemplateRepository;
 import com.apartmentledger.accounting.dto.RecurringExpenseTemplateRequest;
 import org.springframework.scheduling.support.CronExpression;
-import java.time.ZonedDateTime;
 import com.apartmentledger.auth.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -312,7 +311,8 @@ public class AdminAccountingController {
         template.setCronExpression(request.getCronExpression());
         
         CronExpression cron = CronExpression.parse(request.getCronExpression());
-        template.setNextRunAt(cron.next(ZonedDateTime.now()));
+        // Recurring schedules are IST wall-clock times.
+        template.setNextRunAt(cron.next(com.apartmentledger.common.AppTime.now()));
         
         return ResponseEntity.ok(recurringTemplateRepository.save(template));
     }

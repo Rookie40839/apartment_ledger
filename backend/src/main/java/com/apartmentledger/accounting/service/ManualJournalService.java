@@ -14,7 +14,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 
@@ -80,7 +79,7 @@ public class ManualJournalService {
 
         JournalEntry journal = new JournalEntry();
         journal.setSocietyId(societyId);
-        journal.setEntryDate(LocalDate.now(AppTime.ZONE));
+        journal.setEntryDate(AppTime.today());
         journal.setDebitAccount(debit);
         journal.setDebitAmountPaise(amount);
         journal.setCreditAccount(credit);

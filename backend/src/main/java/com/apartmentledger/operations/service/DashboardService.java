@@ -39,7 +39,7 @@ public class DashboardService {
         // Sum overdue amount in paise (bills with status PENDING or OVERDUE and past due date)
         long totalOverduePaise = billRepository.findBySocietyId(societyId).stream()
                 .filter(b -> (!"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus())))
-                .filter(b -> b.getDueDate().isBefore(java.time.LocalDate.now()))
+                .filter(b -> b.getDueDate().isBefore(com.apartmentledger.common.AppTime.today()))
                 .mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise())
                 .sum();
         res.setTotalOverdueAmount(totalOverduePaise);

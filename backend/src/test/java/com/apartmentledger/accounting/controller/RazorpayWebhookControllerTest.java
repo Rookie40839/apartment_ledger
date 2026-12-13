@@ -1,5 +1,7 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.common.AppTime;
+
 import com.apartmentledger.accounting.dto.RecordPaymentRequest;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.LedgerEntry;
@@ -39,6 +41,10 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.ZoneOffset;
+import java.util.TimeZone;
 import java.util.UUID;
 
 import static org.junit.jupiter.api.Assertions.*;
@@ -273,6 +279,33 @@ class RazorpayWebhookControllerTest {
         assertTrue(payments.isEmpty());
         assertEquals(500_000L, advanceService.balance(societyId, flatId));
         assertEquals("VOID", b.getStatus());
+    }
+
+    @Test
+    void justAfterMidnightIst_onAUtcHost_thePaymentIsDatedTheIstDay() {
+        TimeZone jvmZone = TimeZone.getDefault();
+        TimeZone.setDefault(TimeZone.getTimeZone("UTC"));
+        // 2026-12-13T00:30+05:30 is still 12 December in UTC.
+        AppTime.useClock(Clock.fixed(Instant.parse("2026-12-12T19:00:00Z"), ZoneOffset.UTC));
+        try {
+            Bill b = bill(500_000L, 0L, "PENDING");
+            PaymentOrder o = order(b, 500_000L);
+            assertEquals(200, deliver(captured(o, "pay_ist", 500_000L, "INR")).getStatusCode().value());
+            assertEquals(LocalDate.of(2026, 12, 13), payments.get(0).getPaymentDate());
+        } finally {
+            AppTime.useSystemClock();
+            TimeZone.setDefault(jvmZone);
+        }
+    }
+
+    @Test
+    void anOverdueBill_paidOnline_becomesPartlyPaidThenPaid() {
+        Bill b = bill(500_000L, 0L, "OVERDUE");
+        deliver(captured(order(b, 200_000L), "pay_od1", 200_000L, "INR"));
+        assertEquals("PARTIALLY_PAID", b.getStatus());
+        deliver(captured(order(b, 300_000L), "pay_od2", 300_000L, "INR"));
+        assertEquals("PAID", b.getStatus());
+        assertEquals(500_000L, b.getAmountPaidPaise());
     }
 
     @Test

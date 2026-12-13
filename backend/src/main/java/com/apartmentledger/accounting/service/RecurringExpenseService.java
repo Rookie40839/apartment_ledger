@@ -8,6 +8,7 @@ import com.apartmentledger.accounting.repository.RecurringExpenseTemplateReposit
 import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.config.rls.TenantContext;
+import com.apartmentledger.common.AppTime;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -15,7 +16,6 @@ import org.springframework.scheduling.support.CronExpression;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -31,11 +31,11 @@ public class RecurringExpenseService {
     private final SocietyRepository societyRepository;
     private final TransactionTemplate transactionTemplate;
 
-    // Run every day at 1 AM
-    @Scheduled(cron = "0 0 1 * * ?")
+    // Run every day at 1 AM IST
+    @Scheduled(cron = "0 0 1 * * ?", zone = AppTime.ZONE_ID)
     @SchedulerLock(name = "generateRecurringExpenses", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void generateRecurringExpenses() {
-        ZonedDateTime now = ZonedDateTime.now();
+        ZonedDateTime now = AppTime.now();
         log.info("Running recurring expenses job at {}", now);
 
         List<Society> societies = societyRepository.findAll();
@@ -52,7 +52,7 @@ public class RecurringExpenseService {
 
     /** Recurring expenses for one society, without touching TenantContext. */
     public void generateRecurringExpensesForSociety(UUID societyId) {
-        generateRecurringExpensesForSociety(societyId, ZonedDateTime.now());
+        generateRecurringExpensesForSociety(societyId, AppTime.now());
     }
 
     private void generateRecurringExpensesForSociety(UUID societyId, ZonedDateTime now) {
@@ -67,7 +67,7 @@ public class RecurringExpenseService {
                     Expense expense = new Expense();
                     expense.setSocietyId(template.getSocietyId());
                     expense.setCategoryId(template.getCategoryId());
-                    expense.setExpenseDate(LocalDate.now());
+                    expense.setExpenseDate(AppTime.today());
                     expense.setAmountPaise(template.getAmountPaise());
                     expense.setVendor(template.getVendorName());
                     expense.setDescription("Recurring: " + template.getTitle());

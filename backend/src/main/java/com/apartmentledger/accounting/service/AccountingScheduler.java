@@ -35,8 +35,8 @@ public class AccountingScheduler {
     private final TransactionTemplate transactionTemplate;
     private final LateFeeWaiverRepository lateFeeWaiverRepository;
 
-    // Runs every day at 2:00 AM
-    @Scheduled(cron = "0 0 2 * * ?")
+    // Runs every day at 2:00 AM IST
+    @Scheduled(cron = "0 0 2 * * ?", zone = AppTime.ZONE_ID)
     @SchedulerLock(name = "processLateFees", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void processLateFees() {
         log.info("Starting Late Fee Processing Job");
@@ -56,24 +56,31 @@ public class AccountingScheduler {
     }
 
     /**
-     * Late fees for one society. Does not touch TenantContext: the nightly loop sets it per
-     * society, and a request already carries the caller's society.
+     * Overdue status and late fees for one society. Does not touch TenantContext: the nightly
+     * loop sets it per society, and a request already carries the caller's society.
+     * Every unpaid bill past its due date (IST) becomes OVERDUE whether or not the society
+     * charges late fees (MB-006); fees are then added only if a positive late fee is set.
      */
     public void processLateFeesForSociety(UUID societyId) {
         LocalDate today = AppTime.today();
         transactionTemplate.executeWithoutResult(status -> {
+            List<Bill> overdueBills = billRepository
+                    .findBySocietyIdAndStatusIn(societyId, List.of("PENDING", "PARTIALLY_PAID", "OVERDUE")).stream()
+                    .filter(bill -> bill.getDueDate() != null && bill.getDueDate().isBefore(today))
+                    .toList();
+            for (Bill bill : overdueBills) {
+                if (!"OVERDUE".equals(bill.getStatus())) {
+                    bill.setStatus("OVERDUE");
+                    billRepository.save(bill);
+                }
+            }
+
             BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
             if (config == null || config.getLateFeeValuePaise() == null || config.getLateFeeValuePaise() <= 0) {
                 return;
             }
 
-            // Find all unpaid bills that are past due
-            List<Bill> overdueBills = billRepository.findBySocietyIdAndStatusIn(societyId, List.of("PENDING", "PARTIALLY_PAID", "OVERDUE"));
-
             for (Bill bill : overdueBills) {
-                if (!bill.getDueDate().isBefore(today)) {
-                    continue;
-                }
 
                 // Monthly recurring late fee. Eligibility comes from the ledger and the
                 // waivers, not from bill.lateFeePaise (a waiver resets that to 0).
