@@ -5,9 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
-import '../account/profile_screen.dart';
 import '../auth/session_provider.dart';
-import '../notifications/notification_bell.dart';
 import '../notifications/notifications_repository.dart';
 import 'admin_dashboard_repository.dart';
 
@@ -19,11 +17,8 @@ class AdminDashboardScreen extends ConsumerWidget {
     final canApprove = ref.watch(sessionProvider).valueOrNull?.role.canApproveRegistrations ?? false;
     return Scaffold(
       appBar: AppBar(
+        // The bell and the profile avatar are in the shell's top bar (DS1).
         title: const Text('Dashboard'),
-        actions: [
-          const NotificationBell(path: '/admin/notifications'),
-          const ProfileButton(home: '/admin'),
-        ],
       ),
       body: AsyncBody<AdminDashboard>(
         value: ref.watch(adminDashboardProvider),

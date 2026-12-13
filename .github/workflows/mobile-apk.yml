@@ -1,7 +1,7 @@
 name: mobile-apk
 on:
   push:
-    paths: ['mobile/**', '.github/workflows/mobile-apk.yml']
+    paths: ['mobile/**', 'docs/design/tokens.json', '.github/workflows/mobile-apk.yml']
   workflow_dispatch:
 jobs:
   build:
