@@ -32,6 +32,8 @@ logs/
 
 # ===== Screenshots =====
 *.png
+# Golden images are test fixtures, not screenshots (DS1).
+!mobile/test/goldens/goldens/*.png
 
 # ===== Docker =====
 docker-compose.override.yml
