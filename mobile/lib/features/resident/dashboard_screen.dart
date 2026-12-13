@@ -5,8 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
-import '../account/profile_screen.dart';
-import '../notifications/notification_bell.dart';
 import '../notifications/notifications_repository.dart';
 import 'dashboard_repository.dart';
 
@@ -18,11 +16,8 @@ class ResidentDashboardScreen extends ConsumerWidget {
     final value = ref.watch(residentDashboardProvider);
     return Scaffold(
       appBar: AppBar(
+        // The bell and the profile avatar are in the shell's top bar (DS1).
         title: const Text('Home'),
-        actions: [
-          const NotificationBell(path: '/resident/notifications'),
-          const ProfileButton(home: '/resident'),
-        ],
       ),
       body: AsyncBody<ResidentDashboard>(
         value: value,

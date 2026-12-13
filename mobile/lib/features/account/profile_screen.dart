@@ -85,16 +85,3 @@ class _Row extends StatelessWidget {
         subtitle: SelectableText(value, style: Theme.of(context).textTheme.bodyLarge),
       );
 }
-
-/// The avatar in the home app bars; opens the Profile screen.
-class ProfileButton extends StatelessWidget {
-  const ProfileButton({super.key, required this.home});
-  final String home;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-        tooltip: 'Profile',
-        icon: const CircleAvatar(radius: 14, child: Icon(Icons.person, size: 18)),
-        onPressed: () => context.go('$home/profile'),
-      );
-}

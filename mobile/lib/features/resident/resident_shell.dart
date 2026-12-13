@@ -1,6 +1,8 @@
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/app_top_bar.dart';
+
 /// Bottom navigation for residents. Each tab keeps its own back stack.
 class ResidentShell extends StatelessWidget {
   const ResidentShell({super.key, required this.shell});
@@ -9,6 +11,7 @@ class ResidentShell extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
+      appBar: const AppTopBar(home: '/resident'),
       body: shell,
       bottomNavigationBar: NavigationBar(
         selectedIndex: shell.currentIndex,

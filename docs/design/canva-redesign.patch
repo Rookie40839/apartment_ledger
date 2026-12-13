@@ -1,0 +1,692 @@
+From 346bddcf69e6f2f948eb4f8ad7109880235bddb1 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 18:05:48 +0000
+Subject: [PATCH 1/2] feat(mobile): apply Canva design palette and component
+ theme
+
+Replace the indigo palette with the sage/forest-green system from the
+Canva "ApartmentLedger - Mobile app screens" prototype: pale sage page,
+white bordered cards, forest-green brand, brighter green for primary
+actions, maroon/red for overdue, gold for progress. Adds component
+themes for cards, buttons, inputs, nav bar, chips, segmented buttons,
+tabs, switches, snackbars, dialogs and sheets.
+
+Legacy AppColors names are kept and remapped so no call site changes.
+No behaviour change.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GedJVKaYNAvWZhiRtW82ot
+---
+ mobile/lib/core/theme.dart | 231 ++++++++++++++++++++++++++++++++++---
+ 1 file changed, 212 insertions(+), 19 deletions(-)
+
+diff --git a/mobile/lib/core/theme.dart b/mobile/lib/core/theme.dart
+index 59d4055..e020a4f 100644
+--- a/mobile/lib/core/theme.dart
++++ b/mobile/lib/core/theme.dart
+@@ -1,31 +1,224 @@
+ import 'package:material_ui/material_ui.dart';
+ 
+-/// Palette copied from frontend/src/index.css.
++/// Palette sampled from the Canva "ApartmentLedger – Mobile app screens"
++/// prototype (Dec 2026): pale sage page, white cards, deep forest-green
++/// hero cards, a brighter green for primary actions and a maroon for
++/// overdue states.
++///
++/// The original names (primary, accent, neutral*) are kept so existing
++/// call sites keep compiling; they now point at the new palette.
+ class AppColors {
+-  static const primary = Color(0xFF6366F1); // Deep Indigo
+-  static const primaryDark = Color(0xFF4338CA);
+-  static const accent = Color(0xFF10B981); // Emerald
+-  static const neutral50 = Color(0xFFFAFAF9);
+-  static const neutral200 = Color(0xFFE7E5E4);
+-  static const neutral500 = Color(0xFF78716C);
+-  static const neutral900 = Color(0xFF1C1917);
++  // Brand greens.
++  static const forest = Color(0xFF1F473A); // hero cards, active nav, logo tile
++  static const forestDark = Color(0xFF14382C); // hero card gradient end
++  static const ink = Color(0xFF10241D); // darkest green, welcome screen
++  static const action = Color(0xFF1B8562); // primary buttons, success
++  static const actionSoft = Color(0xFFE3EFE8); // selected nav pill, soft chips
++
++  // Status.
++  static const overdue = Color(0xFF4F1513); // "overdue, pay today" card
++  static const overdueEnd = Color(0xFF6A2A20);
++  static const danger = Color(0xFFB83A2E); // overdue amounts, errors
++  static const dangerSoft = Color(0xFFFBE9E7);
++  static const warning = Color(0xFFD9C27A); // progress against target
++  static const warningSoft = Color(0xFFFFF4DA);
++
++  // Neutrals.
++  static const page = Color(0xFFEDF2EE); // scaffold background
++  static const surface = Colors.white;
++  static const border = Color(0xFFDFE5E1);
++  static const text = Color(0xFF1A2622);
++  static const textMuted = Color(0xFF626C66);
++
++  // Legacy names, remapped.
++  static const primary = forest;
++  static const primaryDark = forestDark;
++  static const accent = action;
++  static const neutral50 = page;
++  static const neutral200 = border;
++  static const neutral500 = textMuted;
++  static const neutral900 = text;
+ }
+ 
++/// Monospace style for codes and eyebrow labels ("RES-03 · RESIDENT",
++/// "GRE000042"). Uses the platform monospace font until a brand font is
++/// bundled.
++const TextStyle kMonoLabel = TextStyle(
++  fontFamily: 'monospace',
++  fontSize: 11,
++  letterSpacing: 1.4,
++  fontWeight: FontWeight.w600,
++  color: AppColors.textMuted,
++);
++
+ ThemeData buildTheme() {
+   final scheme = ColorScheme.fromSeed(
+-    seedColor: AppColors.primary,
+-    primary: AppColors.primary,
+-    secondary: AppColors.accent,
+-    surface: Colors.white,
++    seedColor: AppColors.forest,
++    primary: AppColors.forest,
++    onPrimary: Colors.white,
++    secondary: AppColors.action,
++    onSecondary: Colors.white,
++    error: AppColors.danger,
++    surface: AppColors.surface,
++    onSurface: AppColors.text,
++    onSurfaceVariant: AppColors.textMuted,
++    outline: AppColors.border,
++    outlineVariant: AppColors.border,
+   );
+-  return ThemeData(
+-    useMaterial3: true,
+-    colorScheme: scheme,
+-    scaffoldBackgroundColor: AppColors.neutral50,
+-    appBarTheme: const AppBarTheme(
+-      backgroundColor: Colors.white,
+-      foregroundColor: AppColors.neutral900,
++
++  final base = ThemeData(useMaterial3: true, colorScheme: scheme);
++  final text = base.textTheme.apply(bodyColor: AppColors.text, displayColor: AppColors.text).copyWith(
++        headlineMedium: base.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.5),
++        headlineSmall: base.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w700, letterSpacing: -0.3),
++        titleLarge: base.textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700),
++        titleMedium: base.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600),
++      );
++
++  const radius12 = BorderRadius.all(Radius.circular(12));
++  const buttonShape = RoundedRectangleBorder(borderRadius: radius12);
++  const buttonSize = Size(64, 48);
++  OutlineInputBorder field(Color c, [double w = 1]) =>
++      OutlineInputBorder(borderRadius: const BorderRadius.all(Radius.circular(10)), borderSide: BorderSide(color: c, width: w));
++
++  return base.copyWith(
++    scaffoldBackgroundColor: AppColors.page,
++    textTheme: text,
++    appBarTheme: AppBarTheme(
++      backgroundColor: AppColors.page,
++      surfaceTintColor: Colors.transparent,
++      foregroundColor: AppColors.text,
++      elevation: 0,
++      scrolledUnderElevation: 0,
++      titleTextStyle: text.titleLarge?.copyWith(fontSize: 20),
++    ),
++    cardTheme: const CardThemeData(
++      color: AppColors.surface,
++      surfaceTintColor: Colors.transparent,
++      elevation: 0,
++      margin: EdgeInsets.symmetric(vertical: 6),
++      shape: RoundedRectangleBorder(
++        borderRadius: BorderRadius.all(Radius.circular(16)),
++        side: BorderSide(color: AppColors.border),
++      ),
++    ),
++    filledButtonTheme: FilledButtonThemeData(
++      style: FilledButton.styleFrom(
++        backgroundColor: AppColors.action,
++        foregroundColor: Colors.white,
++        minimumSize: buttonSize,
++        shape: buttonShape,
++        textStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15),
++      ),
++    ),
++    elevatedButtonTheme: ElevatedButtonThemeData(
++      style: ElevatedButton.styleFrom(
++        backgroundColor: AppColors.action,
++        foregroundColor: Colors.white,
++        elevation: 0,
++        minimumSize: buttonSize,
++        shape: buttonShape,
++      ),
++    ),
++    outlinedButtonTheme: OutlinedButtonThemeData(
++      style: OutlinedButton.styleFrom(
++        foregroundColor: AppColors.text,
++        backgroundColor: AppColors.surface,
++        minimumSize: buttonSize,
++        shape: buttonShape,
++        side: const BorderSide(color: AppColors.border),
++        textStyle: const TextStyle(fontWeight: FontWeight.w600),
++      ),
++    ),
++    textButtonTheme: TextButtonThemeData(
++      style: TextButton.styleFrom(foregroundColor: AppColors.action, textStyle: const TextStyle(fontWeight: FontWeight.w600)),
++    ),
++    floatingActionButtonTheme: const FloatingActionButtonThemeData(
++      backgroundColor: AppColors.ink,
++      foregroundColor: Colors.white,
++      elevation: 2,
++      shape: StadiumBorder(),
++    ),
++    inputDecorationTheme: InputDecorationTheme(
++      filled: true,
++      fillColor: AppColors.surface,
++      contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 14),
++      labelStyle: const TextStyle(color: AppColors.textMuted),
++      hintStyle: const TextStyle(color: Color(0xFF9AA59F)),
++      border: field(AppColors.border),
++      enabledBorder: field(AppColors.border),
++      focusedBorder: field(AppColors.action, 1.5),
++      errorBorder: field(AppColors.danger),
++      focusedErrorBorder: field(AppColors.danger, 1.5),
++    ),
++    navigationBarTheme: NavigationBarThemeData(
++      backgroundColor: AppColors.surface,
++      surfaceTintColor: Colors.transparent,
+       elevation: 0,
++      height: 68,
++      indicatorColor: AppColors.actionSoft,
++      indicatorShape: const RoundedRectangleBorder(borderRadius: radius12),
++      labelTextStyle: WidgetStateProperty.resolveWith(
++        (s) => TextStyle(
++          fontSize: 11,
++          fontWeight: s.contains(WidgetState.selected) ? FontWeight.w700 : FontWeight.w500,
++          color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.textMuted,
++        ),
++      ),
++      iconTheme: WidgetStateProperty.resolveWith(
++        (s) => IconThemeData(size: 22, color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.textMuted),
++      ),
++    ),
++    chipTheme: base.chipTheme.copyWith(
++      backgroundColor: AppColors.surface,
++      selectedColor: AppColors.ink,
++      secondarySelectedColor: AppColors.ink,
++      checkmarkColor: Colors.white,
++      side: const BorderSide(color: AppColors.border),
++      shape: const StadiumBorder(),
++      labelStyle: const TextStyle(color: AppColors.text, fontWeight: FontWeight.w500),
++      secondaryLabelStyle: const TextStyle(color: Colors.white, fontWeight: FontWeight.w600),
++    ),
++    segmentedButtonTheme: SegmentedButtonThemeData(
++      style: ButtonStyle(
++        backgroundColor: WidgetStateProperty.resolveWith(
++          (s) => s.contains(WidgetState.selected) ? AppColors.surface : AppColors.page,
++        ),
++        foregroundColor: const WidgetStatePropertyAll(AppColors.text),
++        side: const WidgetStatePropertyAll(BorderSide(color: AppColors.border)),
++        shape: const WidgetStatePropertyAll(buttonShape),
++      ),
++    ),
++    tabBarTheme: const TabBarThemeData(
++      labelColor: AppColors.text,
++      unselectedLabelColor: AppColors.textMuted,
++      indicatorColor: AppColors.forest,
++      dividerColor: AppColors.border,
++      labelStyle: TextStyle(fontWeight: FontWeight.w700),
++    ),
++    listTileTheme: const ListTileThemeData(iconColor: AppColors.forest, textColor: AppColors.text),
++    dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),
++    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.action, linearTrackColor: AppColors.border),
++    switchTheme: SwitchThemeData(
++      thumbColor: const WidgetStatePropertyAll(Colors.white),
++      trackColor: WidgetStateProperty.resolveWith(
++        (s) => s.contains(WidgetState.selected) ? AppColors.action : AppColors.border,
++      ),
++      trackOutlineColor: const WidgetStatePropertyAll(Colors.transparent),
++    ),
++    snackBarTheme: const SnackBarThemeData(
++      backgroundColor: AppColors.ink,
++      behavior: SnackBarBehavior.floating,
++      shape: RoundedRectangleBorder(borderRadius: radius12),
++    ),
++    dialogTheme: const DialogThemeData(
++      backgroundColor: AppColors.surface,
++      surfaceTintColor: Colors.transparent,
++      shape: RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(20))),
++    ),
++    bottomSheetTheme: const BottomSheetThemeData(
++      backgroundColor: AppColors.surface,
++      surfaceTintColor: Colors.transparent,
++      shape: RoundedRectangleBorder(borderRadius: BorderRadius.vertical(top: Radius.circular(20))),
+     ),
+   );
+ }
+-- 
+2.43.0
+
+From 73d964acdc5049bdbcd71d21e7c8c7efe05c8183 Mon Sep 17 00:00:00 2001
+From: Claude <noreply@anthropic.com>
+Date: Sat, 12 Dec 2026 18:09:49 +0000
+Subject: [PATCH 2/2] feat(mobile): switch bottom tabs to the Canva layout
+
+Resident: Home / Dues / Ledger / Helpdesk / Alerts. Community and
+Documents keep their paths and open from new quick-action tiles on Home.
+Staff: Home / Residents / Billing / Ledger / Helpdesk. The old More list
+keeps its paths and opens from dashboard quick actions and an "All tools"
+app-bar button. Accountants and auditors see an admins-only note on the
+Residents tab, since /admin/flats is ADMIN/SUPER_ADMIN only.
+
+Old links /resident/dues/ledger and /admin/more/flats redirect to the
+new tabs.
+
+Co-Authored-By: Claude Opus 5.5 <noreply@anthropic.com>
+Claude-Session: https://claude.ai/code/session_01GedJVKaYNAvWZhiRtW82ot
+---
+ mobile/lib/core/router.dart                   | 46 +++++++-----
+ .../admin/admin_dashboard_screen.dart         | 17 +++++
+ mobile/lib/features/admin/admin_shell.dart    | 10 +--
+ mobile/lib/features/admin/more_screen.dart    |  2 +-
+ .../features/admin/people/residents_tab.dart  | 36 ++++++++++
+ .../features/resident/dashboard_screen.dart   |  8 +++
+ .../features/resident/dues/dues_screen.dart   |  2 +-
+ .../lib/features/resident/resident_shell.dart | 10 +--
+ mobile/lib/shared/quick_actions.dart          | 72 +++++++++++++++++++
+ 9 files changed, 174 insertions(+), 29 deletions(-)
+ create mode 100644 mobile/lib/features/admin/people/residents_tab.dart
+ create mode 100644 mobile/lib/shared/quick_actions.dart
+
+diff --git a/mobile/lib/core/router.dart b/mobile/lib/core/router.dart
+index 24c6061..8f04792 100644
+--- a/mobile/lib/core/router.dart
++++ b/mobile/lib/core/router.dart
+@@ -14,7 +14,7 @@ import '../features/admin/accounting/ledger_hub_screen.dart';
+ import '../features/admin/billing/billing_screen.dart';
+ import '../features/admin/helpdesk/admin_helpdesk_screen.dart';
+ import '../features/admin/more_screen.dart';
+-import '../features/admin/people/flats_screen.dart';
++import '../features/admin/people/residents_tab.dart';
+ import '../features/admin/people/invites_screen.dart';
+ import '../features/admin/settings/audit_log_screen.dart';
+ import '../features/admin/settings/billing_settings_screen.dart';
+@@ -82,6 +82,8 @@ final routerProvider = Provider<GoRouter>((ref) {
+           path: p,
+           builder: (_, s) => InviteScreen(initialCode: s.uri.queryParameters['token']),
+         ),
++      // Resident tabs follow the Canva design: Home / Dues / Ledger / Helpdesk / Alerts.
++      // Community and Documents keep their paths and open from Home, inside the Home tab.
+       StatefulShellRoute.indexedStack(
+         builder: (_, __, shell) => ResidentShell(shell: shell),
+         branches: [
+@@ -90,21 +92,26 @@ final routerProvider = Provider<GoRouter>((ref) {
+               path: '/resident',
+               builder: (_, __) => const ResidentDashboardScreen(),
+               routes: [
+-                GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
+                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
+               ],
+             ),
++            GoRoute(path: '/resident/community', builder: (_, __) => const CommunityScreen()),
++            GoRoute(path: '/resident/documents', builder: (_, __) => const DocumentsScreen()),
+           ]),
+           StatefulShellBranch(routes: [
+             GoRoute(
+               path: '/resident/dues',
+               builder: (_, __) => const DuesScreen(),
+               routes: [
+-                GoRoute(path: 'ledger', builder: (_, __) => const LedgerScreen()),
++                // Old link to the ledger, now a tab of its own.
++                GoRoute(path: 'ledger', redirect: (_, __) => '/resident/ledger'),
+                 GoRoute(path: 'bill/:id', builder: (_, s) => BillDetailScreen(billId: s.pathParameters['id']!)),
+               ],
+             ),
+           ]),
++          StatefulShellBranch(routes: [
++            GoRoute(path: '/resident/ledger', builder: (_, __) => const LedgerScreen()),
++          ]),
+           StatefulShellBranch(routes: [
+             GoRoute(
+               path: '/resident/helpdesk',
+@@ -116,13 +123,12 @@ final routerProvider = Provider<GoRouter>((ref) {
+             ),
+           ]),
+           StatefulShellBranch(routes: [
+-            GoRoute(path: '/resident/community', builder: (_, __) => const CommunityScreen()),
+-          ]),
+-          StatefulShellBranch(routes: [
+-            GoRoute(path: '/resident/documents', builder: (_, __) => const DocumentsScreen()),
++            GoRoute(path: '/resident/notifications', builder: (_, __) => const NotificationsScreen()),
+           ]),
+         ],
+       ),
++      // Staff tabs follow the Canva design: Home / Residents / Billing / Ledger / Helpdesk.
++      // The old "More" list keeps its paths and opens from the dashboard, inside the Home tab.
+       StatefulShellRoute.indexedStack(
+         builder: (_, __, shell) => AdminShell(shell: shell),
+         branches: [
+@@ -135,23 +141,13 @@ final routerProvider = Provider<GoRouter>((ref) {
+                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
+               ],
+             ),
+-          ]),
+-          StatefulShellBranch(routes: [
+-            GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
+-          ]),
+-          StatefulShellBranch(routes: [
+-            GoRoute(path: '/admin/ledger', builder: (_, __) => const LedgerHubScreen()),
+-          ]),
+-          StatefulShellBranch(routes: [
+-            GoRoute(path: '/admin/helpdesk', builder: (_, __) => const AdminHelpdeskScreen()),
+-          ]),
+-          StatefulShellBranch(routes: [
+             GoRoute(
+               path: '/admin/more',
+               builder: (_, __) => const MoreScreen(),
+               routes: [
+                 GoRoute(path: 'expenses', builder: (_, __) => const ExpensesScreen()),
+-                GoRoute(path: 'flats', builder: (_, __) => const FlatsScreen()),
++                // Old link to flats, now the Residents tab.
++                GoRoute(path: 'flats', redirect: (_, __) => '/admin/residents'),
+                 GoRoute(path: 'invites', builder: (_, __) => const InvitesScreen()),
+                 GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
+                 GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
+@@ -160,6 +156,18 @@ final routerProvider = Provider<GoRouter>((ref) {
+               ],
+             ),
+           ]),
++          StatefulShellBranch(routes: [
++            GoRoute(path: '/admin/residents', builder: (_, __) => const ResidentsTab()),
++          ]),
++          StatefulShellBranch(routes: [
++            GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
++          ]),
++          StatefulShellBranch(routes: [
++            GoRoute(path: '/admin/ledger', builder: (_, __) => const LedgerHubScreen()),
++          ]),
++          StatefulShellBranch(routes: [
++            GoRoute(path: '/admin/helpdesk', builder: (_, __) => const AdminHelpdeskScreen()),
++          ]),
+         ],
+       ),
+     ],
+diff --git a/mobile/lib/features/admin/admin_dashboard_screen.dart b/mobile/lib/features/admin/admin_dashboard_screen.dart
+index bd71087..e624346 100644
+--- a/mobile/lib/features/admin/admin_dashboard_screen.dart
++++ b/mobile/lib/features/admin/admin_dashboard_screen.dart
+@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
+ import '../../core/money.dart';
+ import '../../core/theme.dart';
+ import '../../shared/async_body.dart';
++import '../../shared/quick_actions.dart';
+ import '../auth/session_provider.dart';
+ import '../notifications/notification_bell.dart';
+ import '../notifications/notifications_repository.dart';
+@@ -20,6 +21,11 @@ class AdminDashboardScreen extends ConsumerWidget {
+         title: const Text('Dashboard'),
+         actions: [
+           const NotificationBell(path: '/admin/notifications'),
++          IconButton(
++            tooltip: 'All tools',
++            icon: const Icon(Icons.apps),
++            onPressed: () => context.go('/admin/more'),
++          ),
+           IconButton(
+             tooltip: 'Sign out',
+             icon: const Icon(Icons.logout),
+@@ -55,6 +61,17 @@ class AdminDashboardScreen extends ConsumerWidget {
+               _Stat(Icons.people_outline, 'Active residents', d.activeResidents),
+               _Stat(Icons.support_agent, 'Open complaints', d.openComplaints, onTap: () => context.go('/admin/helpdesk')),
+               _Stat(Icons.how_to_reg_outlined, 'Pending approvals', d.pendingApprovalCount),
++              const SizedBox(height: 16),
++              Text('Quick actions', style: Theme.of(context).textTheme.titleMedium),
++              const SizedBox(height: 10),
++              // Everything that used to sit under the "More" tab.
++              QuickActions(columns: 3, [
++                QuickAction(Icons.shopping_bag_outlined, 'Expenses', () => context.go('/admin/more/expenses')),
++                QuickAction(Icons.forum_outlined, 'Community', () => context.go('/admin/more/community')),
++                QuickAction(Icons.tune, 'Billing settings', () => context.go('/admin/more/settings')),
++                QuickAction(Icons.history, 'Audit log', () => context.go('/admin/more/audit')),
++                QuickAction(Icons.apps, 'All tools', () => context.go('/admin/more')),
++              ]),
+             ],
+           ),
+         ),
+diff --git a/mobile/lib/features/admin/admin_shell.dart b/mobile/lib/features/admin/admin_shell.dart
+index 885f366..62846d7 100644
+--- a/mobile/lib/features/admin/admin_shell.dart
++++ b/mobile/lib/features/admin/admin_shell.dart
+@@ -1,7 +1,9 @@
+ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+-/// Bottom navigation for committee members, accountants and auditors.
++/// Bottom navigation for committee members, accountants and auditors, matching
++/// the Canva design: Home / Residents / Billing / Ledger / Helpdesk.
++/// Everything that used to live under "More" opens from the dashboard.
+ class AdminShell extends StatelessWidget {
+   const AdminShell({super.key, required this.shell});
+   final StatefulNavigationShell shell;
+@@ -14,11 +16,11 @@ class AdminShell extends StatelessWidget {
+         selectedIndex: shell.currentIndex,
+         onDestinationSelected: (i) => shell.goBranch(i, initialLocation: i == shell.currentIndex),
+         destinations: const [
+-          NavigationDestination(icon: Icon(Icons.dashboard_outlined), selectedIcon: Icon(Icons.dashboard), label: 'Dashboard'),
++          NavigationDestination(icon: Icon(Icons.grid_view_outlined), selectedIcon: Icon(Icons.grid_view), label: 'Home'),
++          NavigationDestination(icon: Icon(Icons.people_outline), selectedIcon: Icon(Icons.people), label: 'Residents'),
+           NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Billing'),
+           NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Ledger'),
+-          NavigationDestination(icon: Icon(Icons.support_agent_outlined), selectedIcon: Icon(Icons.support_agent), label: 'Helpdesk'),
+-          NavigationDestination(icon: Icon(Icons.more_horiz), selectedIcon: Icon(Icons.more_horiz), label: 'More'),
++          NavigationDestination(icon: Icon(Icons.build_outlined), selectedIcon: Icon(Icons.build), label: 'Helpdesk'),
+         ],
+       ),
+     );
+diff --git a/mobile/lib/features/admin/more_screen.dart b/mobile/lib/features/admin/more_screen.dart
+index 41e5578..6cb6a42 100644
+--- a/mobile/lib/features/admin/more_screen.dart
++++ b/mobile/lib/features/admin/more_screen.dart
+@@ -30,7 +30,7 @@ class MoreScreen extends ConsumerWidget {
+           ListTile(
+             leading: const Icon(Icons.apartment),
+             title: const Text('Flats and residents'),
+-            onTap: () => context.go('/admin/more/flats'),
++            onTap: () => context.go('/admin/residents'),
+           ),
+           ListTile(
+             leading: const Icon(Icons.person_add_alt),
+diff --git a/mobile/lib/features/admin/people/residents_tab.dart b/mobile/lib/features/admin/people/residents_tab.dart
+new file mode 100644
+index 0000000..7e99ed4
+--- /dev/null
++++ b/mobile/lib/features/admin/people/residents_tab.dart
+@@ -0,0 +1,36 @@
++import 'package:flutter_riverpod/flutter_riverpod.dart';
++import 'package:material_ui/material_ui.dart';
++
++import '../../../core/theme.dart';
++import '../../auth/session_provider.dart';
++import 'flats_screen.dart';
++
++/// The Residents tab. Flats and residents are admin-only on the server
++/// (`/admin/flats` allows SUPER_ADMIN and ADMIN), so accountants and
++/// auditors see a short explanation instead of a screen that would fail.
++class ResidentsTab extends ConsumerWidget {
++  const ResidentsTab({super.key});
++
++  @override
++  Widget build(BuildContext context, WidgetRef ref) {
++    final role = ref.watch(sessionProvider).valueOrNull?.role;
++    if (role?.canManageCommunity ?? false) return const FlatsScreen();
++    return Scaffold(
++      appBar: AppBar(title: const Text('Flats and residents')),
++      body: const Center(
++        child: Padding(
++          padding: EdgeInsets.all(32),
++          child: Column(mainAxisSize: MainAxisSize.min, children: [
++            Icon(Icons.lock_outline, size: 40, color: AppColors.textMuted),
++            SizedBox(height: 12),
++            Text(
++              'Only society admins can manage flats and residents.',
++              textAlign: TextAlign.center,
++              style: TextStyle(color: AppColors.textMuted),
++            ),
++          ]),
++        ),
++      ),
++    );
++  }
++}
+diff --git a/mobile/lib/features/resident/dashboard_screen.dart b/mobile/lib/features/resident/dashboard_screen.dart
+index d04e2ab..e66cba0 100644
+--- a/mobile/lib/features/resident/dashboard_screen.dart
++++ b/mobile/lib/features/resident/dashboard_screen.dart
+@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
+ import '../../core/money.dart';
+ import '../../core/theme.dart';
+ import '../../shared/async_body.dart';
++import '../../shared/quick_actions.dart';
+ import '../auth/session_provider.dart';
+ import '../notifications/notification_bell.dart';
+ import '../notifications/notifications_repository.dart';
+@@ -51,6 +52,13 @@ class ResidentDashboardScreen extends ConsumerWidget {
+               _StatTile(Icons.support_agent, 'Open complaints', d.pendingComplaints, () => context.go('/resident/helpdesk')),
+               _StatTile(Icons.event, 'Upcoming meetings', d.upcomingMeetings, () => context.go('/resident/community')),
+               _StatTile(Icons.campaign, 'Active notices', d.unreadNotices, () => context.go('/resident/community')),
++              const SizedBox(height: 12),
++              QuickActions([
++                QuickAction(Icons.payments_outlined, 'Pay dues', () => context.go('/resident/dues')),
++                QuickAction(Icons.edit_note, 'Raise complaint', () => context.go('/resident/helpdesk/new')),
++                QuickAction(Icons.folder_outlined, 'Documents', () => context.go('/resident/documents')),
++                QuickAction(Icons.forum_outlined, 'Community', () => context.go('/resident/community')),
++              ]),
+             ],
+           ),
+         ),
+diff --git a/mobile/lib/features/resident/dues/dues_screen.dart b/mobile/lib/features/resident/dues/dues_screen.dart
+index d180e33..487e7ef 100644
+--- a/mobile/lib/features/resident/dues/dues_screen.dart
++++ b/mobile/lib/features/resident/dues/dues_screen.dart
+@@ -54,7 +54,7 @@ class DuesScreen extends ConsumerWidget {
+           IconButton(
+             tooltip: 'Account ledger',
+             icon: const Icon(Icons.menu_book_outlined),
+-            onPressed: () => context.go('/resident/dues/ledger'),
++            onPressed: () => context.go('/resident/ledger'),
+           ),
+         ],
+       ),
+diff --git a/mobile/lib/features/resident/resident_shell.dart b/mobile/lib/features/resident/resident_shell.dart
+index 8b46270..6d4d5e2 100644
+--- a/mobile/lib/features/resident/resident_shell.dart
++++ b/mobile/lib/features/resident/resident_shell.dart
+@@ -1,7 +1,9 @@
+ import 'package:go_router/go_router.dart';
+ import 'package:material_ui/material_ui.dart';
+ 
+-/// Bottom navigation for residents. Each tab keeps its own back stack.
++/// Bottom navigation for residents, matching the Canva design:
++/// Home / Dues / Ledger / Helpdesk / Alerts. Each tab keeps its own back stack.
++/// Community and Documents open from tiles on Home.
+ class ResidentShell extends StatelessWidget {
+   const ResidentShell({super.key, required this.shell});
+   final StatefulNavigationShell shell;
+@@ -17,9 +19,9 @@ class ResidentShell extends StatelessWidget {
+         destinations: const [
+           NavigationDestination(icon: Icon(Icons.home_outlined), selectedIcon: Icon(Icons.home), label: 'Home'),
+           NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Dues'),
+-          NavigationDestination(icon: Icon(Icons.support_agent_outlined), selectedIcon: Icon(Icons.support_agent), label: 'Helpdesk'),
+-          NavigationDestination(icon: Icon(Icons.groups_outlined), selectedIcon: Icon(Icons.groups), label: 'Community'),
+-          NavigationDestination(icon: Icon(Icons.folder_outlined), selectedIcon: Icon(Icons.folder), label: 'Documents'),
++          NavigationDestination(icon: Icon(Icons.menu_book_outlined), selectedIcon: Icon(Icons.menu_book), label: 'Ledger'),
++          NavigationDestination(icon: Icon(Icons.build_outlined), selectedIcon: Icon(Icons.build), label: 'Helpdesk'),
++          NavigationDestination(icon: Icon(Icons.notifications_outlined), selectedIcon: Icon(Icons.notifications), label: 'Alerts'),
+         ],
+       ),
+     );
+diff --git a/mobile/lib/shared/quick_actions.dart b/mobile/lib/shared/quick_actions.dart
+new file mode 100644
+index 0000000..4f77b5b
+--- /dev/null
++++ b/mobile/lib/shared/quick_actions.dart
+@@ -0,0 +1,72 @@
++import 'package:material_ui/material_ui.dart';
++
++import '../core/theme.dart';
++
++class QuickAction {
++  const QuickAction(this.icon, this.label, this.onTap);
++  final IconData icon;
++  final String label;
++  final VoidCallback onTap;
++}
++
++/// Row of square shortcut tiles, as on the Canva home and dashboard screens.
++class QuickActions extends StatelessWidget {
++  const QuickActions(this.actions, {super.key, this.columns = 4});
++  final List<QuickAction> actions;
++  final int columns;
++
++  @override
++  Widget build(BuildContext context) {
++    return GridView.count(
++      crossAxisCount: columns,
++      shrinkWrap: true,
++      physics: const NeverScrollableScrollPhysics(),
++      mainAxisSpacing: 10,
++      crossAxisSpacing: 10,
++      childAspectRatio: 0.85,
++      children: [for (final a in actions) _Tile(a)],
++    );
++  }
++}
++
++class _Tile extends StatelessWidget {
++  const _Tile(this.action);
++  final QuickAction action;
++
++  @override
++  Widget build(BuildContext context) {
++    return Material(
++      color: AppColors.surface,
++      shape: const RoundedRectangleBorder(
++        borderRadius: BorderRadius.all(Radius.circular(14)),
++        side: BorderSide(color: AppColors.border),
++      ),
++      child: InkWell(
++        customBorder: const RoundedRectangleBorder(borderRadius: BorderRadius.all(Radius.circular(14))),
++        onTap: action.onTap,
++        child: Padding(
++          padding: const EdgeInsets.all(6),
++          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
++            Container(
++              width: 38,
++              height: 38,
++              decoration: const BoxDecoration(
++                color: AppColors.actionSoft,
++                borderRadius: BorderRadius.all(Radius.circular(10)),
++              ),
++              child: Icon(action.icon, size: 20, color: AppColors.forest),
++            ),
++            const SizedBox(height: 8),
++            Text(
++              action.label,
++              textAlign: TextAlign.center,
++              maxLines: 2,
++              overflow: TextOverflow.ellipsis,
++              style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w500, color: AppColors.text),
++            ),
++          ]),
++        ),
++      ),
++    );
++  }
++}
+-- 
+2.43.0
+
