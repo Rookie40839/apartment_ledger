@@ -2,6 +2,7 @@ package com.apartmentledger.accounting.service;
 
 import com.apartmentledger.accounting.dto.ExpenseRequest;
 import com.apartmentledger.accounting.entity.Expense;
+import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.ExpenseRepository;
 import com.apartmentledger.common.exception.BadRequestException;
@@ -183,6 +184,38 @@ public class ExpenseService {
 
         expense.setReversalLedgerEntryId(reversal.getId());
         expenseRepository.save(expense);
+    }
+
+    /**
+     * EX-004: each category's spend this IST month against its monthly budget. budgetUsedPercent
+     * is null without a budget; overBudget is true once spend is above it.
+     */
+    public List<ExpenseCategory> withBudgetUsage(List<ExpenseCategory> categories) {
+        LocalDate today = com.apartmentledger.common.AppTime.today();
+        LocalDate first = today.withDayOfMonth(1);
+        LocalDate last = today.withDayOfMonth(today.lengthOfMonth());
+        for (ExpenseCategory category : categories) {
+            long spent = expenseRepository.sumAmountByCategoryIdAndExpenseDateBetweenAndDeletedFalse(category.getId(), first, last);
+            Long budget = category.getMonthlyBudgetPaise();
+            category.setSpentThisMonthPaise(spent);
+            category.setBudgetUsedPercent(budget == null || budget <= 0 ? null : (int) Math.min(spent * 100 / budget, Integer.MAX_VALUE));
+            category.setOverBudget(budget != null && budget > 0 && spent > budget);
+        }
+        return categories;
+    }
+
+    /** Sets (or, with null, clears) a category's monthly budget. */
+    @com.apartmentledger.common.audit.Auditable(module = "ACCOUNTING", action = "SET_EXPENSE_BUDGET")
+    @Transactional
+    public ExpenseCategory setMonthlyBudget(UUID societyId, UUID categoryId, Long monthlyBudgetPaise) {
+        if (monthlyBudgetPaise != null && monthlyBudgetPaise <= 0) {
+            throw new BadRequestException("The monthly budget must be more than zero, or empty for no budget");
+        }
+        ExpenseCategory category = expenseCategoryRepository.findById(categoryId)
+                .filter(c -> societyId.equals(c.getSocietyId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Expense category not found"));
+        category.setMonthlyBudgetPaise(monthlyBudgetPaise);
+        return withBudgetUsage(List.of(expenseCategoryRepository.save(category))).get(0);
     }
 
     public List<Expense> getExpenses(UUID societyId) {

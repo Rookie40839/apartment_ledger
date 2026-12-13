@@ -40,9 +40,12 @@ public class NotificationListener {
     public void handleBillGeneratedEvent(BillGeneratedEvent event) {
         TenantContext.setTenantId(event.societyId().toString());
         try {
-            String title = "New Bill Generated";
-            String body = String.format("A new bill of %s has been generated for month %s.",
-                    rupees(event.amountPaise()), event.billingMonth());
+            boolean special = "SPECIAL_CHARGE".equals(event.billType());
+            String title = special ? "New special charge" : "New Bill Generated";
+            String body = special
+                    ? String.format("A special charge of %s has been added: %s.", rupees(event.amountPaise()), event.description())
+                    : String.format("A new bill of %s has been generated for month %s.",
+                            rupees(event.amountPaise()), event.billingMonth());
             String link = "/resident/bills/" + event.billId();
 
             notificationService.sendNotification(

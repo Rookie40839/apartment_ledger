@@ -254,7 +254,25 @@ public class AdminAccountingController {
             }
             categories = expenseCategoryRepository.findBySocietyId(principal.societyId());
         }
-        return ResponseEntity.ok(categories);
+        return ResponseEntity.ok(expenseService.withBudgetUsage(categories));
+    }
+
+    public record ExpenseBudgetRequest(Long monthlyBudgetPaise) {}
+
+    @PutMapping("/expenses/categories/{categoryId}/budget")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<ExpenseCategory> setExpenseBudget(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                            @PathVariable UUID categoryId,
+                                                            @RequestBody ExpenseBudgetRequest request) {
+        return ResponseEntity.ok(expenseService.setMonthlyBudget(principal.societyId(), categoryId, request.monthlyBudgetPaise()));
+    }
+
+    // SPECIAL CHARGES (MB-004)
+    @PostMapping("/bills/special")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Bill> createSpecialCharge(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                    @jakarta.validation.Valid @RequestBody com.apartmentledger.accounting.dto.SpecialChargeRequest request) {
+        return ResponseEntity.ok(billingService.createSpecialCharge(principal.societyId(), request, principal.userId()));
     }
 
     // EXPENSES

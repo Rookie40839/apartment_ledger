@@ -102,6 +102,7 @@ public class PaymentService {
      * A reviewer says a FLAGGED payment is genuine: apply it exactly like a normal offline payment.
      * The bill is re-checked under its lock, since it may have been paid or voided since.
      */
+    @com.apartmentledger.common.audit.Auditable(module = "ACCOUNTING", action = "CONFIRM_FLAGGED_PAYMENT")
     @Transactional
     public Payment confirmFlagged(UUID societyId, UUID paymentId, UUID reviewerId) {
         Payment payment = lockFlagged(societyId, paymentId);
@@ -121,6 +122,7 @@ public class PaymentService {
     }
 
     /** A reviewer says a FLAGGED payment is a duplicate: mark it FAILED. Nothing reaches the ledger. */
+    @com.apartmentledger.common.audit.Auditable(module = "ACCOUNTING", action = "REJECT_FLAGGED_PAYMENT")
     @Transactional
     public Payment rejectFlagged(UUID societyId, UUID paymentId, String note, UUID reviewerId) {
         if (note == null || note.isBlank()) {
