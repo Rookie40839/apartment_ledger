@@ -26,6 +26,13 @@ class MoreScreen extends ConsumerWidget {
           subtitle: const Text('Notices, meetings, discussions'),
           onTap: () => context.go('/admin/more/community'),
         ),
+        if (role?.canApproveRegistrations ?? false)
+          ListTile(
+            leading: const Icon(Icons.how_to_reg_outlined),
+            title: const Text('Approvals'),
+            subtitle: const Text('Registrations waiting for approval'),
+            onTap: () => context.go('/admin/more/approvals'),
+          ),
         if (role?.canManageCommunity ?? false) ...[
           ListTile(
             leading: const Icon(Icons.apartment),
@@ -57,20 +64,12 @@ class MoreScreen extends ConsumerWidget {
           onTap: () => context.go('/admin/more/audit'),
         ),
         const Divider(),
+        // Change password, Sign out and Delete account live on the Profile screen (FT6).
         ListTile(
-          leading: const Icon(Icons.password),
-          title: const Text('Change password'),
-          onTap: () => context.go('/admin/change-password'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.person_off_outlined),
-          title: const Text('Delete account'),
-          onTap: () => context.go('/admin/delete-account'),
-        ),
-        ListTile(
-          leading: const Icon(Icons.logout),
-          title: const Text('Sign out'),
-          onTap: () => ref.read(sessionProvider.notifier).logout(),
+          leading: const Icon(Icons.account_circle_outlined),
+          title: const Text('Profile'),
+          subtitle: const Text('Password, sign out, delete account'),
+          onTap: () => context.go('/admin/profile'),
         ),
       ]),
     );

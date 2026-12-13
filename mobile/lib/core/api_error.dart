@@ -2,22 +2,37 @@ import 'package:dio/dio.dart';
 
 /// A failure from the backend or the network, with text safe to show a user.
 class ApiError implements Exception {
-  const ApiError(this.message, {this.status});
+  const ApiError(this.message, {this.status, this.code});
 
   final String message;
   final int? status;
+
+  /// The server's machine-readable reason, when it sends one (for example
+  /// ACCOUNT_PENDING_APPROVAL or ACCOUNT_REJECTED on a refused sign-in).
+  final String? code;
+
+  static const accountPendingApproval = 'ACCOUNT_PENDING_APPROVAL';
+  static const accountRejected = 'ACCOUNT_REJECTED';
+
+  /// True when sign-in was refused because the account waits for approval or was rejected.
+  bool get isAccountStatus => code == accountPendingApproval || code == accountRejected;
 
   factory ApiError.fromDio(DioException e) {
     final status = e.response?.statusCode;
     final data = e.response?.data;
     if (data is Map) {
+      final rawCode = data['code'];
+      final code = rawCode is String && rawCode.isNotEmpty ? rawCode : null;
       final errors = data['errors'];
       if (errors is Map && errors.isNotEmpty) {
-        return ApiError(errors.values.first.toString(), status: status);
+        return ApiError(errors.values.first.toString(), status: status, code: code);
       }
       final message = data['message'];
       if (message is String && message.isNotEmpty) {
-        return ApiError(message, status: status);
+        return ApiError(message, status: status, code: code);
+      }
+      if (code != null && status == 403) {
+        return ApiError("You don't have permission to do that.", status: status, code: code);
       }
     }
     switch (e.type) {

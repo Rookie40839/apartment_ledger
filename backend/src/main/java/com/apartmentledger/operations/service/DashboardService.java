@@ -20,6 +20,7 @@ public class DashboardService {
 
     private final FlatRepository flatRepository;
     private final ResidentRepository residentRepository;
+    private final com.apartmentledger.auth.repository.AdminRepository adminRepository;
     private final ComplaintRepository complaintRepository;
     private final BillRepository billRepository;
     private final MeetingRepository meetingRepository;
@@ -44,11 +45,10 @@ public class DashboardService {
                 .sum();
         res.setTotalOverdueAmount(totalOverduePaise);
         
-        // Pending approval count (if we have a mechanism for it, e.g., inactive residents waiting for approval)
-        // For now, let's say it's residents with isActive = false but are not deleted
-        res.setPendingApprovalCount(residentRepository.findBySocietyId(societyId).stream()
-                .filter(r -> !"ACTIVE".equals(r.getStatus())) // Assuming inactive means pending
-                .count());
+        // FT5/FT6: what the approvals queue shows, residents and invited admins waiting for approval.
+        res.setPendingApprovalCount(
+                residentRepository.findBySocietyIdAndStatusOrderByCreatedAtAsc(societyId, "PENDING_APPROVAL").size()
+                + adminRepository.findBySocietyIdAndStatusOrderByCreatedAtAsc(societyId, "PENDING_APPROVAL").size());
 
         return res;
     }

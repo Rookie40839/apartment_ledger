@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
 import '../../core/theme.dart';
+import 'account_status_screen.dart';
 import 'auth_widgets.dart';
 import 'session_provider.dart';
 
@@ -93,7 +94,12 @@ class _PasswordTabState extends ConsumerState<_PasswordTab> {
     try {
       await ref.read(sessionProvider.notifier).login(_email.text, _password.text);
     } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      final status = accountStatusLocation(e);
+      if (status != null && mounted) {
+        context.go(status); // FT6: pending or rejected accounts get their own screen
+      } else if (mounted) {
+        setState(() => _error = e.message);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -159,7 +165,12 @@ class _CodeTabState extends ConsumerState<_CodeTab> {
     try {
       await action();
     } on ApiError catch (e) {
-      if (mounted) setState(() => _error = e.message);
+      final status = accountStatusLocation(e);
+      if (status != null && mounted) {
+        context.go(status); // FT6: pending or rejected accounts get their own screen
+      } else if (mounted) {
+        setState(() => _error = e.message);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }

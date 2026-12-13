@@ -1,5 +1,9 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/api_error.dart';
 
 import '../../core/role.dart';
 import '../../core/theme.dart';
@@ -38,7 +42,7 @@ class MeetingsTab extends ConsumerWidget {
                   physics: const AlwaysScrollableScrollPhysics(),
                   padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
                   itemCount: list.length,
-                  itemBuilder: (_, i) => _MeetingCard(meeting: list[i], canRsvp: role == AppRole.resident),
+                  itemBuilder: (_, i) => _MeetingCard(meeting: list[i], canRsvp: role == AppRole.resident, canManage: manage),
                 ),
         ),
       ),
@@ -77,9 +81,10 @@ class MeetingsTab extends ConsumerWidget {
 }
 
 class _MeetingCard extends ConsumerWidget {
-  const _MeetingCard({required this.meeting, required this.canRsvp});
+  const _MeetingCard({required this.meeting, required this.canRsvp, required this.canManage});
   final Meeting meeting;
   final bool canRsvp;
+  final bool canManage;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -109,9 +114,55 @@ class _MeetingCard extends ConsumerWidget {
                 ),
             ]),
           ],
+          if (meeting.hasMinutes || canManage) ...[
+            const SizedBox(height: 8),
+            Wrap(spacing: 8, children: [
+              if (meeting.hasMinutes)
+                OutlinedButton.icon(
+                  icon: const Icon(Icons.description_outlined),
+                  label: const Text('View minutes'),
+                  onPressed: () => _openMinutes(context, ref),
+                ),
+              if (canManage)
+                TextButton.icon(
+                  icon: const Icon(Icons.upload_file),
+                  label: Text(meeting.hasMinutes ? 'Replace minutes' : 'Upload minutes'),
+                  onPressed: () => _uploadMinutes(context, ref),
+                ),
+            ]),
+          ],
         ]),
       ),
     );
+  }
+
+  Future<void> _openMinutes(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    try {
+      final url = await ref.read(communityRepositoryProvider).minutesUrl(meeting.id);
+      final launched = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+      if (!launched) messenger.showSnackBar(const SnackBar(content: Text('No app could open the minutes.')));
+    } on ApiError catch (e) {
+      messenger.showSnackBar(SnackBar(content: Text(e.message)));
+    }
+  }
+
+  Future<void> _uploadMinutes(BuildContext context, WidgetRef ref) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final file = await FilePicker.pickFile(type: FileType.custom, allowedExtensions: const ['pdf']);
+    if (file == null || !context.mounted) return;
+    final bytes = await file.readAsBytes();
+    final error = minutesFileError(file.name, bytes.length);
+    if (error != null) {
+      messenger.showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    if (!context.mounted) return;
+    final ok = await runWithToast(context, () => ref.read(communityRepositoryProvider).uploadMinutes(meeting.id, bytes));
+    if (ok) {
+      ref.invalidate(meetingsProvider);
+      messenger.showSnackBar(const SnackBar(content: Text('Minutes uploaded.')));
+    }
   }
 
   Future<void> _rsvp(BuildContext context, WidgetRef ref, String answer) async {

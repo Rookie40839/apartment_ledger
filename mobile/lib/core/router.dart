@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 
+import '../features/auth/account_status_screen.dart';
 import '../features/auth/forgot_password_screen.dart';
 import '../features/auth/login_screen.dart';
 import '../features/auth/register/invite_screen.dart';
@@ -9,6 +10,7 @@ import '../features/auth/register/society_register_screen.dart';
 import '../features/auth/session_provider.dart';
 import '../features/admin/admin_dashboard_screen.dart';
 import '../features/admin/admin_shell.dart';
+import '../features/admin/approvals/approvals_screen.dart';
 import '../features/admin/accounting/expenses_screen.dart';
 import '../features/admin/accounting/ledger_hub_screen.dart';
 import '../features/admin/billing/billing_screen.dart';
@@ -20,6 +22,7 @@ import '../features/admin/settings/audit_log_screen.dart';
 import '../features/admin/settings/billing_settings_screen.dart';
 import '../features/account/change_password_screen.dart';
 import '../features/account/delete_account_screen.dart';
+import '../features/account/profile_screen.dart';
 import '../features/notifications/notifications_screen.dart';
 import '../features/resident/dashboard_screen.dart';
 import '../features/resident/resident_shell.dart';
@@ -35,7 +38,7 @@ import '../features/splash_screen.dart';
 import '../features/update/update_screens.dart';
 import 'version_check.dart';
 
-const _publicPaths = {'/login', '/forgot'};
+const _publicPaths = {'/login', '/forgot', '/account-status'};
 
 /// Screens a signed-out user may open: login, password reset and everything under /register.
 bool isPublicPath(String location) =>
@@ -75,6 +78,10 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: '/update', builder: (_, __) => const UpdateRequiredScreen()),
       GoRoute(path: '/login', builder: (_, __) => const LoginScreen()),
       GoRoute(path: '/forgot', builder: (_, __) => const ForgotPasswordScreen()),
+      GoRoute(
+        path: '/account-status',
+        builder: (_, s) => AccountStatusScreen(code: s.uri.queryParameters['code']),
+      ),
       GoRoute(path: '/register', redirect: (_, __) => '/register/invite'),
       GoRoute(path: '/register/society', builder: (_, __) => const SocietyRegisterScreen()),
       // /register/resident and /register/admin are the paths of the web invite links.
@@ -92,6 +99,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               builder: (_, __) => const ResidentDashboardScreen(),
               routes: [
                 GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
+                GoRoute(path: 'profile', builder: (_, __) => const ProfileScreen(home: '/resident')),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
                 GoRoute(path: 'change-password', builder: (_, __) => const ChangePasswordScreen()),
               ],
@@ -134,6 +142,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               builder: (_, __) => const AdminDashboardScreen(),
               routes: [
                 GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
+                GoRoute(path: 'profile', builder: (_, __) => const ProfileScreen(home: '/admin')),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
                 GoRoute(path: 'change-password', builder: (_, __) => const ChangePasswordScreen()),
               ],
@@ -160,6 +169,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                 GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
                 GoRoute(path: 'settings', builder: (_, __) => const BillingSettingsScreen()),
                 GoRoute(path: 'audit', builder: (_, __) => const AuditLogScreen()),
+                GoRoute(path: 'approvals', builder: (_, __) => const ApprovalsScreen()),
               ],
             ),
           ]),

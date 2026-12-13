@@ -106,6 +106,29 @@ void main() {
     }
   });
 
+  test('FT6: the account status screen is public, and signed-in users are sent home from it', () {
+    const out = AsyncData<Session?>(null);
+    expect(redirectFor(out, '/account-status'), isNull);
+    expect(isPublicPath('/account-status'), isTrue);
+    expect(redirectFor(_as(AppRole.resident), '/account-status'), '/resident');
+    expect(redirectFor(_as(AppRole.admin), '/account-status'), '/admin');
+  });
+
+  test('FT6: profile and approvals stay inside each role\'s own area', () {
+    const out = AsyncData<Session?>(null);
+    for (final p in ['/resident/profile', '/admin/profile', '/admin/more/approvals']) {
+      expect(redirectFor(out, p), '/login', reason: p);
+    }
+    expect(redirectFor(_as(AppRole.resident), '/resident/profile'), isNull);
+    expect(redirectFor(_as(AppRole.resident), '/admin/profile'), '/resident');
+    expect(redirectFor(_as(AppRole.resident), '/admin/more/approvals'), '/resident');
+    for (final r in AppRole.values.where((r) => r.isStaff)) {
+      expect(redirectFor(_as(r), '/admin/profile'), isNull, reason: r.name);
+      expect(redirectFor(_as(r), '/admin/more/approvals'), isNull, reason: r.name);
+      expect(redirectFor(_as(r), '/resident/profile'), '/admin', reason: r.name);
+    }
+  });
+
   test('a path that only starts with the home name is not the home area', () {
     expect(redirectFor(_as(AppRole.admin), '/administrator'), '/admin');
   });

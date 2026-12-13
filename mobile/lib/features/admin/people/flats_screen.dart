@@ -7,6 +7,8 @@ import '../../../core/theme.dart';
 import '../../../shared/async_body.dart';
 import '../../community/community_screen.dart' show runWithToast;
 import '../../resident/dues/dues_screen.dart' show monthLabel;
+import '../../auth/session_provider.dart';
+import '../billing/special_charge.dart';
 import 'invites_screen.dart';
 import 'people_repository.dart';
 
@@ -304,6 +306,22 @@ class FlatDetailScreen extends ConsumerWidget {
             ),
             const SizedBox(height: 20),
             FlatBillingSection(flatId: f.id),
+            if (ref.watch(sessionProvider).valueOrNull?.role.canAddSpecialCharge ?? false) ...[
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                icon: const Icon(Icons.receipt_long_outlined),
+                label: const Text('Add special charge'),
+                onPressed: () async {
+                  final added = await showDialog<bool>(
+                    context: context,
+                    builder: (_) => SpecialChargeDialog(flatId: f.id, flatLabel: f.label),
+                  );
+                  if (added == true && context.mounted) {
+                    ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Special charge added.')));
+                  }
+                },
+              ),
+            ],
             const SizedBox(height: 20),
             Text('Residents', style: Theme.of(context).textTheme.titleMedium),
             const SizedBox(height: 8),
