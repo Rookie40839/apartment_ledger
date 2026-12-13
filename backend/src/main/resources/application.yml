@@ -75,6 +75,12 @@ app:
   gps:
     green-threshold-m: 500
     yellow-threshold-m: 1000
+    # FT5: a registration waits for approval when its location is missing, less accurate than
+    # this, or farther than society-radius-m from the society's location.
+    max-accuracy-m: ${GPS_MAX_ACCURACY_M:100}
+    society-radius-m: ${GPS_SOCIETY_RADIUS_M:500}
+  # FT5: admins with these emails (comma-separated) may approve new societies.
+  platform-admin-emails: ${PLATFORM_ADMIN_EMAILS:}
 
   aws:
     enabled: ${APP_AWS_ENABLED:false}

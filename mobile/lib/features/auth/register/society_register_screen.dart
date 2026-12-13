@@ -102,7 +102,10 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
             'You are its super admin: ${done.adminEmail}',
             if (done.aptCodePrefix != null) 'Flat codes will start with ${done.aptCodePrefix}.',
           ],
-          note: 'Next: add your flats, then invite residents from Admin > More > Invites.',
+          note: done.pending
+              ? approvalWaitMessage(society: true)
+              : 'Next: add your flats, then invite residents from Admin > More > Invites.',
+          pending: done.pending,
           email: normalizeEmail(_email.text),
           password: _password.text,
         ),

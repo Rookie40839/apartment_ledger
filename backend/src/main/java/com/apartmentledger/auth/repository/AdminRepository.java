@@ -18,6 +18,19 @@ public interface AdminRepository extends JpaRepository<Admin, UUID> {
 
     long countBySocietyId(UUID societyId);
 
+    // ---- FT5 ----
+    java.util.List<Admin> findBySocietyIdAndStatusOrderByCreatedAtAsc(UUID societyId, String status);
+
+    java.util.List<Admin> findByPlatformAdminTrueAndStatus(String status);
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Admin a set a.platformAdmin = false where a.platformAdmin = true")
+    int clearPlatformAdmins();
+
+    @org.springframework.data.jpa.repository.Modifying
+    @org.springframework.data.jpa.repository.Query("update Admin a set a.platformAdmin = true where lower(a.email) in :emails")
+    int markPlatformAdmins(@org.springframework.data.repository.query.Param("emails") java.util.Collection<String> emails);
+
     Optional<Admin> findByIdAndSocietyId(UUID id, UUID societyId);
 
     java.util.List<Admin> findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(

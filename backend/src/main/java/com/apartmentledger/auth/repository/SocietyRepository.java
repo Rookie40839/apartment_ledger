@@ -21,4 +21,7 @@ public interface SocietyRepository extends JpaRepository<Society, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("SELECT s FROM Society s WHERE s.id = :id")
     Optional<Society> findByIdForUpdate(UUID id);
+
+    /** FT5: societies waiting for a platform admin, oldest first. */
+    java.util.List<Society> findByStatusOrderByCreatedAtAsc(String status);
 }

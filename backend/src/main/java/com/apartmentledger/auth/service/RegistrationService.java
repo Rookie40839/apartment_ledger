@@ -31,6 +31,7 @@ public class RegistrationService {
     private final InviteTokenRepository inviteTokenRepository;
     private final AptCodeService aptCodeService;
     private final GpsService gpsService;
+    private final com.apartmentledger.auth.approval.ApprovalMailer approvalMailer;
     private final PasswordEncoder passwordEncoder;
     private final ExpenseCategoryRepository expenseCategoryRepository;
     private final com.apartmentledger.auth.verification.MobileVerificationService mobileVerificationService;
@@ -70,6 +71,13 @@ public class RegistrationService {
             }
         }
 
+        // FT5: a society whose location is missing or inaccurate waits for a platform admin.
+        GpsService.LocationCheck location = gpsService.checkRegistration(request.lat(), request.lng(),
+                request.locationAccuracyM(), null, null, false);
+        String status = location.passed() ? "ACTIVE" : com.apartmentledger.auth.approval.ApprovalService.PENDING;
+        List<String> platformAdmins = location.passed() ? List.of()
+                : adminRepository.findByPlatformAdminTrueAndStatus("ACTIVE").stream().map(Admin::getEmail).toList();
+
         // Create society
         Society society = Society.builder()
                 .name(request.name())
@@ -84,7 +92,7 @@ public class RegistrationService {
                 .lng(request.lng())
                 .locationAccuracyM(request.locationAccuracyM())
                 .flatCountApprox(request.flatCountApprox())
-                .status("ACTIVE")
+                .status(status)
                 .build();
         society = societyRepository.save(society);
 
@@ -106,20 +114,25 @@ public class RegistrationService {
                     .mobile(request.adminMobile())
                     .passwordHash(passwordEncoder.encode(request.adminPassword()))
                     .role("SUPER_ADMIN")
-                    .status("ACTIVE")
+                    .status(status)
                     .build();
             adminRepository.save(admin);
 
             seedDefaultExpenseCategories(society.getId());
 
-            log.info("Society registered: {} (prefix: {}, admin: {})", society.getName(), prefix, admin.getEmail());
+            log.info("Society registered: {} (prefix: {}, status: {})", society.getName(), prefix, status);
+            if (!location.passed()) {
+                approvalMailer.requestToApprovers(platformAdmins, "a new society, " + society.getName(),
+                        admin.getFullName(), location.reason());
+            }
 
             return new SocietyRegisterResponse(
                     society.getId(),
                     society.getName(),
                     prefix,
                     admin.getId(),
-                    admin.getEmail()
+                    admin.getEmail(),
+                    status
             );
         } finally {
             TenantContext.clear();
@@ -164,6 +177,12 @@ public class RegistrationService {
         // context has to be set explicitly here before the insert.
         TenantContext.setTenantId(invite.getSocietyId().toString());
         try {
+            Society society = societyRepository.findById(invite.getSocietyId())
+                    .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
+            GpsService.LocationCheck location = gpsService.checkRegistration(request.lat(), request.lng(),
+                    request.locationAccuracyM(), society.getLat(), society.getLng(), true);
+            String status = location.passed() ? "ACTIVE" : com.apartmentledger.auth.approval.ApprovalService.PENDING;
+
             Admin admin = Admin.builder()
                     .societyId(invite.getSocietyId())
                     .fullName(request.fullName())
@@ -171,7 +190,10 @@ public class RegistrationService {
                     .mobile(request.mobile())
                     .passwordHash(passwordEncoder.encode(request.password()))
                     .role(invite.getTargetRole())
-                    .status("ACTIVE")
+                    .status(status)
+                    .regLat(request.lat())
+                    .regLng(request.lng())
+                    .regLocationAccuracyM(request.locationAccuracyM())
                     .build();
             admin = adminRepository.save(admin);
 
@@ -179,9 +201,13 @@ public class RegistrationService {
             invite.setUsed(true);
             inviteTokenRepository.save(invite);
 
-            log.info("Admin registered: {} (role: {})", admin.getEmail(), admin.getRole());
+            log.info("Admin registered: {} (role: {}, status: {})", admin.getId(), admin.getRole(), status);
+            if (!location.passed()) {
+                approvalMailer.requestToApprovers(approverEmails(invite.getSocietyId()),
+                        "as " + admin.getRole() + " of " + society.getName(), admin.getFullName(), location.reason());
+            }
 
-            return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId());
+            return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId(), status);
         } finally {
             TenantContext.clear();
         }
@@ -220,8 +246,12 @@ public class RegistrationService {
             Society society = societyRepository.findById(invite.getSocietyId())
                     .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
 
+            GpsService.LocationCheck location = gpsService.checkRegistration(request.lat(), request.lng(),
+                    request.locationAccuracyM(), society.getLat(), society.getLng(), true);
+            String status = location.passed() ? "ACTIVE" : com.apartmentledger.auth.approval.ApprovalService.PENDING;
+
             String locationMatch = null;
-            if (request.lat() != null && request.lng() != null) {
+            if (request.lat() != null && request.lng() != null && society.getLat() != null && society.getLng() != null) {
                 locationMatch = gpsService.computeLocationMatch(
                         request.lat(), request.lng(),
                         society.getLat(), society.getLng()
@@ -238,7 +268,7 @@ public class RegistrationService {
                     .passwordHash(passwordEncoder.encode(request.password()))
                     .ownershipType(request.ownershipType())
                     .moveInDate(request.moveInDate())
-                    .status("ACTIVE")
+                    .status(status)
                     .regLat(request.lat())
                     .regLng(request.lng())
                     .regLocationAccuracyM(request.locationAccuracyM())
@@ -246,28 +276,42 @@ public class RegistrationService {
                     .build();
             resident = residentRepository.save(resident);
 
-            // Update flat status
-            flatRepository.findById(invite.getFlatId()).ifPresent(flat -> {
-                flat.setStatus("OCCUPIED");
-                flatRepository.save(flat);
-            });
+            // The flat is occupied once its resident is ACTIVE; a pending one waits for approval.
+            if (location.passed()) {
+                flatRepository.findById(invite.getFlatId()).ifPresent(flat -> {
+                    flat.setStatus("OCCUPIED");
+                    flatRepository.save(flat);
+                });
+            }
 
             // Mark invite as used
             invite.setUsed(true);
             inviteTokenRepository.save(invite);
 
-            log.info("Resident registered: {} (apt: {}, location: {})", resident.getEmail(), aptCode, locationMatch);
+            log.info("Resident registered: apt {} (location: {}, status: {})", aptCode, locationMatch, status);
+            if (!location.passed()) {
+                approvalMailer.requestToApprovers(approverEmails(invite.getSocietyId()),
+                        "as the resident of " + aptCode + " in " + society.getName(), resident.getFullName(),
+                        location.reason());
+            }
 
             return new ResidentRegisterResponse(
                     resident.getId(),
                     aptCode,
                     resident.getEmail(),
                     locationMatch,
-                    invite.getSocietyId()
+                    invite.getSocietyId(),
+                    status
             );
         } finally {
             TenantContext.clear();
         }
+    }
+
+    /** FT5: the society's active ADMIN and SUPER_ADMIN emails, who approve its registrations. */
+    private List<String> approverEmails(java.util.UUID societyId) {
+        return adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE",
+                List.of("SUPER_ADMIN", "ADMIN")).stream().map(Admin::getEmail).toList();
     }
 
     /**

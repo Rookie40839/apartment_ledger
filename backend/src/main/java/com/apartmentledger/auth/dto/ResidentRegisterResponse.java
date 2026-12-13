@@ -7,5 +7,6 @@ public record ResidentRegisterResponse(
         String aptCode,
         String email,
         String locationMatch,
-        UUID societyId
+        UUID societyId,
+        String status   // FT5: ACTIVE, or PENDING_APPROVAL until a society admin approves the registration
 ) {}

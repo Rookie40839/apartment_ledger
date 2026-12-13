@@ -33,7 +33,12 @@ class _FakeRepo implements RegistrationRepository {
   Future<SocietyRegistered> registerSociety(Map<String, dynamic> body) => throw UnimplementedError();
   final List<Map<String, dynamic>> adminBodies = [];
   @override
-  Future<void> registerAdmin(Map<String, dynamic> body) async => adminBodies.add(body);
+  Future<AdminRegistered> registerAdmin(Map<String, dynamic> body) async {
+    adminBodies.add(body);
+    return AdminRegistered(status: adminStatus);
+  }
+
+  String adminStatus = 'ACTIVE';
   @override
   Future<ResidentRegistered> registerResident(Map<String, dynamic> body) => throw UnimplementedError();
 
@@ -192,6 +197,37 @@ void main() {
       await tester.pumpAndSettle();
       expect(repo.adminBodies.single['email'], 'new.person@x.com');
       expect(repo.adminBodies.single['emailVerificationToken'], 'proof-for-new.person@x.com');
+      expect(repo.adminBodies.single.containsKey('lat'), isFalse, reason: 'no location was captured');
+      expect(find.text('Sign in now'), findsOneWidget, reason: 'ACTIVE: can sign in straight away');
+    });
+
+    testWidgets('a staff registration waiting for approval says so and offers no sign-in', (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _FakeRepo(info: const InviteInfo(role: 'ACCOUNTANT', societyName: 'Green Valley'))
+        ..adminStatus = 'PENDING_APPROVAL';
+      await tester.pumpWidget(_app(const InviteScreen(initialCode: '/register/admin?token=$_t'), repo: repo));
+      await tester.pumpAndSettle();
+
+      Future<void> type(String label, String text) =>
+          tester.enterText(find.widgetWithText(TextFormField, label), text);
+      await type('Full name', 'New Person');
+      await type('Email', 'new.person@x.com');
+      await type('Mobile number', '9876543210');
+      await type('Password', 'Password123');
+      await type('Confirm password', 'Password123');
+      await tester.tap(find.text('Email me a code'));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const Key('email-code')), '123456');
+      await tester.tap(find.text('Verify email'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+
+      expect(find.textContaining('waiting for approval'), findsOneWidget);
+      expect(find.text('Sign in now'), findsNothing);
+      expect(find.text('Back to login'), findsOneWidget);
     });
   });
 

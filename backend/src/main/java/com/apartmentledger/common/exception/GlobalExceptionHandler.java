@@ -59,6 +59,12 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());
     }
 
+    @ExceptionHandler(AccountStatusException.class)
+    public ResponseEntity<ErrorResponse> handleAccountStatus(AccountStatusException ex) {
+        return ResponseEntity.status(HttpStatus.FORBIDDEN)
+                .body(new ErrorResponse(HttpStatus.FORBIDDEN.value(), ex.getMessage(), Instant.now(), null, null, ex.getCode()));
+    }
+
     @ExceptionHandler(ForbiddenException.class)
     public ResponseEntity<ErrorResponse> handleForbidden(ForbiddenException ex) {
         return buildResponse(HttpStatus.FORBIDDEN, ex.getMessage());
@@ -160,9 +166,14 @@ public class GlobalExceptionHandler {
     }
 
     @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors, String requestId) {
+    public record ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors, String requestId,
+                                String code) {
         public ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors) {
-            this(status, message, timestamp, errors, null);
+            this(status, message, timestamp, errors, null, null);
+        }
+
+        public ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors, String requestId) {
+            this(status, message, timestamp, errors, requestId, null);
         }
     }
 }

@@ -164,7 +164,8 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
   late final EmailVerification _emailVerification;
   bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   bool _busy = false;
-  bool _done = false;
+  AdminRegistered? _done;
+  GeoPoint? _location;
   String? _error;
 
   @override
@@ -199,7 +200,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
       _error = null;
     });
     try {
-      await ref.read(registrationRepositoryProvider).registerAdmin({
+      final done = await ref.read(registrationRepositoryProvider).registerAdmin({
         'token': widget.token,
         'fullName': _name.text.trim(),
         'email': normalizeEmail(_email.text),
@@ -207,8 +208,9 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
         'mobile': cleanMobile(_mobile.text),
         if (_smsRequired) 'mobileVerificationToken': _verification.token,
         'password': _password.text,
+        if (_location != null) ..._location!.toJson(),
       });
-      if (mounted) setState(() => _done = true);
+      if (mounted) setState(() => _done = done);
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = registrationError(e));
     } finally {
@@ -218,11 +220,14 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
 
   @override
   Widget build(BuildContext context) {
-    if (_done) {
+    final done = _done;
+    if (done != null) {
       return RegisterScaffold(title: 'Account created', children: [
         RegistrationDone(
           headline: 'Welcome to ${widget.info.societyName ?? 'your society'}',
           lines: ['You joined as ${roleLabel(widget.info.role)}.'],
+          note: done.pending ? approvalWaitMessage() : null,
+          pending: done.pending,
           email: normalizeEmail(_email.text),
           password: _password.text,
         ),
@@ -242,6 +247,14 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
           emailVerification: _emailVerification,
           verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
         ),
+      ),
+      const SizedBox(height: 16),
+      GpsCapture(
+        rationale: 'Capture your location while you are at the society, so your account can be '
+            'active straight away. Without it, an admin of the society has to approve you first. '
+            'We only read it when you tap the button.',
+        value: _location,
+        onChanged: (p) => setState(() => _location = p),
       ),
       const SizedBox(height: 16),
       ErrorText(_error),
@@ -375,7 +388,8 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
             if (widget.info.flatNumber != null) 'Flat ${widget.info.flatNumber}',
             if (done.aptCode != null) 'Your resident code is ${done.aptCode}.',
           ],
-          note: locationMatchMessage(done.locationMatch),
+          note: done.pending ? approvalWaitMessage() : locationMatchMessage(done.locationMatch),
+          pending: done.pending,
           email: normalizeEmail(_email.text),
           password: _password.text,
         ),
@@ -418,7 +432,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
           child: ListTile(
             leading: const Icon(Icons.location_off_outlined),
             title: const Text('No location will be sent'),
-            subtitle: const Text('Your admin will see that the location check was skipped.'),
+            subtitle: const Text('Your society admin will have to approve your account before you can sign in.'),
             trailing: TextButton(onPressed: () => setState(() => _skipLocation = false), child: const Text('Add')),
           ),
         )

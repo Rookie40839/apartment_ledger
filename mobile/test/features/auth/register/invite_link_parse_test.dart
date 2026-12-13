@@ -73,14 +73,16 @@ void main() {
     });
   });
 
-  test('location match messages follow the server thresholds and never mention approval', () {
+  test('location match messages follow the server thresholds; waiting accounts get the approval message', () {
     expect(locationMatchMessage('GREEN'), contains('matches'));
     expect(locationMatchMessage('YELLOW'), contains('1 km'));
-    expect(locationMatchMessage('RED'), allOf(contains('1 km'), contains('active')));
+    expect(locationMatchMessage('RED'), contains('1 km'));
     expect(locationMatchMessage(null), isNull);
     for (final m in ['GREEN', 'YELLOW', 'RED']) {
       expect(locationMatchMessage(m), isNot(contains('100m')));
       expect(locationMatchMessage(m), isNot(contains('approval')));
     }
+    expect(approvalWaitMessage(), allOf(contains('waiting for approval'), contains('admin')));
+    expect(approvalWaitMessage(society: true), contains('society is waiting for approval'));
   });
 }
