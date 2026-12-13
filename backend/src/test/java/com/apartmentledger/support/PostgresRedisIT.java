@@ -66,6 +66,22 @@ public abstract class PostgresRedisIT {
         registry.add("app.rls.require-restricted-role", () -> "true");
     }
 
+    /** JDBC URL of another database on the same server, for tests that run Flyway themselves. */
+    protected static String jdbcUrlFor(String database) {
+        String url = POSTGRES.getJdbcUrl();
+        int slash = url.lastIndexOf('/');
+        int query = url.indexOf('?', slash);
+        return url.substring(0, slash + 1) + database + (query >= 0 ? url.substring(query) : "");
+    }
+
+    protected static String ownerUser() {
+        return POSTGRES.getUsername();
+    }
+
+    protected static String ownerPassword() {
+        return POSTGRES.getPassword();
+    }
+
     /** A connection as the table owner, for assertions that must see every society regardless of RLS. */
     protected static Connection ownerConnection() throws java.sql.SQLException {
         return DriverManager.getConnection(POSTGRES.getJdbcUrl(), POSTGRES.getUsername(), POSTGRES.getPassword());

@@ -182,7 +182,9 @@ public class AuthService {
         // Generate a short-lived verification token
         String verificationToken = UUID.randomUUID().toString();
         // Store verification token for 15 minutes
-        redisTemplate.opsForValue().set("verified:" + request.identifier(), verificationToken, java.time.Duration.ofMinutes(15));
+        // Registration presents this token to prove the email (EmailVerificationService).
+        redisTemplate.opsForValue().set(EmailVerificationService.key(request.identifier()), verificationToken,
+                java.time.Duration.ofMinutes(15));
         
         return new OtpVerifyResponse(true, verificationToken);
     }

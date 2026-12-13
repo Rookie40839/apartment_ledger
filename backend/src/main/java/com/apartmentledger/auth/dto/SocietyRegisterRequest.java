@@ -17,5 +17,10 @@ public record SocietyRegisterRequest(
         @NotBlank String adminName,
         @NotBlank @Email String adminEmail,
         @NotBlank String adminMobile,
-        @NotBlank @Size(min = 8) String adminPassword
-) {}
+        @NotBlank @Size(min = 8) String adminPassword,
+        String emailVerificationToken    // from /auth/otp/verify (purpose REGISTRATION) for adminEmail
+) {
+    public SocietyRegisterRequest {
+        adminEmail = com.apartmentledger.common.Emails.normalize(adminEmail);
+    }
+}

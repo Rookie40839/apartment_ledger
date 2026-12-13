@@ -34,6 +34,7 @@ public class RegistrationService {
     private final PasswordEncoder passwordEncoder;
     private final ExpenseCategoryRepository expenseCategoryRepository;
     private final com.apartmentledger.auth.verification.MobileVerificationService mobileVerificationService;
+    private final EmailVerificationService emailVerificationService;
 
     // Default expense categories seeded for every newly registered society (EX-002).
     private static final List<String> DEFAULT_EXPENSE_CATEGORIES = List.of(
@@ -51,6 +52,8 @@ public class RegistrationService {
         if (societyRepository.existsByPinAndName(request.addressPin(), request.name())) {
             throw new ConflictException("Society already registered in this PIN code");
         }
+        emailVerificationService.requireVerified(request.adminEmail(), request.emailVerificationToken());
+        requireEmailUnused(request.adminEmail());
 
         // Derive prefix
         String prefix = aptCodeService.derivePrefix(request.name());
@@ -153,10 +156,8 @@ public class RegistrationService {
         }
 
         mobileVerificationService.requireVerified(request.mobile(), request.mobileVerificationToken());
-
-        if (adminRepository.existsByEmail(request.email())) {
-            throw new ConflictException("Email already registered");
-        }
+        emailVerificationService.requireVerified(request.email(), request.emailVerificationToken());
+        requireEmailUnused(request.email());
 
         // See the comment in registerSociety(): every table with society_id (admins
         // included) enforces RLS, and this endpoint is unauthenticated, so the tenant
@@ -200,16 +201,14 @@ public class RegistrationService {
         }
 
         mobileVerificationService.requireVerified(request.mobile(), request.mobileVerificationToken());
+        emailVerificationService.requireVerified(request.email(), request.emailVerificationToken());
+        requireEmailUnused(request.email());
 
         // See the comment in registerSociety(): every table with society_id (residents,
         // flats included) enforces RLS, and this endpoint is unauthenticated, so the
         // tenant context has to be set explicitly here before any further queries.
         TenantContext.setTenantId(invite.getSocietyId().toString());
         try {
-            if (residentRepository.existsBySocietyIdAndEmail(invite.getSocietyId(), request.email())) {
-                throw new ConflictException("Email already registered in this society");
-            }
-
             // Use pre-assigned apt code from invite
             String aptCode = invite.getPreAssignedAptCode();
             if (aptCode == null) {
@@ -271,11 +270,25 @@ public class RegistrationService {
         }
     }
 
+    /**
+     * One email = one account in the whole platform: refuse an email any admin or resident of any
+     * society already has (registration runs in system scope, so every society is visible).
+     */
+    private void requireEmailUnused(String email) {
+        if (adminRepository.existsByEmail(email) || residentRepository.existsByEmail(email)) {
+            throw new ConflictException("Email already registered");
+        }
+    }
+
     // --- Invite validation ---
 
+    /** Locks the invite row: a second registration with the same invite waits, then sees it used. */
     private InviteToken validateInviteToken(String rawToken) {
+        if (rawToken == null || rawToken.isBlank()) {
+            throw new BadRequestException("Invalid invite token");
+        }
         String tokenHash = HashUtils.sha256(rawToken);
-        InviteToken invite = inviteTokenRepository.findByTokenHash(tokenHash)
+        InviteToken invite = inviteTokenRepository.findByTokenHashForUpdate(tokenHash)
                 .orElseThrow(() -> new BadRequestException("Invalid invite token"));
 
         if (invite.getUsed()) {

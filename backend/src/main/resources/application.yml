@@ -64,6 +64,10 @@ app:
   sms-verification:
     # When true, resident/admin registration must carry a Firebase phone-auth proof for the mobile number.
     required: ${SMS_VERIFICATION_REQUIRED:false}
+  email-verification:
+    # Registration must carry the token from /auth/otp/verify for its email (RM-003).
+    # Set false for one release only, so app builds from before email verification can still register.
+    required: ${EMAIL_VERIFICATION_REQUIRED:true}
   otp:
     expiry-seconds: 300   # 5 minutes
     max-attempts: 5

@@ -8,6 +8,7 @@ import '../../../core/theme.dart';
 import '../../admin/people/invites_screen.dart' show roleLabel;
 import '../auth_widgets.dart';
 import 'gps_capture.dart';
+import 'email_verification.dart';
 import 'mobile_verification.dart';
 import 'register_widgets.dart';
 import 'registration_repository.dart';
@@ -160,6 +161,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
   final _confirm = TextEditingController();
   // Created in initState, not lazily: a lazy first read in dispose() would use ref after disposal.
   late final MobileVerification _verification;
+  late final EmailVerification _emailVerification;
   bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   bool _busy = false;
   bool _done = false;
@@ -169,6 +171,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
   void initState() {
     super.initState();
     _verification = MobileVerification(ref.read(phoneVerifierProvider));
+    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider));
   }
 
   @override
@@ -177,11 +180,16 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
       c.dispose();
     }
     _verification.dispose();
+    _emailVerification.dispose();
     super.dispose();
   }
 
   Future<void> _submit() async {
     if (_busy || !_form.currentState!.validate()) return;
+    if (!_emailVerification.isVerifiedFor(_email.text)) {
+      setState(() => _error = 'Verify your email with the code we sent first.');
+      return;
+    }
     if (_smsRequired && !_verification.isVerifiedFor(_mobile.text)) {
       setState(() => _error = 'Verify your mobile number with the SMS code first.');
       return;
@@ -194,7 +202,8 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
       await ref.read(registrationRepositoryProvider).registerAdmin({
         'token': widget.token,
         'fullName': _name.text.trim(),
-        'email': _email.text.trim(),
+        'email': normalizeEmail(_email.text),
+        'emailVerificationToken': _emailVerification.token,
         'mobile': cleanMobile(_mobile.text),
         if (_smsRequired) 'mobileVerificationToken': _verification.token,
         'password': _password.text,
@@ -214,7 +223,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
         RegistrationDone(
           headline: 'Welcome to ${widget.info.societyName ?? 'your society'}',
           lines: ['You joined as ${roleLabel(widget.info.role)}.'],
-          email: _email.text.trim(),
+          email: normalizeEmail(_email.text),
           password: _password.text,
         ),
       ]);
@@ -230,6 +239,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
           mobile: _mobile,
           password: _password,
           confirm: _confirm,
+          emailVerification: _emailVerification,
           verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
         ),
       ),
@@ -265,6 +275,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
   final _confirm = TextEditingController();
   // Created in initState, not lazily: a lazy first read in dispose() would use ref after disposal.
   late final MobileVerification _verification;
+  late final EmailVerification _emailVerification;
   bool get _smsRequired => ref.read(smsVerificationRequiredProvider).valueOrNull ?? false;
   String _ownershipType = 'OWNER';
   DateTime? _moveIn;
@@ -280,6 +291,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
   void initState() {
     super.initState();
     _verification = MobileVerification(ref.read(phoneVerifierProvider));
+    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider));
   }
 
   @override
@@ -288,6 +300,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       c.dispose();
     }
     _verification.dispose();
+    _emailVerification.dispose();
     super.dispose();
   }
 
@@ -318,6 +331,10 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       setState(() => _error = 'Some details need fixing. Check the highlighted fields.');
       return;
     }
+    if (!_emailVerification.isVerifiedFor(_email.text)) {
+      setState(() => _error = 'Verify your email with the code we sent first.');
+      return;
+    }
     if (_smsRequired && !_verification.isVerifiedFor(_mobile.text)) {
       setState(() => _error = 'Verify your mobile number with the SMS code first.');
       return;
@@ -330,7 +347,8 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       final done = await ref.read(registrationRepositoryProvider).registerResident({
         'token': widget.token,
         'fullName': _name.text.trim(),
-        'email': _email.text.trim(),
+        'email': normalizeEmail(_email.text),
+        'emailVerificationToken': _emailVerification.token,
         'mobile': cleanMobile(_mobile.text),
         if (_smsRequired) 'mobileVerificationToken': _verification.token,
         'password': _password.text,
@@ -358,7 +376,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
             if (done.aptCode != null) 'Your resident code is ${done.aptCode}.',
           ],
           note: locationMatchMessage(done.locationMatch),
-          email: _email.text.trim(),
+          email: normalizeEmail(_email.text),
           password: _password.text,
         ),
       ]);
@@ -375,6 +393,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
           mobile: _mobile,
           password: _password,
           confirm: _confirm,
+          emailVerification: _emailVerification,
           verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
         ),
       ),
