@@ -18,12 +18,13 @@ public class AuthController {
     private final AuthService authService;
     private final com.apartmentledger.auth.service.AccountDeletionService accountDeletionService;
     private final com.apartmentledger.auth.service.AuthRateLimitService rateLimits;
+    private final WebRefreshCookies webCookies;
 
     @PostMapping("/login")
     public ResponseEntity<TokenResponse> login(@Valid @RequestBody LoginRequest request,
                                                jakarta.servlet.http.HttpServletRequest http) {
         rateLimits.checkLogin(request.email(), http.getRemoteAddr());
-        return ResponseEntity.ok(authService.login(request));
+        return webCookies.respond(webCookies.isWeb(http), authService.login(request));
     }
 
     @PostMapping("/otp/send")
@@ -45,7 +46,7 @@ public class AuthController {
     public ResponseEntity<TokenResponse> otpLogin(@Valid @RequestBody OtpLoginRequest request,
                                                   jakarta.servlet.http.HttpServletRequest http) {
         rateLimits.checkOtpVerify(request.identifier(), http.getRemoteAddr());
-        return ResponseEntity.ok(authService.loginWithOtp(request));
+        return webCookies.respond(webCookies.isWeb(http), authService.loginWithOtp(request));
     }
 
     @PostMapping("/password/reset")
@@ -56,15 +57,31 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
+    /** The body's token (Android), or else the web cookie, which must come from an allowed Origin (WB1). */
     @PostMapping("/refresh")
-    public ResponseEntity<TokenResponse> refresh(@Valid @RequestBody RefreshTokenRequest request) {
-        return ResponseEntity.ok(authService.refreshToken(request));
+    public ResponseEntity<TokenResponse> refresh(@RequestBody(required = false) RefreshTokenRequest request,
+                                                 jakarta.servlet.http.HttpServletRequest http) {
+        String token = request == null ? null : request.refreshToken();
+        boolean fromCookie = false;
+        if (token == null || token.isBlank()) {
+            token = webCookies.fromCookie(http);
+            if (token == null) {
+                throw new com.apartmentledger.common.exception.BadRequestException("refreshToken is required");
+            }
+            webCookies.requireAllowedOrigin(http);
+            fromCookie = true;
+        }
+        TokenResponse tokens = authService.refreshToken(new RefreshTokenRequest(token));
+        return webCookies.respond(fromCookie || webCookies.isWeb(http), tokens);
     }
 
     @PostMapping("/logout")
-    public ResponseEntity<Void> logout(@RequestBody RefreshTokenRequest request) {
-        authService.logout(request.refreshToken());
-        return ResponseEntity.ok().build();
+    public ResponseEntity<Void> logout(@RequestBody(required = false) RefreshTokenRequest request,
+                                       jakarta.servlet.http.HttpServletRequest http) {
+        String token = request == null ? null : request.refreshToken();
+        if (token == null || token.isBlank()) token = webCookies.fromCookie(http);
+        if (token != null) authService.logout(token);
+        return ResponseEntity.ok().header(org.springframework.http.HttpHeaders.SET_COOKIE, webCookies.clearHeader()).build();
     }
 
     @PostMapping("/delete-account")
@@ -86,8 +103,10 @@ public class AuthController {
     @PostMapping("/change-password")
     public ResponseEntity<TokenResponse> changePassword(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-            @Valid @RequestBody ChangePasswordRequest request) {
+            @Valid @RequestBody ChangePasswordRequest request,
+            jakarta.servlet.http.HttpServletRequest http) {
         // Other devices are signed out; this one gets a fresh token pair so it stays signed in.
-        return ResponseEntity.ok(authService.changePassword(principal.userId(), principal.userType(), request));
+        return webCookies.respond(webCookies.isWeb(http),
+                authService.changePassword(principal.userId(), principal.userType(), request));
     }
 }
