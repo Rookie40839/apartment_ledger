@@ -6,6 +6,7 @@ import '../../../core/api_error.dart';
 import '../../../core/money.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
+import '../../../shared/eyebrow_label.dart';
 import '../../../shared/segmented_tabs.dart';
 import '../accounting/accounting_repository.dart';
 import '../../auth/session_provider.dart';
@@ -111,14 +112,24 @@ class _SettingsView extends ConsumerWidget {
     final from = s.lateFeeEffectiveFrom;
     return RefreshIndicator(
       onRefresh: () => ref.refresh(billingSettingsProvider.future),
-      child: ListView(physics: const AlwaysScrollableScrollPhysics(), children: [
+      // DS4 (ADM-11): the read-only settings as one card.
+      child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
         if (!s.saved) const ListTile(leading: Icon(Icons.info_outline), title: Text(_notSavedHint)),
-        ListTile(title: const Text('Monthly maintenance'), subtitle: Text(formatPaise(s.maintenancePaise))),
-        ListTile(title: const Text('Due day'), subtitle: Text('Day ${s.dueDay} of each month')),
-        ListTile(title: const Text('Late fee'), subtitle: Text(lateFeeLabel(s))),
-        ListTile(
-          title: const Text('Late fee effective from'),
-          subtitle: Text(from == null ? 'Not set' : DateFormat('d MMM y').format(from)),
+        const EyebrowLabel('Billing and late fees'),
+        const SizedBox(height: 8),
+        Card(
+          child: Column(children: [
+            ListTile(title: const Text('Monthly maintenance'), subtitle: Text(formatPaise(s.maintenancePaise))),
+            const Divider(height: 1),
+            ListTile(title: const Text('Due day'), subtitle: Text('Day ${s.dueDay} of each month')),
+            const Divider(height: 1),
+            ListTile(title: const Text('Late fee'), subtitle: Text(lateFeeLabel(s))),
+            const Divider(height: 1),
+            ListTile(
+              title: const Text('Late fee effective from'),
+              subtitle: Text(from == null ? 'Not set' : DateFormat('d MMM y').format(from)),
+            ),
+          ]),
         ),
       ]),
     );

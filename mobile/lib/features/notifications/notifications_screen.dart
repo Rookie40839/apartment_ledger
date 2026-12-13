@@ -114,23 +114,33 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           }
           return RefreshIndicator(
             onRefresh: _refresh,
-            child: ListView.separated(
+            // DS4 (SYS-01): one card per notification; unread ones carry the action-blue dot.
+            child: ListView.builder(
               physics: const AlwaysScrollableScrollPhysics(),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
               itemCount: items.length + (hasMore ? 1 : 0),
-              separatorBuilder: (_, __) => const Divider(height: 1),
               itemBuilder: (_, i) {
                 if (i == items.length) return _moreFooter(first);
                 final n = items[i];
                 final read = _isRead(n);
-                return ListTile(
-                  leading: Icon(
-                    read ? Icons.notifications_none : Icons.notifications_active,
-                    color: read ? AppColors.neutral500 : AppColors.primary,
+                return Card(
+                  color: read ? AppColors.surface : AppColors.actionSoft,
+                  child: ListTile(
+                    leading: Icon(
+                      read ? Icons.notifications_none : Icons.notifications_active,
+                      color: read ? AppColors.textMuted : AppColors.action,
+                    ),
+                    title: Text(n.title, style: TextStyle(fontWeight: read ? FontWeight.normal : FontWeight.w600)),
+                    subtitle: Text('${n.body}\n${DateFormat('d MMM y, h:mm a').format(n.createdAt.toLocal())}'),
+                    isThreeLine: true,
+                    trailing: read
+                        ? null
+                        : const DecoratedBox(
+                            decoration: BoxDecoration(color: AppColors.action, shape: BoxShape.circle),
+                            child: SizedBox(width: 8, height: 8),
+                          ),
+                    onTap: () => _markRead(n),
                   ),
-                  title: Text(n.title, style: TextStyle(fontWeight: read ? FontWeight.normal : FontWeight.w600)),
-                  subtitle: Text('${n.body}\n${DateFormat('d MMM y, h:mm a').format(n.createdAt.toLocal())}'),
-                  isThreeLine: true,
-                  onTap: () => _markRead(n),
                 );
               },
             ),
