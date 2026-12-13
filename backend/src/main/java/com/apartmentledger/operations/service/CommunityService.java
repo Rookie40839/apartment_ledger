@@ -144,7 +144,14 @@ public class CommunityService {
         return discussionRepository.findBySocietyIdAndIsRemovedFalseOrderByIsPinnedDescCreatedAtDesc(societyId);
     }
 
-    public List<DiscussionReply> getDiscussionReplies(UUID discussionId) {
+    /**
+     * discussion_replies has no society_id, so row-level security cannot protect it: load the
+     * discussion with the caller's society first. A removed discussion's replies are gone too.
+     */
+    public List<DiscussionReply> getDiscussionReplies(UUID societyId, UUID discussionId) {
+        discussionRepository.findByIdAndSocietyId(discussionId, societyId)
+                .filter(d -> !d.isRemoved())
+                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
         return discussionReplyRepository.findByDiscussionIdOrderByCreatedAtAsc(discussionId);
     }
 

@@ -110,8 +110,9 @@ public class CommunityController {
     }
 
     @GetMapping("/discussions/{id}/replies")
-    public ResponseEntity<List<DiscussionReply>> getDiscussionReplies(@PathVariable UUID id) {
-        return ResponseEntity.ok(communityService.getDiscussionReplies(id));
+    public ResponseEntity<List<DiscussionReply>> getDiscussionReplies(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                      @PathVariable UUID id) {
+        return ResponseEntity.ok(communityService.getDiscussionReplies(principal.societyId(), id));
     }
 
     @PostMapping("/discussions")
