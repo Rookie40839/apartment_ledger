@@ -6,6 +6,7 @@ import '../../core/api_error.dart';
 import '../../shared/async_body.dart';
 import 'attachment_uploader.dart';
 import 'helpdesk_repository.dart';
+import '../../shared/page_header.dart';
 
 class NewComplaintScreen extends ConsumerWidget {
   const NewComplaintScreen({super.key});
@@ -92,7 +93,12 @@ class _FormState extends ConsumerState<_Form> {
 
   @override
   Widget build(BuildContext context) {
-    return ListView(padding: const EdgeInsets.all(16), children: [
+    // DS3 (RES-05): the Canva title over the same form and checks.
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+      const PageHeader(
+        title: 'Raise a complaint',
+        subtitle: 'Tell the committee what is wrong. You can follow it here until it is resolved.',
+      ),
       InputDecorator(
         decoration: const InputDecoration(labelText: 'Category'),
         child: DropdownButtonHideUnderline(

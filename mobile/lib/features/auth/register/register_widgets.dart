@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/theme.dart';
+import '../../../shared/page_header.dart';
 import '../auth_widgets.dart';
 import '../session_provider.dart';
 import 'email_verification.dart';
@@ -19,18 +20,28 @@ class RegisterScaffold extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    // DS3 (AUTH-02..04): a back button over the page, then the large Canva title; the form
+    // sits in a white card.
     return Scaffold(
       appBar: AppBar(
-        title: Text(title),
         leading: BackButton(onPressed: onBack ?? () => context.go('/login')),
+        title: const Text('ApartmentLedger'),
       ),
       body: SafeArea(
         child: Center(
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                PageHeader(title: title),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
+                  ),
+                ),
+              ]),
             ),
           ),
         ),
@@ -45,7 +56,7 @@ class SectionTitle extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(top: 8, bottom: 8),
-        child: Text(text, style: Theme.of(context).textTheme.titleMedium),
+        child: Text(text, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600, color: AppColors.text)),
       );
 }
 

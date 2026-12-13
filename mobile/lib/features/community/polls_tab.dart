@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
+import '../../shared/dark_pill_fab.dart';
 
 /// Checks what an admin typed into the new-poll form. Values are: question, four options, days open.
 ({String? error, String? title, List<String> options, int? days}) checkPollInput(List<String> v) {
@@ -40,10 +41,9 @@ class PollsTab extends ConsumerWidget {
     final manage = role?.canManageCommunity ?? false;
     return Scaffold(
       floatingActionButton: manage
-          ? FloatingActionButton.extended(
+          ? DarkPillFab(
               onPressed: () => _create(context, ref),
-              icon: const Icon(Icons.add),
-              label: const Text('New poll'),
+              label: 'New poll',
             )
           : null,
       body: AsyncBody<List<Poll>>(

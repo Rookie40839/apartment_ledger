@@ -25,6 +25,7 @@ public class DashboardService {
     private final BillRepository billRepository;
     private final MeetingRepository meetingRepository;
     private final NoticeRepository noticeRepository;
+    private final com.apartmentledger.operations.repository.MeetingRsvpRepository meetingRsvpRepository;
 
     public AdminDashboardResponse getAdminDashboard(UUID societyId) {
         AdminDashboardResponse res = new AdminDashboardResponse();
@@ -56,12 +57,37 @@ public class DashboardService {
     public ResidentDashboardResponse getResidentDashboard(UUID societyId, UUID flatId, UUID residentId) {
         ResidentDashboardResponse res = new ResidentDashboardResponse();
         
-        // Total unpaid amount for the flat in paise
-        long unpaidPaise = billRepository.findByFlatId(flatId).stream()
+        // Total unpaid amount for the flat in paise. Bills are read for this society only.
+        java.util.List<com.apartmentledger.accounting.entity.Bill> unpaid = (flatId == null ? java.util.List.<com.apartmentledger.accounting.entity.Bill>of()
+                : billRepository.findByFlatId(flatId)).stream()
+                .filter(b -> societyId.equals(b.getSocietyId()))
                 .filter(b -> !"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus()))
-                .mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise())
-                .sum();
-        res.setTotalUnpaidAmount(unpaidPaise);
+                .toList();
+        res.setTotalUnpaidAmount(unpaid.stream().mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise()).sum());
+
+        // DS3: overdue detail, the same rule as the admin dashboard.
+        java.time.LocalDate today = com.apartmentledger.common.AppTime.today();
+        java.util.List<com.apartmentledger.accounting.entity.Bill> overdue = unpaid.stream()
+                .filter(b -> b.getDueDate().isBefore(today))
+                .sorted(java.util.Comparator.comparing(com.apartmentledger.accounting.entity.Bill::getDueDate))
+                .toList();
+        res.setOverdueBillCount(overdue.size());
+        res.setOverdueAmountPaise(overdue.stream().mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise()).sum());
+        if (!overdue.isEmpty()) {
+            var b = overdue.get(0);
+            res.setOldestOverdueBill(new ResidentDashboardResponse.OverdueBill(b.getId(), b.getBillingMonth(), b.getDueDate(),
+                    b.getTotalPaise() - b.getAmountPaidPaise(),
+                    java.time.temporal.ChronoUnit.DAYS.between(b.getDueDate(), today), b.getBillType()));
+        }
+
+        // DS3: who and where.
+        residentRepository.findById(residentId).filter(r -> societyId.equals(r.getSocietyId()))
+                .ifPresent(r -> res.setAptCode(r.getAptCode()));
+        if (flatId != null) {
+            flatRepository.findById(flatId).filter(f -> societyId.equals(f.getSocietyId()))
+                    .ifPresent(f -> res.setFlatLabel(
+                            (f.getBlock() == null || f.getBlock().isBlank() ? "" : f.getBlock().trim() + "-") + f.getFlatNumber()));
+        }
 
         // Pending complaints for resident
         res.setPendingComplaints(complaintRepository.findByResidentIdOrderByCreatedAtDesc(residentId).stream()
@@ -69,14 +95,28 @@ public class DashboardService {
                 .count());
 
         // Upcoming meetings
-        res.setUpcomingMeetings(meetingRepository.findBySocietyIdOrderByScheduledAtAsc(societyId).stream()
-                .filter(m -> m.getScheduledAt().isAfter(OffsetDateTime.now()))
-                .count());
+        OffsetDateTime now = OffsetDateTime.now();
+        java.util.List<com.apartmentledger.operations.entity.Meeting> upcoming = meetingRepository
+                .findBySocietyIdOrderByScheduledAtAsc(societyId).stream()
+                .filter(m -> m.getScheduledAt().isAfter(now))
+                .toList();
+        res.setUpcomingMeetings(upcoming.size());
+        if (!upcoming.isEmpty()) {
+            var m = upcoming.get(0);
+            String rsvp = meetingRsvpRepository.findByMeetingIdAndResidentId(m.getId(), residentId)
+                    .map(com.apartmentledger.operations.entity.MeetingRsvp::getResponse).orElse(null);
+            res.setNextMeeting(new ResidentDashboardResponse.NextMeeting(m.getId(), m.getTitle(), m.getScheduledAt(), m.getVenue(), rsvp));
+        }
         
         // Active notices (all active)
         res.setUnreadNotices(noticeRepository.findBySocietyIdOrderByCreatedAtDesc(societyId).stream()
                 .filter(n -> !n.isArchived())
                 .count());
+
+        // DS3: the newest 3 notices the resident can see in the notices list.
+        res.setLatestNotices(noticeRepository.findVisible(societyId, today).stream().limit(3)
+                .map(n -> new ResidentDashboardResponse.NoticeSummary(n.getId(), n.getTitle(), n.isUrgent(), n.getCreatedAt()))
+                .toList());
 
         return res;
     }

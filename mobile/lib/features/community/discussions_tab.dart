@@ -6,6 +6,7 @@ import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
 import 'discussion_detail_screen.dart';
+import '../../shared/dark_pill_fab.dart';
 
 class DiscussionsTab extends ConsumerWidget {
   const DiscussionsTab({super.key});
@@ -15,10 +16,9 @@ class DiscussionsTab extends ConsumerWidget {
     final canPost = roleOf(ref)?.canWrite ?? false;
     return Scaffold(
       floatingActionButton: canPost
-          ? FloatingActionButton.extended(
+          ? DarkPillFab(
               onPressed: () => _create(context, ref),
-              icon: const Icon(Icons.add),
-              label: const Text('New topic'),
+              label: 'New topic',
             )
           : null,
       body: AsyncBody<List<Discussion>>(

@@ -5,7 +5,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/money.dart';
 import '../../../core/theme.dart';
+import '../../../shared/ad_strip.dart';
+import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
+import '../../../shared/eyebrow_label.dart';
+import '../../../shared/filter_chips.dart';
+import '../../../shared/page_header.dart';
 import 'dues_repository.dart';
 
 String monthLabel(String isoDate) {
@@ -25,13 +30,13 @@ class StatusChip extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final (label, color) = switch (status) {
-      'PAID' || 'CONFIRMED' => ('Paid', AppColors.accent),
-      'OVERDUE' => ('Overdue', const Color(0xFFDC2626)),
+      'PAID' || 'CONFIRMED' => ('Paid', AppColors.action),
+      'OVERDUE' => ('Overdue', AppColors.danger),
       'PARTIALLY_PAID' => ('Part paid', const Color(0xFFD97706)),
       'VOID' || 'CANCELLED' => ('Void', AppColors.neutral500),
-      'FAILED' => ('Failed', const Color(0xFFDC2626)),
+      'FAILED' => ('Failed', AppColors.danger),
       'FLAGGED' => ('Under review', const Color(0xFFD97706)),
-      _ => ('Due', AppColors.primary),
+      _ => ('Due', AppColors.forest),
     };
     return Container(
       padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
@@ -41,28 +46,44 @@ class StatusChip extends StatelessWidget {
   }
 }
 
-class DuesScreen extends ConsumerWidget {
+/// DS3 (RES-02): the chips above the month table.
+enum DuesFilter { all, paid, pending, overdue }
+
+/// Whether [b] belongs under [f] on [today]. Overdue is unpaid past its due date (or marked
+/// OVERDUE by the late-fee job); Pending is unpaid and not yet due. Void bills show under All only.
+bool duesFilterMatches(Bill b, DuesFilter f, DateTime today) {
+  final due = b.dueDate == null ? null : DateTime.tryParse(b.dueDate!);
+  final day = DateTime(today.year, today.month, today.day);
+  final overdue = b.isPayable && (b.status == 'OVERDUE' || (due != null && due.isBefore(day)));
+  return switch (f) {
+    DuesFilter.all => true,
+    DuesFilter.paid => b.isPaid,
+    DuesFilter.overdue => overdue,
+    DuesFilter.pending => b.isPayable && !overdue,
+  };
+}
+
+class DuesScreen extends ConsumerStatefulWidget {
   const DuesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<DuesScreen> createState() => _DuesScreenState();
+}
+
+class _DuesScreenState extends ConsumerState<DuesScreen> {
+  DuesFilter _filter = DuesFilter.all;
+
+  @override
+  Widget build(BuildContext context) {
     final value = ref.watch(billsProvider);
     return Scaffold(
-      appBar: AppBar(
-        title: const Text('Dues'),
-        actions: [
-          IconButton(
-            tooltip: 'Account ledger',
-            icon: const Icon(Icons.menu_book_outlined),
-            onPressed: () => context.go('/resident/dues/ledger'),
-          ),
-        ],
-      ),
       body: AsyncBody<List<Bill>>(
         value: value,
         onRetry: () => ref.invalidate(billsProvider),
         data: (bills) {
           final credit = ref.watch(advanceBalanceProvider).valueOrNull ?? 0;
+          final outstanding = bills.where((b) => b.isPayable).fold<int>(0, (sum, b) => sum + b.outstandingPaise);
+          final shown = bills.where((b) => duesFilterMatches(b, _filter, DateTime.now())).toList();
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(advanceBalanceProvider);
@@ -71,13 +92,61 @@ class DuesScreen extends ConsumerWidget {
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
               children: [
+                const AdStrip(placement: AdPlacement.top, screen: 'DUES'),
+                const SizedBox(height: 6),
+                const PageHeader(title: 'My dues', subtitle: 'Every bill for your flat, month by month.'),
+                Card(
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Row(children: [
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const EyebrowLabel('Outstanding'),
+                          const SizedBox(height: 6),
+                          AmountText(outstanding,
+                              fontSize: 28, color: outstanding > 0 ? AppColors.danger : AppColors.action),
+                        ]),
+                      ),
+                      TextButton(onPressed: () => context.go('/resident/ledger'), child: const Text('Ledger')),
+                    ]),
+                  ),
+                ),
                 if (credit > 0) AdvanceCreditCard(balancePaise: credit),
+                const SizedBox(height: 12),
+                FilterChips<DuesFilter>(
+                  options: const [
+                    (DuesFilter.all, 'All'),
+                    (DuesFilter.paid, 'Paid'),
+                    (DuesFilter.pending, 'Pending'),
+                    (DuesFilter.overdue, 'Overdue'),
+                  ],
+                  selected: _filter,
+                  onSelected: (f) => setState(() => _filter = f),
+                ),
+                const SizedBox(height: 10),
                 if (bills.isEmpty)
-                  const Padding(padding: EdgeInsets.only(top: 120), child: Center(child: Text('No bills yet.')))
+                  const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('No bills yet.')))
+                else if (shown.isEmpty)
+                  const Padding(
+                    padding: EdgeInsets.only(top: 40),
+                    child: Center(child: Text('No bills match this filter.', style: TextStyle(color: AppColors.textMuted))),
+                  )
                 else
-                  for (final b in bills) _BillTile(b),
+                  Card(
+                    child: Column(children: [
+                      const Padding(
+                        padding: EdgeInsets.fromLTRB(16, 12, 16, 6),
+                        child: Row(children: [
+                          Expanded(child: EyebrowLabel('Month')),
+                          EyebrowLabel('Amount'),
+                          SizedBox(width: 92, child: Align(alignment: Alignment.centerRight, child: EyebrowLabel('Status'))),
+                        ]),
+                      ),
+                      for (final b in shown) ...[const Divider(height: 1), _BillRow(b)],
+                    ]),
+                  ),
               ],
             ),
           );
@@ -105,27 +174,27 @@ class AdvanceCreditCard extends StatelessWidget {
   }
 }
 
-class _BillTile extends StatelessWidget {
-  const _BillTile(this.bill);
+class _BillRow extends StatelessWidget {
+  const _BillRow(this.bill);
   final Bill bill;
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      child: ListTile(
-        onTap: () => context.go('/resident/dues/bill/${bill.id}'),
-        title: Text(monthLabel(bill.billingMonth)),
-        subtitle: Text(bill.isPaid ? 'Paid in full' : 'Due ${dateLabel(bill.dueDate)}'),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(formatPaise(bill.isPaid ? bill.totalPaise : bill.outstandingPaise),
-                style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            StatusChip(bill.status),
-          ],
-        ),
+    return InkWell(
+      onTap: () => context.go('/resident/dues/bill/${bill.id}'),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        child: Row(children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(monthLabel(bill.billingMonth), style: const TextStyle(fontWeight: FontWeight.w600)),
+              Text(bill.isPaid ? 'Paid in full' : 'Due ${dateLabel(bill.dueDate)}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+            ]),
+          ),
+          AmountText(bill.isPaid ? bill.totalPaise : bill.outstandingPaise, fontSize: 15, fontWeight: FontWeight.w600),
+          SizedBox(width: 92, child: Align(alignment: Alignment.centerRight, child: StatusChip(bill.status))),
+        ]),
       ),
     );
   }

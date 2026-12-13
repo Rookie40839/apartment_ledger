@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/core/router.dart';
 import 'package:apartment_ledger/core/version_check.dart';
 import 'package:apartment_ledger/features/auth/session_provider.dart';
+
+import '../helpers/session_override.dart';
 
 AsyncValue<Session?> _as(AppRole r) =>
     AsyncData(Session(role: r, userType: 'X', societyId: 's'));
@@ -131,5 +134,82 @@ void main() {
 
   test('a path that only starts with the home name is not the home area', () {
     expect(redirectFor(_as(AppRole.admin), '/administrator'), '/admin');
+  });
+
+  group('DS3 bottom tabs', () {
+    late ProviderContainer container;
+    late GoRouter router;
+
+    setUp(() {
+      container = ProviderContainer(overrides: [
+        sessionOverride(AppRole.resident),
+        versionCheckProvider.overrideWith((ref) async => VersionCheck.ok),
+      ]);
+      router = container.read(routerProvider);
+    });
+    tearDown(() => container.dispose());
+
+    GoRoute? routeFor(String path) {
+      final m = router.configuration.findMatch(Uri.parse(path));
+      if (m.isEmpty || m.isError) return null;
+      return m.last.route;
+    }
+
+    List<String> tabPaths(int shellIndex) {
+      final shells = router.configuration.routes.whereType<StatefulShellRoute>().toList();
+      return [for (final b in shells[shellIndex].branches) (b.routes.first as GoRoute).path];
+    }
+
+    test('resident tabs are Home / Dues / Ledger / Helpdesk / Alerts', () {
+      expect(tabPaths(0), ['/resident', '/resident/dues', '/resident/ledger', '/resident/helpdesk', '/resident/alerts']);
+    });
+
+    test('admin tabs are Home / Residents / Billing / Ledger / Helpdesk', () {
+      expect(tabPaths(1), ['/admin', '/admin/residents', '/admin/billing', '/admin/ledger', '/admin/helpdesk']);
+    });
+
+    test('every path from before DS3 still resolves to a screen or a redirect', () {
+      const before = [
+        '/resident', '/resident/notifications', '/resident/profile', '/resident/delete-account',
+        '/resident/change-password', '/resident/dues', '/resident/dues/ledger', '/resident/dues/bill/b1',
+        '/resident/helpdesk', '/resident/helpdesk/new', '/resident/helpdesk/c/c1', '/resident/community',
+        '/resident/documents', '/admin', '/admin/notifications', '/admin/profile', '/admin/delete-account',
+        '/admin/change-password', '/admin/billing', '/admin/ledger', '/admin/helpdesk', '/admin/more',
+        '/admin/more/expenses', '/admin/more/flats', '/admin/more/invites', '/admin/more/community',
+        '/admin/more/documents', '/admin/more/settings', '/admin/more/audit', '/admin/more/approvals',
+      ];
+      for (final p in before) {
+        final r = routeFor(p);
+        expect(r, isNotNull, reason: p);
+        expect(r!.builder != null || r.redirect != null, isTrue, reason: p);
+      }
+    });
+
+    test('moved paths redirect to a screen that exists, and nothing else redirects', () {
+      expect(legacyRedirects, {
+        '/resident/dues/ledger': '/resident/ledger',
+        '/resident/notifications': '/resident/alerts',
+        '/admin/more/flats': '/admin/residents',
+      });
+      for (final e in legacyRedirects.entries) {
+        expect(routeFor(e.key)?.redirect, isNotNull, reason: e.key);
+        expect(routeFor(e.value)?.builder, isNotNull, reason: e.value);
+      }
+      for (final p in ['/resident/community', '/resident/documents', '/admin/more/approvals']) {
+        expect(routeFor(p)?.builder, isNotNull, reason: '$p keeps its own screen');
+      }
+    });
+
+    test('new tabs stay inside each role\'s own area', () {
+      for (final p in ['/resident/ledger', '/resident/alerts']) {
+        expect(redirectFor(_as(AppRole.resident), p), isNull, reason: p);
+        expect(redirectFor(_as(AppRole.admin), p), '/admin', reason: p);
+        expect(redirectFor(_out, p), '/login', reason: p);
+      }
+      for (final r in AppRole.values.where((r) => r.isStaff)) {
+        expect(redirectFor(_as(r), '/admin/residents'), isNull, reason: r.name);
+      }
+      expect(redirectFor(_as(AppRole.resident), '/admin/residents'), '/resident');
+    });
   });
 }

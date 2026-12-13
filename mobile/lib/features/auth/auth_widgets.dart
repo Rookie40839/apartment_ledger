@@ -12,21 +12,42 @@ class AuthHeader extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Column(children: [
-      GestureDetector(
-        onLongPress: ref.read(apiConfigProvider).allowsOverride ? () => _editServer(context, ref) : null,
-        child: Container(
-          width: 64,
-          height: 64,
-          decoration: BoxDecoration(color: AppColors.primary, borderRadius: BorderRadius.circular(16)),
-          child: const Icon(Icons.apartment, color: Colors.white, size: 36),
+    // DS3 (AUTH-01): the dark welcome header. Long-pressing the AL tile edits the server
+    // address in builds that allow it.
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.dialog),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [AppColors.forest, AppColors.ink],
         ),
       ),
-      const SizedBox(height: 12),
-      Text('ApartmentLedger', style: Theme.of(context).textTheme.headlineSmall),
-      const SizedBox(height: 4),
-      Text(subtitle, style: const TextStyle(color: AppColors.neutral500)),
-    ]);
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        GestureDetector(
+          onLongPress: ref.read(apiConfigProvider).allowsOverride ? () => _editServer(context, ref) : null,
+          child: Container(
+            width: 44,
+            height: 44,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: const Color(0x26FFFFFF),
+              borderRadius: BorderRadius.circular(AppRadii.button),
+            ),
+            child: const Text('AL',
+                style: TextStyle(
+                    fontFamily: AppFonts.mono, color: AppColors.warning, fontWeight: FontWeight.w500, fontSize: 15)),
+          ),
+        ),
+        const SizedBox(height: 18),
+        const Text('ApartmentLedger',
+            style: TextStyle(color: Colors.white, fontSize: 26, fontWeight: FontWeight.w700, height: 1.1)),
+        const SizedBox(height: 6),
+        Text(subtitle, style: const TextStyle(color: Color(0xCCFFFFFF), fontSize: 14)),
+      ]),
+    );
   }
 
   Future<void> _editServer(BuildContext context, WidgetRef ref) async {

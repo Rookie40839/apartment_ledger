@@ -9,6 +9,10 @@ import '../../shared/async_body.dart';
 import '../auth/session_provider.dart';
 import '../community/community_screen.dart' show dayLabel, promptFields, runWithToast;
 import 'documents_repository.dart';
+import '../../shared/ad_strip.dart';
+import '../../shared/dark_pill_fab.dart';
+import '../../shared/eyebrow_label.dart';
+import '../../shared/page_header.dart';
 
 const _maxBytes = 5 * 1024 * 1024;
 
@@ -24,10 +28,10 @@ class DocumentsScreen extends ConsumerWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Documents')),
       floatingActionButton: admin
-          ? FloatingActionButton.extended(
+          ? DarkPillFab(
               onPressed: () => _upload(context, ref, cats.valueOrNull ?? const []),
-              icon: const Icon(Icons.upload_file),
-              label: const Text('Upload'),
+              icon: Icons.upload_file,
+              label: 'Upload',
             )
           : null,
       body: AsyncBody<List<SocietyDocument>>(
@@ -42,9 +46,7 @@ class DocumentsScreen extends ConsumerWidget {
             ref.invalidate(documentCategoriesProvider);
             await ref.read(documentsProvider.future);
           },
-          child: list.isEmpty
-              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No documents yet.'))])
-              : _Grouped(docs: list, categories: cats.valueOrNull ?? const [], admin: admin),
+          child: _Grouped(docs: list, categories: cats.valueOrNull ?? const [], admin: admin),
         ),
       ),
     );
@@ -130,12 +132,18 @@ class _Grouped extends StatelessWidget {
     final keys = groups.keys.toList()..sort();
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 88),
+      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
       children: [
+        // DS3 (RES-07): Canva title, ad, then documents under eyebrow category labels.
+        const AdStrip(placement: AdPlacement.top, screen: 'DOCUMENTS'),
+        const SizedBox(height: 6),
+        const PageHeader(title: 'Society documents', subtitle: 'Bylaws, minutes, circulars and forms from your committee.'),
+        if (docs.isEmpty)
+          const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: Text('No documents yet.'))),
         for (final k in keys) ...[
           Padding(
-            padding: const EdgeInsets.only(top: 16, bottom: 8),
-            child: Text(k, style: Theme.of(context).textTheme.titleMedium),
+            padding: const EdgeInsets.only(top: 12, bottom: 8),
+            child: EyebrowLabel(k),
           ),
           for (final d in groups[k]!) _DocTile(doc: d, admin: admin),
         ],

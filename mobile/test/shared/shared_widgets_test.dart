@@ -67,7 +67,8 @@ void main() {
         builder: (_, __) => const Scaffold(appBar: AppTopBar(home: '/resident'), body: Text('HOME')),
         routes: [
           GoRoute(path: 'profile', builder: (_, __) => const Text('PROFILE SCREEN')),
-          GoRoute(path: 'notifications', builder: (_, __) => const Text('NOTIFICATIONS SCREEN')),
+          // DS3: residents have an Alerts tab, so the bell switches to it.
+          GoRoute(path: 'alerts', builder: (_, __) => const Text('NOTIFICATIONS SCREEN')),
         ],
       ),
     ]);
@@ -95,5 +96,29 @@ void main() {
     await tester.tap(find.byTooltip('Notifications'));
     await tester.pumpAndSettle();
     expect(find.text('NOTIFICATIONS SCREEN'), findsOneWidget);
+  });
+
+  testWidgets('DS3: for staff the bell still opens notifications over Home', (tester) async {
+    final router = GoRouter(initialLocation: '/admin', routes: [
+      GoRoute(
+        path: '/admin',
+        builder: (_, __) => const Scaffold(appBar: AppTopBar(home: '/admin'), body: Text('HOME')),
+        routes: [GoRoute(path: 'notifications', builder: (_, __) => const Text('STAFF NOTIFICATIONS'))],
+      ),
+    ]);
+    addTearDown(router.dispose);
+    await tester.pumpWidget(ProviderScope(
+      overrides: [
+        sessionOverride(AppRole.admin),
+        profileRepositoryProvider.overrideWithValue(
+            _Profile(const Profile(role: 'ADMIN', fullName: 'Vikram Shah', email: 'v@x.com'))),
+        unreadCountProvider.overrideWith((ref) async => 0),
+      ],
+      child: MaterialApp.router(routerConfig: router),
+    ));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byTooltip('Notifications'));
+    await tester.pumpAndSettle();
+    expect(find.text('STAFF NOTIFICATIONS'), findsOneWidget);
   });
 }

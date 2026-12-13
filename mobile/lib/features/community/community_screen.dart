@@ -10,7 +10,8 @@ import 'meetings_tab.dart';
 import 'notices_tab.dart';
 import 'polls_tab.dart';
 
-/// Notices, meetings, polls and discussions. Used by residents and by admins.
+/// Notices, meetings, polls and discussions (RES-08..10). Used by residents and by admins.
+/// DS3: the Polls tab stays even though the Canva text says polls are not in the app.
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({super.key});
 
