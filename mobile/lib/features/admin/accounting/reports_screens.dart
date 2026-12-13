@@ -118,7 +118,9 @@ class BalanceSheetScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Balance sheet')),
+      appBar: AppBar(title: const Text('Balance sheet'), actions: const [
+        ExportButtons(path: '/reports/balance-sheet', name: 'balance-sheet'),
+      ]),
       body: AsyncBody<BalanceSheet>(
         value: ref.watch(balanceSheetProvider),
         onRetry: () => ref.invalidate(balanceSheetProvider),
@@ -176,7 +178,13 @@ class _ProfitLossScreenState extends ConsumerState<ProfitLossScreen> {
   Widget build(BuildContext context) {
     final fmt = DateFormat('d MMM y');
     return Scaffold(
-      appBar: AppBar(title: const Text('Profit and loss')),
+      appBar: AppBar(title: const Text('Profit and loss'), actions: [
+        ExportButtons(
+          path: '/reports/pnl',
+          name: 'profit-and-loss',
+          query: 'from=${_iso.format(_range.start)}&to=${_iso.format(_range.end)}',
+        ),
+      ]),
       body: Column(children: [
         ListTile(
           title: Text('${fmt.format(_range.start)} – ${fmt.format(_range.end)}'),
@@ -223,12 +231,8 @@ class DefaultersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Defaulters'), actions: [
-        IconButton(
-          tooltip: 'Export to Excel',
-          icon: const Icon(Icons.download_outlined),
-          onPressed: () => exportFile(context, ref, '/reports/defaulters/export', 'defaulters.xlsx'),
-        ),
+      appBar: AppBar(title: const Text('Defaulters'), actions: const [
+        ExportButtons(path: '/reports/defaulters', name: 'defaulters'),
       ]),
       body: AsyncBody<List<DefaulterRow>>(
         value: ref.watch(defaultersProvider),
@@ -269,12 +273,8 @@ class CollectionsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Collections'), actions: [
-        IconButton(
-          tooltip: 'Export to Excel',
-          icon: const Icon(Icons.download_outlined),
-          onPressed: () => exportFile(context, ref, '/reports/collections/export', 'collections.xlsx'),
-        ),
+      appBar: AppBar(title: const Text('Collections'), actions: const [
+        ExportButtons(path: '/reports/collections', name: 'collections'),
       ]),
       body: AsyncBody<List<CollectionRow>>(
         value: ref.watch(collectionsProvider),
