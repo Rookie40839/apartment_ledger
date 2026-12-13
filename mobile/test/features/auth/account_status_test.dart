@@ -28,7 +28,10 @@ Future<FakeAuthRepository> _login(WidgetTester tester, ApiError failure) async {
   await tester.pumpAndSettle();
   await tester.enterText(find.widgetWithText(TextField, 'Email').first, 'a@b.com');
   await tester.enterText(find.widgetWithText(TextField, 'Password').first, 'Password123');
-  await tester.tap(find.text('Sign in'));
+  // DS3: the welcome header is taller, so the button may start below a small test screen.
+  await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log in'));
+  await tester.pumpAndSettle();
+  await tester.tap(find.widgetWithText(FilledButton, 'Log in'));
   await tester.pumpAndSettle();
   return repo;
 }
@@ -38,7 +41,7 @@ void main() {
     await _login(tester, const ApiError('Your registration is waiting for approval', status: 403, code: ApiError.accountPendingApproval));
     expect(find.text('Waiting for approval'), findsWidgets);
     expect(find.text('Back to login'), findsOneWidget);
-    expect(find.text('Sign in'), findsNothing);
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsNothing);
   });
 
   testWidgets('a rejected account is sent to the rejected screen', (tester) async {
@@ -47,7 +50,7 @@ void main() {
     expect(find.textContaining('reason was emailed'), findsOneWidget);
     await tester.tap(find.text('Back to login'));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in'), findsOneWidget);
+    expect(find.widgetWithText(FilledButton, 'Log in'), findsOneWidget);
   });
 
   testWidgets('any other 403 stays on the login screen with the message', (tester) async {

@@ -133,10 +133,13 @@ class AppTopBar extends ConsumerWidget implements PreferredSizeWidget {
       rolePill: rolePillText(role, profile?.aptCode),
       unread: unread,
       initials: profile?.initials ?? '',
-      onBell: () async {
-        await context.push<void>('$home/notifications');
-        if (context.mounted) ref.invalidate(unreadCountProvider);
-      },
+      // DS3: residents have an Alerts tab; staff open notifications over Home.
+      onBell: home == '/resident'
+          ? () => context.go('/resident/alerts')
+          : () async {
+              await context.push<void>('$home/notifications');
+              if (context.mounted) ref.invalidate(unreadCountProvider);
+            },
       onAvatar: () => context.go('$home/profile'),
     );
   }

@@ -16,7 +16,7 @@ import '../features/admin/accounting/ledger_hub_screen.dart';
 import '../features/admin/billing/billing_screen.dart';
 import '../features/admin/helpdesk/admin_helpdesk_screen.dart';
 import '../features/admin/more_screen.dart';
-import '../features/admin/people/flats_screen.dart';
+import '../features/admin/people/residents_tab.dart';
 import '../features/admin/people/invites_screen.dart';
 import '../features/admin/settings/audit_log_screen.dart';
 import '../features/admin/settings/billing_settings_screen.dart';
@@ -37,6 +37,13 @@ import '../features/documents/documents_screen.dart';
 import '../features/splash_screen.dart';
 import '../features/update/update_screens.dart';
 import 'version_check.dart';
+
+/// DS3: old paths and where they live now, so notification and bookmarked links still open.
+const legacyRedirects = {
+  '/resident/dues/ledger': '/resident/ledger',
+  '/resident/notifications': '/resident/alerts',
+  '/admin/more/flats': '/admin/residents',
+};
 
 const _publicPaths = {'/login', '/forgot', '/account-status'};
 
@@ -90,6 +97,8 @@ final routerProvider = Provider<GoRouter>((ref) {
           path: p,
           builder: (_, s) => InviteScreen(initialCode: s.uri.queryParameters['token']),
         ),
+      // DS3: paths that moved when the bottom tabs changed. Old links keep working.
+      for (final e in legacyRedirects.entries) GoRoute(path: e.key, redirect: (_, __) => e.value),
       StatefulShellRoute.indexedStack(
         builder: (_, __, shell) => ResidentShell(shell: shell),
         branches: [
@@ -98,7 +107,9 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: '/resident',
               builder: (_, __) => const ResidentDashboardScreen(),
               routes: [
-                GoRoute(path: 'notifications', builder: (_, __) => const NotificationsScreen()),
+                // Community and Documents open from Home tiles; their URLs did not change.
+                GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
+                GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
                 GoRoute(path: 'profile', builder: (_, __) => const ProfileScreen(home: '/resident')),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
                 GoRoute(path: 'change-password', builder: (_, __) => const ChangePasswordScreen()),
@@ -110,10 +121,12 @@ final routerProvider = Provider<GoRouter>((ref) {
               path: '/resident/dues',
               builder: (_, __) => const DuesScreen(),
               routes: [
-                GoRoute(path: 'ledger', builder: (_, __) => const LedgerScreen()),
                 GoRoute(path: 'bill/:id', builder: (_, s) => BillDetailScreen(billId: s.pathParameters['id']!)),
               ],
             ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/resident/ledger', builder: (_, __) => const LedgerScreen()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(
@@ -126,10 +139,7 @@ final routerProvider = Provider<GoRouter>((ref) {
             ),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/resident/community', builder: (_, __) => const CommunityScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(path: '/resident/documents', builder: (_, __) => const DocumentsScreen()),
+            GoRoute(path: '/resident/alerts', builder: (_, __) => const NotificationsScreen()),
           ]),
         ],
       ),
@@ -145,8 +155,25 @@ final routerProvider = Provider<GoRouter>((ref) {
                 GoRoute(path: 'profile', builder: (_, __) => const ProfileScreen(home: '/admin')),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
                 GoRoute(path: 'change-password', builder: (_, __) => const ChangePasswordScreen()),
+                // "All tools" on Home; the /admin/more/... URLs did not change.
+                GoRoute(
+                  path: 'more',
+                  builder: (_, __) => const MoreScreen(),
+                  routes: [
+                    GoRoute(path: 'expenses', builder: (_, __) => const ExpensesScreen()),
+                    GoRoute(path: 'invites', builder: (_, __) => const InvitesScreen()),
+                    GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
+                    GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
+                    GoRoute(path: 'settings', builder: (_, __) => const BillingSettingsScreen()),
+                    GoRoute(path: 'audit', builder: (_, __) => const AuditLogScreen()),
+                    GoRoute(path: 'approvals', builder: (_, __) => const ApprovalsScreen()),
+                  ],
+                ),
               ],
             ),
+          ]),
+          StatefulShellBranch(routes: [
+            GoRoute(path: '/admin/residents', builder: (_, __) => const ResidentsTab()),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
@@ -156,22 +183,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/helpdesk', builder: (_, __) => const AdminHelpdeskScreen()),
-          ]),
-          StatefulShellBranch(routes: [
-            GoRoute(
-              path: '/admin/more',
-              builder: (_, __) => const MoreScreen(),
-              routes: [
-                GoRoute(path: 'expenses', builder: (_, __) => const ExpensesScreen()),
-                GoRoute(path: 'flats', builder: (_, __) => const FlatsScreen()),
-                GoRoute(path: 'invites', builder: (_, __) => const InvitesScreen()),
-                GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
-                GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
-                GoRoute(path: 'settings', builder: (_, __) => const BillingSettingsScreen()),
-                GoRoute(path: 'audit', builder: (_, __) => const AuditLogScreen()),
-                GoRoute(path: 'approvals', builder: (_, __) => const ApprovalsScreen()),
-              ],
-            ),
           ]),
         ],
       ),

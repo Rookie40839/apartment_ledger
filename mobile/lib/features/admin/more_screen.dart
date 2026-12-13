@@ -37,7 +37,7 @@ class MoreScreen extends ConsumerWidget {
           ListTile(
             leading: const Icon(Icons.apartment),
             title: const Text('Flats and residents'),
-            onTap: () => context.go('/admin/more/flats'),
+            onTap: () => context.go('/admin/residents'),
           ),
           ListTile(
             leading: const Icon(Icons.person_add_alt),

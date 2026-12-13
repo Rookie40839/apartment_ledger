@@ -3,62 +3,112 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
-import '../../core/theme.dart';
 import 'account_status_screen.dart';
+import '../../shared/page_header.dart';
+import '../../shared/segmented_tabs.dart';
 import 'auth_widgets.dart';
 import 'session_provider.dart';
 
-class LoginScreen extends StatelessWidget {
+enum _Mode { login, register }
+
+/// DS3 (AUTH-01): dark welcome header, then Log in / Register. Log in keeps both ways in:
+/// password, or a code sent by email. Register lists the three ways to join.
+class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
   @override
+  State<LoginScreen> createState() => _LoginScreenState();
+}
+
+class _LoginScreenState extends State<LoginScreen> {
+  _Mode _mode = _Mode.login;
+
+  @override
   Widget build(BuildContext context) {
-    return DefaultTabController(
-      length: 2,
-      child: Scaffold(
-        body: SafeArea(
-          child: Center(
-            child: SingleChildScrollView(
-              padding: const EdgeInsets.all(24),
-              child: ConstrainedBox(
-                constraints: const BoxConstraints(maxWidth: 420),
-                child: Column(children: [
-                  const AuthHeader(subtitle: 'Sign in to your society'),
-                  const SizedBox(height: 24),
-                  const TabBar(tabs: [Tab(text: 'Password'), Tab(text: 'Email code')]),
-                  const SizedBox(height: 16),
-                  // Both tabs keep their own state; a fixed height avoids a TabBarView in a scroll view.
-                  SizedBox(
-                    height: 320,
-                    child: const TabBarView(children: [_PasswordTab(), _CodeTab()]),
-                  ),
-                  const Divider(height: 32),
-                  const Text('New here?', style: TextStyle(color: AppColors.neutral500)),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: OutlinedButton.icon(
-                      onPressed: () => context.go('/register/invite'),
-                      icon: const Icon(Icons.vpn_key_outlined),
-                      label: const Text('Join with an invite code'),
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  SizedBox(
-                    width: double.infinity,
-                    child: TextButton.icon(
-                      onPressed: () => context.go('/register/society'),
-                      icon: const Icon(Icons.add_business_outlined),
-                      label: const Text('Register a new society'),
-                    ),
-                  ),
-                ]),
-              ),
+    return Scaffold(
+      body: SafeArea(
+        child: Center(
+          child: SingleChildScrollView(
+            padding: const EdgeInsets.all(20),
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 440),
+              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                const AuthHeader(subtitle: 'Society accounts, dues and community, in one ledger.'),
+                const SizedBox(height: 18),
+                SegmentedTabs<_Mode>(
+                  segments: const [(_Mode.login, 'Log in'), (_Mode.register, 'Register')],
+                  selected: _mode,
+                  onChanged: (m) => setState(() => _mode = m),
+                ),
+                const SizedBox(height: 18),
+                if (_mode == _Mode.login) const _LoginPanel() else const _RegisterPanel(),
+              ]),
             ),
           ),
         ),
       ),
     );
+  }
+}
+
+class _LoginPanel extends StatelessWidget {
+  const _LoginPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const PageHeader(
+        title: 'Welcome back',
+        subtitle: "Log in to see your flat's dues, ledger and society updates.",
+      ),
+      DefaultTabController(
+        length: 2,
+        child: Card(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(children: const [
+              TabBar(tabs: [Tab(text: 'Password'), Tab(text: 'Email code')]),
+              SizedBox(height: 16),
+              // Both tabs keep their own state; a fixed height avoids a TabBarView in a scroll view.
+              SizedBox(height: 300, child: TabBarView(children: [_PasswordTab(), _CodeTab()])),
+            ]),
+          ),
+        ),
+      ),
+    ]);
+  }
+}
+
+class _RegisterPanel extends StatelessWidget {
+  const _RegisterPanel();
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const PageHeader(
+        title: 'Get set up',
+        subtitle: 'Pick the path that matches your role. Each invite link is single use.',
+      ),
+      NavCard(
+        icon: Icons.apartment,
+        dark: true,
+        title: 'Register your society',
+        subtitle: 'Secretary or founding admin',
+        onTap: () => context.go('/register/society'),
+      ),
+      NavCard(
+        icon: Icons.shield_outlined,
+        title: 'Join as an admin',
+        subtitle: 'From an admin invite link or code',
+        onTap: () => context.go('/register/admin'),
+      ),
+      NavCard(
+        icon: Icons.home_outlined,
+        title: 'Accept resident invite',
+        subtitle: 'Flat invite from your admin',
+        onTap: () => context.go('/register/resident'),
+      ),
+    ]);
   }
 }
 
@@ -122,16 +172,18 @@ class _PasswordTabState extends ConsumerState<_PasswordTab> {
         decoration: const InputDecoration(labelText: 'Password'),
         onSubmitted: (_) => _submit(),
       ),
-      const SizedBox(height: 12),
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(onPressed: () => context.go('/forgot'), child: const Text('Forgot password?')),
+      ),
       ErrorText(_error),
       SizedBox(
         width: double.infinity,
         child: FilledButton(
           onPressed: _busy ? null : _submit,
-          child: _busy ? const _Spinner() : const Text('Sign in'),
+          child: _busy ? const _Spinner() : const Text('Log in'),
         ),
       ),
-      TextButton(onPressed: () => context.go('/forgot'), child: const Text('Forgot password?')),
     ]);
   }
 }
@@ -214,7 +266,7 @@ class _CodeTabState extends ConsumerState<_CodeTab> {
         width: double.infinity,
         child: FilledButton(
           onPressed: _busy ? null : (_sent ? _verify : _send),
-          child: _busy ? const _Spinner() : Text(_sent ? 'Sign in' : 'Send code'),
+          child: _busy ? const _Spinner() : Text(_sent ? 'Log in' : 'Send code'),
         ),
       ),
       if (_sent)

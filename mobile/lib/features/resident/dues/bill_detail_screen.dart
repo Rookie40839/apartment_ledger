@@ -4,7 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api_error.dart';
 import '../../../core/file_download.dart';
 import '../../../core/money.dart';
+import '../../../core/theme.dart';
+import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
+import '../../../shared/eyebrow_label.dart';
+import '../../../shared/page_header.dart';
 import '../dashboard_repository.dart';
 import 'dues_repository.dart';
 import 'dues_screen.dart';
@@ -61,30 +65,54 @@ class _Detail extends ConsumerWidget {
             ?.where((p) => p.billId == bill.id).toList() ??
         const <Payment>[];
 
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(monthLabel(bill.billingMonth), style: Theme.of(context).textTheme.titleLarge),
-        StatusChip(bill.status),
-      ]),
-      if (bill.description != null && bill.description!.isNotEmpty) ...[
-        const SizedBox(height: 4),
-        Text(bill.description!),
-      ],
-      const SizedBox(height: 16),
+    // DS3 (RES-03): no ads on this screen (DS2), and no "pay part of the amount" toggle:
+    // the server creates orders for the outstanding amount only.
+    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+      PageHeader(
+        title: bill.isPayable ? 'Make payment' : 'Bill',
+        subtitle: bill.isPayable
+            ? 'Secure payment through our partner. Your bill updates once the payment clears.'
+            : null,
+      ),
       Card(
         child: Padding(
           padding: const EdgeInsets.all(16),
-          child: Column(children: [
-            _Row('Maintenance', formatPaise(bill.baseAmountPaise)),
-            if (bill.lateFeePaise > 0) _Row('Late fee', formatPaise(bill.lateFeePaise)),
-            _Row('Total', formatPaise(bill.totalPaise), bold: true),
-            _Row('Paid so far', formatPaise(bill.amountPaidPaise)),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              const Expanded(child: EyebrowLabel('Bill details')),
+              StatusChip(bill.status),
+            ]),
+            const SizedBox(height: 10),
+            _Row('Period', Text(monthLabel(bill.billingMonth))),
+            if (bill.description != null && bill.description!.isNotEmpty) _Row('For', Text(bill.description!)),
+            _Row('Base', AmountText(bill.baseAmountPaise, fontSize: 14)),
+            if (bill.lateFeePaise > 0) _Row('Late fee', AmountText(bill.lateFeePaise, fontSize: 14)),
+            _Row('Total', AmountText(bill.totalPaise, fontSize: 14, fontWeight: FontWeight.w700)),
+            _Row('Paid so far', AmountText(bill.amountPaidPaise, fontSize: 14)),
             const Divider(),
-            _Row('Outstanding', formatPaise(bill.isPaid ? 0 : bill.outstandingPaise), bold: true),
-            _Row('Due date', dateLabel(bill.dueDate)),
+            _Row('Total payable',
+                AmountText(bill.isPaid ? 0 : bill.outstandingPaise, fontSize: 20, fontWeight: FontWeight.w700)),
+            _Row('Due date', Text(dateLabel(bill.dueDate))),
           ]),
         ),
       ),
+      if (bill.isPayable) ...[
+        const SizedBox(height: 12),
+        const Card(
+          child: Padding(
+            padding: EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              EyebrowLabel('Payment method'),
+              SizedBox(height: 8),
+              Row(children: [
+                Icon(Icons.verified_user_outlined, size: 18, color: AppColors.action),
+                SizedBox(width: 8),
+                Text('Online · Razorpay', style: TextStyle(fontWeight: FontWeight.w600)),
+              ]),
+            ]),
+          ),
+        ),
+      ],
       const SizedBox(height: 16),
       if (phase == PaymentPhase.pending) ...[
         const Card(
@@ -130,19 +158,17 @@ class ErrorBanner extends StatelessWidget {
 }
 
 class _Row extends StatelessWidget {
-  const _Row(this.label, this.value, {this.bold = false});
+  const _Row(this.label, this.value);
   final String label;
-  final String value;
-  final bool bold;
+  final Widget value;
 
   @override
   Widget build(BuildContext context) {
-    final style = bold ? const TextStyle(fontWeight: FontWeight.w700) : null;
     return Padding(
-      padding: const EdgeInsets.symmetric(vertical: 4),
-      child: Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, children: [
-        Text(label, style: style),
-        Text(value, style: style),
+      padding: const EdgeInsets.symmetric(vertical: 5),
+      child: Row(children: [
+        SizedBox(width: 120, child: Text(label, style: const TextStyle(color: AppColors.textMuted))),
+        Expanded(child: Align(alignment: Alignment.centerLeft, child: value)),
       ]),
     );
   }
@@ -177,7 +203,7 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
     final p = widget.payment;
     return Card(
       child: ListTile(
-        title: Text(formatPaise(p.amountPaise)),
+        title: AmountText(p.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
         subtitle: Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'),
         trailing: p.hasReceipt
             ? TextButton(onPressed: _busy ? null : _receipt, child: Text(_busy ? '…' : 'Receipt'))
