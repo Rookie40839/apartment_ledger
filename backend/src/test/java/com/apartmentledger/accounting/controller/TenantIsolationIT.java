@@ -79,6 +79,8 @@ public class TenantIsolationIT {
     private com.apartmentledger.accounting.service.ReportPdfService reportPdfService;
     @MockBean
     private com.apartmentledger.auth.repository.SocietyRepository societyRepository;
+    @MockBean
+    private com.apartmentledger.accounting.repository.LateFeeWaiverRepository lateFeeWaiverRepository;
 
     @Test
     void testTenantIsolation_AdminCannotAccessOtherSocietyData() throws Exception {
