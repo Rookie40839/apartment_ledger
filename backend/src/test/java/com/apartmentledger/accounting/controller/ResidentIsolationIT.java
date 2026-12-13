@@ -70,6 +70,15 @@ public class ResidentIsolationIT {
     @MockBean
     private JwtAuthFilter jwtAuthFilter;
 
+    @MockBean
+    private com.apartmentledger.accounting.service.ReportPdfService reportPdfService;
+
+    @MockBean
+    private com.apartmentledger.auth.repository.FlatRepository flatRepository;
+
+    @MockBean
+    private com.apartmentledger.auth.repository.SocietyRepository societyRepository;
+
     @Test
     void testTenantIsolation_ResidentCannotAccessOtherResidentData() throws Exception {
         UUID societyA = UUID.randomUUID();

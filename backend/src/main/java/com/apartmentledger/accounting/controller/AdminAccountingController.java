@@ -20,6 +20,8 @@ import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import com.apartmentledger.accounting.dto.DefaulterReportResponse;
+import com.apartmentledger.accounting.dto.ExpenseReportResponse;
+import com.apartmentledger.accounting.service.ReportPdfService;
 import com.apartmentledger.accounting.dto.GenerateBillsRequest;
 import com.apartmentledger.accounting.dto.RecordPaymentRequest;
 import com.apartmentledger.accounting.dto.TrialBalanceResponse;
@@ -80,6 +82,8 @@ public class AdminAccountingController {
     private final ManualJournalService manualJournalService;
     private final ReportService reportService;
     private final ExcelExportService excelExportService;
+    private final ReportPdfService reportPdfService;
+    private final com.apartmentledger.auth.repository.SocietyRepository societyRepository;
     private final PdfReceiptService pdfReceiptService;
     private final FlatRepository flatRepository;
     private final AccountingScheduler accountingScheduler;
@@ -366,36 +370,107 @@ public class AdminAccountingController {
     }
 
     // REPORTS
+    // RP-007: collections and defaulters take an optional block and/or flatId (of the caller's society).
+    // CS-005: each report is also available as PDF, and as XLSX.
+
+    private static final MediaType XLSX = MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet");
+
+    private static ResponseEntity<byte[]> file(byte[] content, MediaType type, String filename) {
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(type);
+        headers.setContentDispositionFormData("attachment", filename);
+        return ResponseEntity.ok().headers(headers).body(content);
+    }
+
+    private String societyName(UUID societyId) {
+        return societyRepository.findById(societyId).map(com.apartmentledger.auth.entity.Society::getName).orElse("");
+    }
+
     @GetMapping("/reports/defaulters")
     public ResponseEntity<List<DefaulterReportResponse>> getDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                                             @RequestParam(required = false) UUID societyId) {
+                                                                             @RequestParam(required = false) UUID societyId,
+                                                                             @RequestParam(required = false) String block,
+                                                                             @RequestParam(required = false) UUID flatId) {
         SecurityUtils.validateSocietyAccess(principal, societyId);
-        return ResponseEntity.ok(reportService.getDefaultersReport(principal.societyId()));
+        return ResponseEntity.ok(reportService.getDefaultersReport(principal.societyId(), block, flatId));
     }
 
     @GetMapping(value = "/reports/defaulters/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    public ResponseEntity<byte[]> exportDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        try {
-            List<DefaulterReportResponse> defaulters = reportService.getDefaultersReport(principal.societyId());
-            byte[] excelContent = excelExportService.generateDefaultersListExcel(defaulters);
+    public ResponseEntity<byte[]> exportDefaultersReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                         @RequestParam(required = false) String block,
+                                                         @RequestParam(required = false) UUID flatId) throws java.io.IOException {
+        List<DefaulterReportResponse> rows = reportService.getDefaultersReport(principal.societyId(), block, flatId);
+        return file(excelExportService.generateDefaultersListExcel(rows), XLSX, "defaulters_report.xlsx");
+    }
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
-            headers.setContentDispositionFormData("attachment", "defaulters_report.xlsx");
-            
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(excelContent);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+    @GetMapping(value = "/reports/defaulters/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> defaultersPdf(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                @RequestParam(required = false) String block,
+                                                @RequestParam(required = false) UUID flatId) {
+        List<DefaulterReportResponse> rows = reportService.getDefaultersReport(principal.societyId(), block, flatId);
+        return file(reportPdfService.defaulters(societyName(principal.societyId()),
+                reportService.scopeLabel(principal.societyId(), block, flatId), rows),
+                MediaType.APPLICATION_PDF, "defaulters_report.pdf");
     }
 
     @GetMapping("/reports/collections")
     public ResponseEntity<List<CollectionReportResponse>> getCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                                               @RequestParam(required = false) UUID societyId) {
+                                                                               @RequestParam(required = false) UUID societyId,
+                                                                               @RequestParam(required = false) String block,
+                                                                               @RequestParam(required = false) UUID flatId) {
         SecurityUtils.validateSocietyAccess(principal, societyId);
-        return ResponseEntity.ok(reportService.getCollectionReport(principal.societyId()));
+        return ResponseEntity.ok(reportService.getCollectionReport(principal.societyId(), block, flatId));
+    }
+
+    @GetMapping(value = "/reports/collections/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    public ResponseEntity<byte[]> exportCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                         @RequestParam(required = false) String block,
+                                                         @RequestParam(required = false) UUID flatId) throws java.io.IOException {
+        List<CollectionReportResponse> rows = reportService.getCollectionReport(principal.societyId(), block, flatId);
+        return file(excelExportService.generateCollectionReportExcel(rows), XLSX, "collection_report.xlsx");
+    }
+
+    @GetMapping(value = "/reports/collections/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> collectionsPdf(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                 @RequestParam(required = false) String block,
+                                                 @RequestParam(required = false) UUID flatId) {
+        List<CollectionReportResponse> rows = reportService.getCollectionReport(principal.societyId(), block, flatId);
+        return file(reportPdfService.collections(societyName(principal.societyId()),
+                reportService.scopeLabel(principal.societyId(), block, flatId), rows),
+                MediaType.APPLICATION_PDF, "collection_report.pdf");
+    }
+
+    /** RP-003: expenses dated from..to (inclusive), itemised and totalled per category. */
+    @GetMapping("/reports/expenses")
+    public ResponseEntity<ExpenseReportResponse> getExpenseReport(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) UUID categoryId) {
+        return ResponseEntity.ok(reportService.getExpenseReport(principal.societyId(), from, to, categoryId));
+    }
+
+    @GetMapping(value = "/reports/expenses/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    public ResponseEntity<byte[]> exportExpenseReport(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) UUID categoryId) throws java.io.IOException {
+        ExpenseReportResponse report = reportService.getExpenseReport(principal.societyId(), from, to, categoryId);
+        return file(excelExportService.generateExpenseReportExcel(report), XLSX, "expense_report.xlsx");
+    }
+
+    @GetMapping(value = "/reports/expenses/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> expenseReportPdf(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to,
+            @RequestParam(required = false) UUID categoryId) {
+        ExpenseReportResponse report = reportService.getExpenseReport(principal.societyId(), from, to, categoryId);
+        String scope = categoryId == null ? null : "Category: " + report.categories().stream()
+                .findFirst().map(ExpenseReportResponse.CategoryTotal::categoryName).orElse("no expenses");
+        return file(reportPdfService.expenses(societyName(principal.societyId()), scope, report),
+                MediaType.APPLICATION_PDF, "expense_report.pdf");
     }
 
     @GetMapping("/reports/pnl")
@@ -406,28 +481,43 @@ public class AdminAccountingController {
         return ResponseEntity.ok(ledgerService.getProfitAndLoss(principal.societyId(), from, to));
     }
 
+    @GetMapping(value = "/reports/pnl/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    public ResponseEntity<byte[]> exportProfitAndLoss(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to) throws java.io.IOException {
+        return file(excelExportService.generateProfitAndLossExcel(ledgerService.getProfitAndLoss(principal.societyId(), from, to)),
+                XLSX, "income_and_expenditure.xlsx");
+    }
+
+    @GetMapping(value = "/reports/pnl/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> profitAndLossPdf(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate from,
+            @RequestParam @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) java.time.LocalDate to) {
+        return file(reportPdfService.profitAndLoss(societyName(principal.societyId()),
+                ledgerService.getProfitAndLoss(principal.societyId(), from, to)),
+                MediaType.APPLICATION_PDF, "income_and_expenditure.pdf");
+    }
+
     @GetMapping("/reports/balance-sheet")
     public ResponseEntity<BalanceSheetResponse> getBalanceSheet(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         return ResponseEntity.ok(ledgerService.getBalanceSheet(principal.societyId()));
     }
 
-    @GetMapping(value = "/reports/collections/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    public ResponseEntity<byte[]> exportCollectionReport(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        try {
-            List<CollectionReportResponse> collections = reportService.getCollectionReport(principal.societyId());
-            byte[] excelContent = excelExportService.generateCollectionReportExcel(collections);
+    @GetMapping(value = "/reports/balance-sheet/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
+    public ResponseEntity<byte[]> exportBalanceSheet(@AuthenticationPrincipal ApartmentLedgerPrincipal principal)
+            throws java.io.IOException {
+        return file(excelExportService.generateBalanceSheetExcel(ledgerService.getBalanceSheet(principal.societyId())),
+                XLSX, "balance_sheet.xlsx");
+    }
 
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
-            headers.setContentDispositionFormData("attachment", "collection_report.xlsx");
-            
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(excelContent);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+    @GetMapping(value = "/reports/balance-sheet/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> balanceSheetPdf(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return file(reportPdfService.balanceSheet(societyName(principal.societyId()),
+                ledgerService.getBalanceSheet(principal.societyId())),
+                MediaType.APPLICATION_PDF, "balance_sheet.pdf");
     }
 
     // SCHEDULER
