@@ -1,5 +1,7 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.config.rls.SystemScope;
+
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
@@ -42,6 +44,7 @@ public class AuthService {
      * Checks admins first, then residents.
      */
     @Transactional
+    @SystemScope
     public TokenResponse login(LoginRequest request) {
         return authenticate(request.email(),
                 hash -> passwordEncoder.matches(request.password(), hash));
@@ -51,6 +54,7 @@ public class AuthService {
      * Passwordless login: a valid single-use LOGIN OTP proves ownership of the email.
      */
     @Transactional
+    @SystemScope
     public TokenResponse loginWithOtp(OtpLoginRequest request) {
         if (!otpService.verifyOtp(request.identifier(), "LOGIN", request.otp())) {
             throw new UnauthorizedException("Invalid or expired OTP");
@@ -63,11 +67,12 @@ public class AuthService {
         var adminOpt = adminRepository.findByEmail(email);
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
-            if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
-            }
             if (!credentialOk.test(admin.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
+            }
+            // Checked after the password, so a wrong password never reveals that the account exists.
+            if (!"ACTIVE".equals(admin.getStatus())) {
+                throw new ForbiddenException("Account is inactive");
             }
             return generateTokenPair(admin.getId(), admin.getSocietyId(),
                     List.of(admin.getRole()), "ADMIN", null);
@@ -77,11 +82,12 @@ public class AuthService {
         var residentOpt = residentRepository.findByEmail(email);
         if (residentOpt.isPresent()) {
             Resident resident = residentOpt.get();
-            if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
-            }
             if (!credentialOk.test(resident.getPasswordHash())) {
                 throw new UnauthorizedException("Invalid credentials");
+            }
+            // Checked after the password, so a wrong password never reveals that the account exists.
+            if (!"ACTIVE".equals(resident.getStatus())) {
+                throw new ForbiddenException("Account is inactive");
             }
             return generateTokenPair(resident.getId(), resident.getSocietyId(),
                     List.of("RESIDENT"), "RESIDENT", resident.getFlatId());
@@ -95,6 +101,7 @@ public class AuthService {
      * For purposes that need an existing account the response is identical whether or not the
      * account exists, so this endpoint cannot be used to discover registered emails.
      */
+    @SystemScope
     public void sendOtp(OtpSendRequest request) {
         String purpose = request.purpose();
         if (!OTP_PURPOSES.contains(purpose)) {
@@ -126,6 +133,7 @@ public class AuthService {
      * All refresh tokens are revoked so other devices are signed out.
      */
     @Transactional
+    @SystemScope
     public void resetPassword(ResetPasswordRequest request) {
         if (!otpService.verifyOtp(request.email(), "RESET_PASSWORD", request.otp())) {
             throw new UnauthorizedException("Invalid or expired OTP");
@@ -136,7 +144,7 @@ public class AuthService {
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
             if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             admin.setPasswordHash(newHash);
             adminRepository.save(admin);
@@ -147,7 +155,7 @@ public class AuthService {
         if (residentOpt.isPresent()) {
             Resident resident = residentOpt.get();
             if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             resident.setPasswordHash(newHash);
             residentRepository.save(resident);
@@ -165,6 +173,7 @@ public class AuthService {
     /**
      * Verify OTP and return a verification token for form completion.
      */
+    @SystemScope
     public OtpVerifyResponse verifyOtp(OtpVerifyRequest request) {
         boolean valid = otpService.verifyOtp(request.identifier(), request.purpose(), request.otp());
         if (!valid) {
@@ -182,6 +191,7 @@ public class AuthService {
      * Refresh access token using a valid refresh token.
      */
     @Transactional
+    @SystemScope
     public TokenResponse refreshToken(RefreshTokenRequest request) {
         String tokenHash = HashUtils.sha256(request.refreshToken());
         RefreshToken stored = refreshTokenRepository.findByTokenHash(tokenHash)
@@ -207,7 +217,7 @@ public class AuthService {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
             if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             societyId = admin.getSocietyId();
             roles = List.of(admin.getRole());
@@ -216,7 +226,7 @@ public class AuthService {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
             if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new UnauthorizedException("Account is inactive");
+                throw new ForbiddenException("Account is inactive");
             }
             societyId = resident.getSocietyId();
             roles = List.of("RESIDENT");
@@ -230,6 +240,7 @@ public class AuthService {
      * Logout: revoke refresh token.
      */
     @Transactional
+    @SystemScope
     public void logout(String refreshToken) {
         String tokenHash = HashUtils.sha256(refreshToken);
         refreshTokenRepository.findByTokenHash(tokenHash).ifPresent(token -> {
@@ -239,10 +250,12 @@ public class AuthService {
     }
 
     /**
-     * Change password: verify old, hash new, revoke all refresh tokens.
+     * Changes the caller's password and signs out every other device: all refresh tokens are revoked,
+     * then a fresh pair is issued for this device, so the caller stays signed in.
      */
     @Transactional
-    public void changePassword(UUID userId, String userType, ChangePasswordRequest request) {
+    public TokenResponse changePassword(UUID userId, String userType, ChangePasswordRequest request) {
+        TokenResponse fresh;
         if ("ADMIN".equals(userType)) {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Admin not found"));
@@ -251,6 +264,8 @@ public class AuthService {
             }
             admin.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             adminRepository.save(admin);
+            refreshTokenRepository.revokeAllByUserId(userId);
+            fresh = generateTokenPair(admin.getId(), admin.getSocietyId(), List.of(admin.getRole()), "ADMIN", null);
         } else {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
@@ -259,10 +274,11 @@ public class AuthService {
             }
             resident.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             residentRepository.save(resident);
+            refreshTokenRepository.revokeAllByUserId(userId);
+            fresh = generateTokenPair(resident.getId(), resident.getSocietyId(), List.of("RESIDENT"), "RESIDENT",
+                    resident.getFlatId());
         }
-
-        // Revoke all refresh tokens for this user
-        refreshTokenRepository.revokeAllByUserId(userId);
+        return fresh;
     }
 
     // --- Internal helpers ---

@@ -7,7 +7,14 @@ import com.apartmentledger.accounting.entity.PaymentOrder;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
+import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.auth.entity.Resident;
+import com.apartmentledger.auth.repository.AdminRepository;
 import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.exception.ConflictException;
+import com.apartmentledger.common.exception.ForbiddenException;
+import com.apartmentledger.common.exception.ResourceNotFoundException;
+import com.apartmentledger.operations.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -15,6 +22,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.util.List;
 import java.util.UUID;
 
 @Slf4j
@@ -28,14 +36,20 @@ public class PaymentService {
     private final LedgerService ledgerService;
     private final com.apartmentledger.auth.repository.ResidentRepository residentRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
+    private final AdvanceService advanceService;
+    private final NotificationService notificationService;
+    private final AdminRepository adminRepository;
+
+    private static final List<String> REVIEWER_ROLES = List.of("SUPER_ADMIN", "ADMIN");
 
     @Transactional
     public Payment recordOfflinePayment(RecordPaymentRequest request, UUID adminId) {
-        Bill bill = billRepository.findById(request.getBillId())
-                .orElseThrow(() -> new RuntimeException("Bill not found"));
+        // Row lock: a concurrent payment on the same bill waits here, then sees the updated amount paid.
+        Bill bill = billRepository.findByIdForUpdate(request.getBillId())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
 
         if (!bill.getSocietyId().equals(request.getSocietyId())) {
-            throw new RuntimeException("Bill does not belong to this society");
+            throw new ForbiddenException("Bill does not belong to this society");
         }
 
         if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
@@ -47,7 +61,7 @@ public class PaymentService {
             throw new BadRequestException("Payment amount must be > 0 and <= remaining outstanding (" + outstanding + ")");
         }
 
-        if (request.getPaymentDate() == null || request.getPaymentDate().isAfter(LocalDate.now())) {
+        if (request.getPaymentDate() == null || request.getPaymentDate().isAfter(com.apartmentledger.common.AppTime.today())) {
             throw new BadRequestException("Payment date cannot be in the future");
         }
 
@@ -74,6 +88,69 @@ public class PaymentService {
             return payment;
         }
 
+        return applyOfflinePayment(bill, payment, adminId);
+    }
+
+    /** Offline payments the duplicate check held back, newest first. */
+    @Transactional(readOnly = true)
+    public List<Payment> listFlagged(UUID societyId) {
+        return paymentRepository.findBySocietyIdAndStatusOrderByCreatedAtDesc(societyId, "FLAGGED");
+    }
+
+    /**
+     * A reviewer says a FLAGGED payment is genuine: apply it exactly like a normal offline payment.
+     * The bill is re-checked under its lock, since it may have been paid or voided since.
+     */
+    @Transactional
+    public Payment confirmFlagged(UUID societyId, UUID paymentId, UUID reviewerId) {
+        Payment payment = lockFlagged(societyId, paymentId);
+        Bill bill = billRepository.findByIdForUpdate(payment.getBillId())
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
+            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + "). Reject this payment instead.");
+        }
+        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        if (payment.getAmountPaise() > outstanding) {
+            throw new BadRequestException("Payment amount " + payment.getAmountPaise()
+                    + " is more than the bill still owes (" + outstanding + "). Reject this payment instead.");
+        }
+        payment.setStatus("CONFIRMED");
+        payment.setNotes(appendNote(payment.getNotes(), "[Confirmed after review]"));
+        return applyOfflinePayment(bill, payment, reviewerId);
+    }
+
+    /** A reviewer says a FLAGGED payment is a duplicate: mark it FAILED. Nothing reaches the ledger. */
+    @Transactional
+    public Payment rejectFlagged(UUID societyId, UUID paymentId, String note, UUID reviewerId) {
+        if (note == null || note.isBlank()) {
+            throw new BadRequestException("A note is required to reject a payment");
+        }
+        if (note.length() > 500) {
+            throw new BadRequestException("The note must be at most 500 characters");
+        }
+        Payment payment = lockFlagged(societyId, paymentId);
+        payment.setStatus("FAILED");
+        payment.setNotes(appendNote(payment.getNotes(), "[Rejected after review: " + note.trim() + "]"));
+        log.info("Flagged payment {} rejected by {}", paymentId, reviewerId);
+        return paymentRepository.save(payment);
+    }
+
+    private Payment lockFlagged(UUID societyId, UUID paymentId) {
+        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
+                .filter(p -> p.getSocietyId().equals(societyId))
+                .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
+        if (!"FLAGGED".equals(payment.getStatus())) {
+            throw new ConflictException("Payment is " + payment.getStatus() + ", not awaiting review");
+        }
+        return payment;
+    }
+
+    private static String appendNote(String notes, String addition) {
+        return notes == null || notes.isBlank() ? addition : notes + " " + addition;
+    }
+
+    /** Saves a CONFIRMED offline payment and applies it: bill amounts, Dr BANK / Cr AR, PaymentReceivedEvent. Caller holds the bill lock. */
+    private Payment applyOfflinePayment(Bill bill, Payment payment, UUID adminId) {
         Payment savedPayment = paymentRepository.save(payment);
 
         // Update Bill Status
@@ -114,66 +191,141 @@ public class PaymentService {
                 adminId
         );
 
-        residentRepository.findByFlatId(savedPayment.getFlatId()).stream().findFirst().ifPresent(resident -> {
-            eventPublisher.publishEvent(new com.apartmentledger.accounting.event.PaymentReceivedEvent(
-                    savedPayment.getSocietyId(),
-                    resident.getId(),
-                    resident.getEmail(),
-                    savedPayment.getAptCode(),
-                    savedPayment.getAmountPaise(),
-                    savedPayment.getReferenceId(),
-                    savedPayment.getId()
-            ));
-        });
+        publishPaymentReceived(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(),
+                savedPayment.getAmountPaise(), savedPayment.getReferenceId(), savedPayment.getId());
 
         return savedPayment;
     }
+    /**
+     * Entry point for a signature-verified payment.captured webhook. Runs under a lock on the
+     * PaymentOrder row so duplicate deliveries are serialised, and never rejects money that
+     * Razorpay has captured: anything that cannot be applied to the bill becomes advance.
+     */
+    @Transactional
+    public void handleCapturedPayment(String rzpOrderId, String rzpPaymentId, long amountPaise, String currency) {
+        PaymentOrder order = paymentOrderRepository.findByRazorpayOrderIdForUpdate(rzpOrderId).orElse(null);
+        if (order == null) {
+            log.error("Unknown Razorpay order_id={} for captured payment_id={}", rzpOrderId, rzpPaymentId);
+            return;
+        }
+        if (paymentRepository.findByRazorpayPaymentId(rzpPaymentId).isPresent()
+                || advanceService.hasAdvanceFor("ADVANCE", order.getId())) {
+            log.info("Duplicate webhook for razorpay_payment_id={}, skipping", rzpPaymentId);
+            return;
+        }
+
+        boolean currencyOk = "INR".equalsIgnoreCase(currency);
+        if (currencyOk && amountPaise == order.getAmountPaise()) {
+            recordPayment(order.getBillId(), java.math.BigDecimal.valueOf(amountPaise), "ONLINE", rzpPaymentId,
+                    LocalDate.now(), rzpOrderId, rzpPaymentId);
+            return;
+        }
+
+        // Captured, but not what the order asked for. Hold all of it as credit and ask a human to look.
+        log.error("Captured payment needs review: order_id={} payment_id={} expected={} INR got={} {}",
+                rzpOrderId, rzpPaymentId, order.getAmountPaise(), amountPaise, currency);
+        String reason = currencyOk
+                ? "amount " + amountPaise + " paise, order was " + order.getAmountPaise()
+                : "currency " + currency + ", amount " + amountPaise;
+        if (amountPaise > 0) {
+            String aptCode = billRepository.findById(order.getBillId()).map(Bill::getAptCode).orElse(null);
+            advanceService.recordAdvance(order.getSocietyId(), order.getFlatId(), aptCode, amountPaise,
+                    "ADVANCE", order.getId(),
+                    "Online payment " + rzpPaymentId + " needs review (" + reason + "); held as credit", null);
+            publishPaymentReceived(order.getSocietyId(), order.getFlatId(), aptCode, amountPaise, rzpPaymentId, null);
+        }
+        order.setStatus("PAID");
+        paymentOrderRepository.save(order);
+        notifyReviewers(order.getSocietyId(), "Payment needs review",
+                "Online payment " + rzpPaymentId + " for order " + rzpOrderId + " did not match the order ("
+                        + reason + "). It is held as credit for the flat; please review.");
+    }
+
+    /**
+     * Records a captured online payment. Applies what the bill still owes and holds any excess
+     * (or all of it, if the bill is PAID or VOID) as resident advance. Never rejects as "not
+     * payable": the money has already been taken. Returns the payments row, or null when the
+     * whole amount went to advance.
+     */
     @Transactional
     public Payment recordPayment(UUID billId, java.math.BigDecimal amount, String method, String refId, java.time.LocalDate date,
                                   String rzpOrderId, String rzpPaymentId) {
-        Bill bill = billRepository.findById(billId).orElseThrow(() -> new RuntimeException("Bill not found"));
+        Bill bill = billRepository.findByIdForUpdate(billId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+        PaymentOrder order = rzpOrderId == null ? null
+                : paymentOrderRepository.findByRazorpayOrderIdForUpdate(rzpOrderId).orElse(null);
 
-        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
-            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + ")");
+        long amountPaise = amount.longValueExact();
+        boolean payable = !("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus())
+                || "PAID".equals(bill.getStatus()));
+        long outstanding = payable ? Math.max(0L, bill.getTotalPaise() - bill.getAmountPaidPaise()) : 0L;
+        long applied = Math.min(Math.max(amountPaise, 0L), outstanding);
+        long excess = amountPaise - applied;
+
+        Payment savedPayment = null;
+        if (applied > 0) {
+            Payment payment = new Payment();
+            payment.setSocietyId(bill.getSocietyId());
+            payment.setBillId(bill.getId());
+            payment.setFlatId(bill.getFlatId());
+            payment.setAptCode(bill.getAptCode());
+            payment.setAmountPaise(applied);
+            payment.setPaymentMethod(method);
+            payment.setPaymentDate(date);
+            payment.setReferenceId(refId);
+            payment.setRazorpayOrderId(rzpOrderId);
+            payment.setRazorpayPaymentId(rzpPaymentId);
+            payment.setStatus("CONFIRMED");
+            // No admin id for webhook
+            savedPayment = paymentRepository.saveAndFlush(payment);
+
+            long newPaidAmount = bill.getAmountPaidPaise() + applied;
+            bill.setAmountPaidPaise(newPaidAmount);
+            bill.setStatus(newPaidAmount >= bill.getTotalPaise() ? "PAID" : "PARTIALLY_PAID");
+            billRepository.save(bill);
+
+            // Paired entries: Dr BANK / Cr ACCOUNTS_RECEIVABLE
+            ledgerService.recordEntry(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), "BANK", "DEBIT", applied, "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
+            ledgerService.recordEntry(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), "ACCOUNTS_RECEIVABLE", "CREDIT", applied, "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
         }
 
-        long amountPaise = amount.longValue();
-        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
-        if (amountPaise <= 0 || amountPaise > outstanding) {
-            throw new BadRequestException("Payment amount exceeds remaining outstanding (" + outstanding + ")");
+        if (excess > 0) {
+            UUID advanceRef = order != null ? order.getId() : null;
+            if (advanceService.hasAdvanceFor("ADVANCE", advanceRef)) {
+                log.info("Advance for order {} already recorded, skipping excess {}", rzpOrderId, excess);
+            } else {
+                advanceService.recordAdvance(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), excess,
+                        "ADVANCE", advanceRef,
+                        "Online payment " + rzpPaymentId + " exceeded dues; held as credit", null);
+                log.warn("Online payment {} exceeded dues on bill {} (status {}): {} paise held as advance",
+                        rzpPaymentId, bill.getId(), bill.getStatus(), excess);
+            }
         }
 
-        Payment payment = new Payment();
-        payment.setSocietyId(bill.getSocietyId());
-        payment.setBillId(bill.getId());
-        payment.setFlatId(bill.getFlatId());
-        payment.setAptCode(bill.getAptCode());
-        payment.setAmountPaise(amountPaise);
-        payment.setPaymentMethod(method);
-        payment.setPaymentDate(date);
-        payment.setReferenceId(refId);
-        payment.setRazorpayOrderId(rzpOrderId);
-        payment.setRazorpayPaymentId(rzpPaymentId);
-        payment.setStatus("CONFIRMED");
-        // No admin id for webhook
-        Payment savedPayment = paymentRepository.saveAndFlush(payment);
-
-        long newPaidAmount = bill.getAmountPaidPaise() + savedPayment.getAmountPaise();
-        bill.setAmountPaidPaise(newPaidAmount);
-        if (newPaidAmount >= bill.getTotalPaise()) bill.setStatus("PAID");
-        else bill.setStatus("PARTIALLY_PAID");
-        billRepository.save(bill);
-
-        if (rzpOrderId != null) {
-            paymentOrderRepository.findByRazorpayOrderId(rzpOrderId).ifPresent(order -> {
-                order.setStatus("PAID");
-                paymentOrderRepository.save(order);
-            });
+        if (order != null) {
+            order.setStatus("PAID");
+            paymentOrderRepository.save(order);
         }
 
-        // Paired entries: Dr BANK / Cr ACCOUNTS_RECEIVABLE
-        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "BANK", "DEBIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
-        ledgerService.recordEntry(savedPayment.getSocietyId(), savedPayment.getFlatId(), savedPayment.getAptCode(), "ACCOUNTS_RECEIVABLE", "CREDIT", savedPayment.getAmountPaise(), "Online Payment Ref: " + refId, "PAYMENT", savedPayment.getId(), null);
+        if (amountPaise > 0) {
+            publishPaymentReceived(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), amountPaise, refId,
+                    savedPayment != null ? savedPayment.getId() : null);
+        }
         return savedPayment;
+    }
+
+    private void publishPaymentReceived(UUID societyId, UUID flatId, String aptCode, long amountPaise,
+                                        String reference, UUID paymentId) {
+        for (Resident resident : residentRepository.findByFlatIdAndStatus(flatId, "ACTIVE")) {
+            eventPublisher.publishEvent(new com.apartmentledger.accounting.event.PaymentReceivedEvent(
+                    societyId, resident.getId(), resident.getEmail(), aptCode, amountPaise, reference, paymentId));
+        }
+    }
+
+    private void notifyReviewers(UUID societyId, String title, String body) {
+        for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", REVIEWER_ROLES)) {
+            notificationService.sendNotification(societyId, admin.getId(), "ADMIN", "PAYMENT_REVIEW",
+                    title, body, "/admin/accounting/advances", null);
+        }
     }
 }

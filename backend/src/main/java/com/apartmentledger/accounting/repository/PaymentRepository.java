@@ -13,5 +13,11 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByBillIdOrderByPaymentDateDesc(UUID billId);
     Optional<Payment> findByRazorpayOrderId(String razorpayOrderId);
     Optional<Payment> findByRazorpayPaymentId(String razorpayPaymentId);
+    boolean existsByFlatIdAndStatusAndCreatedAtAfter(UUID flatId, String status, java.time.ZonedDateTime after);
     boolean existsByBillIdAndAmountPaiseAndCreatedAtAfter(UUID billId, Long amountPaise, java.time.ZonedDateTime after);
+    List<Payment> findBySocietyIdAndStatusOrderByCreatedAtDesc(UUID societyId, String status);
+
+    @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
+    @org.springframework.data.jpa.repository.Query("select p from Payment p where p.id = :id")
+    Optional<Payment> findByIdForUpdate(@org.springframework.data.repository.query.Param("id") UUID id);
 }

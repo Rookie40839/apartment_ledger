@@ -1,5 +1,7 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.config.rls.SystemScope;
+
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
@@ -159,6 +161,7 @@ public class InviteService {
     }
 
     @Transactional(readOnly = true)
+    @SystemScope
     public InviteInfoResponse getPublicInviteInfo(String rawToken) {
         String tokenHash = HashUtils.sha256(rawToken);
         InviteToken invite = inviteTokenRepository.findByTokenHash(tokenHash)

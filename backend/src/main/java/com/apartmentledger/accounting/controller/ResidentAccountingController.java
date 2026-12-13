@@ -1,6 +1,8 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.dto.AdvanceBalanceResponse;
 import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
+import com.apartmentledger.accounting.service.AdvanceService;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.entity.PaymentOrder;
@@ -43,6 +45,7 @@ public class ResidentAccountingController {
     private final ResidentRepository residentRepository;
     private final RazorpayService razorpayService;
     private final LedgerService ledgerService;
+    private final AdvanceService advanceService;
     private final PdfReceiptService pdfReceiptService;
     
     @Value("${app.razorpay.key-id}")
@@ -66,6 +69,16 @@ public class ResidentAccountingController {
             throw new BadRequestException("No flat associated with resident");
         }
         return ResponseEntity.ok(ledgerService.getFlatLedger(principal.societyId(), principal.flatId()));
+    }
+
+    @GetMapping("/advance")
+    public ResponseEntity<AdvanceBalanceResponse> getMyAdvance(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        if (principal.flatId() == null) {
+            throw new BadRequestException("No flat associated with resident");
+        }
+        return ResponseEntity.ok(new AdvanceBalanceResponse(
+                advanceService.balance(principal.societyId(), principal.flatId())));
     }
 
     @GetMapping("/payments")

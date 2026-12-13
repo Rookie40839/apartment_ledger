@@ -39,6 +39,7 @@ public class BillingService {
     private final FlatRepository flatRepository;
     private final ResidentRepository residentRepository;
     private final LedgerService ledgerService;
+    private final AdvanceService advanceService;
     private final LateFeeWaiverRepository lateFeeWaiverRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
@@ -47,6 +48,12 @@ public class BillingService {
         BillingConfig config = billingConfigRepository.findBySocietyId(request.getSocietyId())
                 .orElseThrow(() -> new com.apartmentledger.common.exception.BadRequestException(
                         "Billing config is not set for this society. Configure it in settings before generating bills."));
+
+        // One bill per calendar month: normalise so sending the 15th cannot bypass the duplicate check.
+        if (request.getBillingMonth() == null) {
+            throw new BadRequestException("billingMonth is required");
+        }
+        request.setBillingMonth(request.getBillingMonth().withDayOfMonth(1));
 
         List<Flat> flats = flatRepository.findBySocietyId(request.getSocietyId());
         
@@ -73,8 +80,10 @@ public class BillingService {
                 amount = flatConfig.get().getCustomAmountPaise();
             }
 
-            String aptCode = residentRepository.findByFlatId(flat.getId()).stream()
-                    .map(Resident::getAptCode).findFirst().orElse("UNASSIGNED");
+            List<Resident> activeResidents = residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE");
+            String aptCode = activeResidents.stream().map(Resident::getAptCode).findFirst()
+                    .or(() -> residentRepository.findByFlatId(flat.getId()).stream().map(Resident::getAptCode).findFirst())
+                    .orElse("UNASSIGNED");
 
             Bill bill = new Bill();
             bill.setSocietyId(request.getSocietyId());
@@ -117,7 +126,10 @@ public class BillingService {
                 adminId
             );
 
-            residentRepository.findByFlatId(flat.getId()).stream().findFirst().ifPresent(resident -> {
+            // Spend any credit the flat already holds against the new bill.
+            advanceService.applyAdvanceToBill(request.getSocietyId(), savedBill.getId(), adminId);
+
+            activeResidents.forEach(resident -> {
                 eventPublisher.publishEvent(new com.apartmentledger.accounting.event.BillGeneratedEvent(
                     request.getSocietyId(),
                     resident.getId(),
@@ -166,7 +178,7 @@ public class BillingService {
                 "ACCOUNTS_RECEIVABLE",
                 "CREDIT", // REVERSAL OF DEBIT
                 bill.getBaseAmountPaise(),
-                "Reversal of voided maintenance bill",
+                "Reversal of voided maintenance bill. Reason: " + voidReason,
                 "BILL_VOID",
                 bill.getId(),
                 adminId
@@ -178,7 +190,7 @@ public class BillingService {
                 "MAINTENANCE_INCOME",
                 "DEBIT", // REVERSAL OF CREDIT
                 bill.getBaseAmountPaise(),
-                "Reversal of voided maintenance bill",
+                "Reversal of voided maintenance bill. Reason: " + voidReason,
                 "BILL_VOID",
                 bill.getId(),
                 adminId
@@ -192,7 +204,7 @@ public class BillingService {
                     "ACCOUNTS_RECEIVABLE",
                     "CREDIT", // REVERSAL OF DEBIT
                     bill.getLateFeePaise(),
-                    "Reversal of voided late fee",
+                    "Reversal of voided late fee. Reason: " + voidReason,
                     "BILL_VOID",
                     bill.getId(),
                     adminId
@@ -204,9 +216,24 @@ public class BillingService {
                     "LATE_FEE",
                     "DEBIT", // REVERSAL OF CREDIT
                     bill.getLateFeePaise(),
-                    "Reversal of voided late fee",
+                    "Reversal of voided late fee. Reason: " + voidReason,
                     "BILL_VOID",
                     bill.getId(),
+                    adminId
+            );
+        }
+
+        // Money already paid against the bill becomes credit for the flat. amountPaidPaise
+        // stays on the bill as history.
+        if (bill.getAmountPaidPaise() > 0) {
+            advanceService.moveToAdvance(
+                    bill.getSocietyId(),
+                    bill.getFlatId(),
+                    bill.getAptCode(),
+                    bill.getAmountPaidPaise(),
+                    "BILL_VOID",
+                    bill.getId(),
+                    "Payments on voided bill held as credit. Reason: " + voidReason,
                     adminId
             );
         }
@@ -236,6 +263,9 @@ public class BillingService {
         bill.setLateFeePaise(0L);
         bill.setTotalPaise(bill.getBaseAmountPaise()); // Recalculate
         
+        // Paid more than the reduced total (e.g. the bill was PAID including the fee): the
+        // difference becomes credit for the flat.
+        long overpaid = bill.getAmountPaidPaise() - bill.getTotalPaise();
         if (bill.getAmountPaidPaise() >= bill.getTotalPaise()) {
             bill.setStatus("PAID");
         } else if (bill.getAmountPaidPaise() > 0) {
@@ -280,5 +310,18 @@ public class BillingService {
                 bill.getId(),
                 adminId
         );
+
+        if (overpaid > 0) {
+            advanceService.moveToAdvance(
+                    bill.getSocietyId(),
+                    bill.getFlatId(),
+                    bill.getAptCode(),
+                    overpaid,
+                    "LATE_FEE_WAIVER",
+                    bill.getId(),
+                    "Late fee waived after payment; overpayment held as credit. Reason: " + waiveReason,
+                    adminId
+            );
+        }
     }
 }

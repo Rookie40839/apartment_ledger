@@ -113,7 +113,7 @@ public class ExcelExportService {
 
             Row headerRow = sheet.createRow(0);
 
-            String[] columns = {"Flat Code", "Total Collected", "Payments Count", "Last Payment Date"};
+            String[] columns = {"Flat Code", "Total Collected", "Payments Count", "Last Payment Date", "Flagged (needs review)"};
             for (int i = 0; i < columns.length; i++) {
                 Cell cell = headerRow.createCell(i);
                 cell.setCellValue(columns[i]);
@@ -128,6 +128,7 @@ public class ExcelExportService {
                 row.createCell(1).setCellValue(collection.getTotalCollectedPaise() / 100.0);
                 row.createCell(2).setCellValue(collection.getPaymentsCount());
                 row.createCell(3).setCellValue(collection.getLastPaymentDate() != null ? collection.getLastPaymentDate().toString() : "N/A");
+                row.createCell(4).setCellValue(collection.getFlaggedPaise() == null ? 0.0 : collection.getFlaggedPaise() / 100.0);
             }
 
             for (int i = 0; i < columns.length; i++) {

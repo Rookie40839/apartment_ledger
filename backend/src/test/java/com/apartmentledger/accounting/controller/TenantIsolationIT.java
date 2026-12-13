@@ -54,6 +54,8 @@ public class TenantIsolationIT {
     @MockBean
     private ManualJournalService manualJournalService;
     @MockBean
+    private com.apartmentledger.accounting.service.AdvanceService advanceService;
+    @MockBean
     private ReportService reportService;
     @MockBean
     private ExcelExportService excelExportService;

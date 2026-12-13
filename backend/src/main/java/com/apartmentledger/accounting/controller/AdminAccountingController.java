@@ -1,6 +1,10 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.dto.AdvanceBalanceDto;
+import com.apartmentledger.accounting.dto.AdvanceRefundRequest;
 import com.apartmentledger.accounting.dto.BalanceSheetResponse;
+import com.apartmentledger.accounting.service.AdvanceService;
+import jakarta.validation.Valid;
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
 import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
 import com.apartmentledger.accounting.dto.GenerateBillsResponse;
@@ -68,6 +72,7 @@ public class AdminAccountingController {
     private final BillingService billingService;
     private final PaymentService paymentService;
     private final LedgerService ledgerService;
+    private final AdvanceService advanceService;
     private final LedgerEntryRepository ledgerEntryRepository;
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
@@ -128,6 +133,28 @@ public class AdminAccountingController {
         return ResponseEntity.ok(payment);
     }
     
+    // FLAGGED PAYMENT REVIEW (offline payments held back as possible duplicates)
+    @GetMapping("/payments/flagged")
+    public ResponseEntity<List<Payment>> listFlaggedPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(paymentService.listFlagged(principal.societyId()));
+    }
+
+    @PostMapping("/payments/{id}/confirm")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Payment> confirmFlaggedPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                         @PathVariable UUID id) {
+        return ResponseEntity.ok(paymentService.confirmFlagged(principal.societyId(), id, principal.userId()));
+    }
+
+    @PostMapping("/payments/{id}/reject")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Payment> rejectFlaggedPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                        @PathVariable UUID id,
+                                                        @RequestBody(required = false) java.util.Map<String, String> body) {
+        String note = body == null ? null : body.get("note");
+        return ResponseEntity.ok(paymentService.rejectFlagged(principal.societyId(), id, note, principal.userId()));
+    }
+
     @GetMapping("/payments")
     public ResponseEntity<List<Payment>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) UUID societyId) {
@@ -160,6 +187,23 @@ public class AdminAccountingController {
             throw new ForbiddenException("Flat does not belong to your society");
         }
         return ResponseEntity.ok(ledgerService.getFlatLedger(principal.societyId(), flatId));
+    }
+
+    // ADVANCES (resident credit held by the society)
+    @GetMapping("/advances")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<List<AdvanceBalanceDto>> listAdvances(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(advanceService.listPositiveBalances(principal.societyId()));
+    }
+
+    // Records a refund the committee already paid out; it does not move money.
+    @PostMapping("/advances/refund")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Void> refundAdvance(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                              @Valid @RequestBody AdvanceRefundRequest request) {
+        advanceService.recordRefund(principal.societyId(), request.getFlatId(), request.getAmountPaise(),
+                request.getNote(), principal.userId());
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/ledger/trial-balance")
@@ -223,6 +267,20 @@ public class AdminAccountingController {
         return ResponseEntity.ok(expenseService.recordExpense(request, principal.userId()));
     }
 
+    @GetMapping("/expenses/invoice-upload-url")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<java.util.Map<String, String>> getInvoiceUploadUrl(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam String fileName, @RequestParam String contentType, @RequestParam long sizeBytes) {
+        return ResponseEntity.ok(expenseService.getInvoiceUploadUrl(principal.societyId(), fileName, contentType, sizeBytes));
+    }
+
+    @GetMapping("/expenses/{expenseId}/invoice-url")
+    public ResponseEntity<java.util.Map<String, String>> getInvoiceDownloadUrl(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal, @PathVariable UUID expenseId) {
+        return ResponseEntity.ok(java.util.Map.of("url", expenseService.getInvoiceDownloadUrl(principal.societyId(), expenseId)));
+    }
+
     @GetMapping("/expenses")
     public ResponseEntity<List<Expense>> getExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) UUID societyId) {
@@ -268,12 +326,19 @@ public class AdminAccountingController {
 
     @PostMapping("/scheduler/recurring-expenses")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<String> triggerRecurringExpenses() {
-        recurringExpenseService.generateRecurringExpenses();
+    public ResponseEntity<String> triggerRecurringExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        // Only the caller's society; the request already carries its tenant context.
+        recurringExpenseService.generateRecurringExpensesForSociety(principal.societyId());
         return ResponseEntity.ok("Recurring expenses processed successfully");
     }
 
     // MANUAL JOURNAL
+    // Read: any admin-tier role, AUDITOR included (class-level rule).
+    @GetMapping("/journal")
+    public ResponseEntity<List<JournalEntry>> listManualJournals(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(manualJournalService.listJournals(principal.societyId()));
+    }
+
     @PostMapping("/journal")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<JournalEntry> recordManualJournal(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody ManualJournalRequest request) {
@@ -350,8 +415,9 @@ public class AdminAccountingController {
     // SCHEDULER
     @PostMapping("/scheduler/late-fees")
     @PreAuthorize("hasRole('SUPER_ADMIN')")
-    public ResponseEntity<String> triggerLateFees() {
-        accountingScheduler.processLateFees();
+    public ResponseEntity<String> triggerLateFees(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        // Only the caller's society; the request already carries its tenant context.
+        accountingScheduler.processLateFeesForSociety(principal.societyId());
         return ResponseEntity.ok("Late fees processed successfully");
     }
 }

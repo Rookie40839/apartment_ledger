@@ -1,18 +1,28 @@
 package com.apartmentledger.common.exception;
 
+import com.fasterxml.jackson.annotation.JsonInclude;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 
 import java.time.Instant;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.UUID;
 
+@Slf4j
 @RestControllerAdvice
 public class GlobalExceptionHandler {
+
+    public static final String REQUEST_ID_HEADER = "X-Request-Id";
 
     @ExceptionHandler(ResourceNotFoundException.class)
     public ResponseEntity<ErrorResponse> handleNotFound(ResourceNotFoundException ex) {
@@ -75,9 +85,63 @@ public class GlobalExceptionHandler {
                 .body(response);
     }
 
+    // No IllegalArgumentException handler on purpose: a client error is a BadRequestException we
+    // throw ourselves. A stray IllegalArgumentException is a bug and goes to the catch-all (logged 500).
+
+    /** A constraint the database enforces. The constraint name and SQL stay in the log, never in the response. */
+    @ExceptionHandler(DataIntegrityViolationException.class)
+    public ResponseEntity<ErrorResponse> handleDataIntegrity(DataIntegrityViolationException ex) {
+        log.warn("Data integrity violation [constraint={}]: {}",
+                constraintName(ex), ex.getMostSpecificCause().getMessage());
+        return buildResponse(HttpStatus.CONFLICT, "The request conflicts with existing data");
+    }
+
+    private static final java.util.regex.Pattern CONSTRAINT_IN_MESSAGE =
+            java.util.regex.Pattern.compile("constraint \"([^\"]+)\"");
+
+    /** The violated constraint's name: Hibernate carries it for JPA writes; PostgreSQL's message has it for plain JDBC. */
+    static String constraintName(Throwable ex) {
+        for (Throwable t = ex; t != null; t = t.getCause() == t ? null : t.getCause()) {
+            if (t instanceof org.hibernate.exception.ConstraintViolationException cve && cve.getConstraintName() != null) {
+                return cve.getConstraintName();
+            }
+            if (t.getMessage() != null) {
+                java.util.regex.Matcher m = CONSTRAINT_IN_MESSAGE.matcher(t.getMessage());
+                if (m.find()) {
+                    return m.group(1);
+                }
+            }
+        }
+        return "unknown";
+    }
+
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    public ResponseEntity<ErrorResponse> handleUnreadable(HttpMessageNotReadableException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Request body is missing or malformed");
+    }
+
+    /** e.g. a path variable that is not a valid UUID. */
+    @ExceptionHandler(MethodArgumentTypeMismatchException.class)
+    public ResponseEntity<ErrorResponse> handleTypeMismatch(MethodArgumentTypeMismatchException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Invalid value for " + ex.getName());
+    }
+
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException ex) {
+        return buildResponse(HttpStatus.BAD_REQUEST, "Missing parameter " + ex.getParameterName());
+    }
+
+    /** Anything unexpected: full stack trace in the log under a request id; the client gets only the id. */
     @ExceptionHandler(Exception.class)
     public ResponseEntity<ErrorResponse> handleGeneral(Exception ex) {
-        return buildResponse(HttpStatus.INTERNAL_SERVER_ERROR, "An unexpected error occurred");
+        String requestId = UUID.randomUUID().toString();
+        log.error("Unhandled exception [requestId={}]", requestId, ex);
+        ErrorResponse response = new ErrorResponse(HttpStatus.INTERNAL_SERVER_ERROR.value(),
+                "An unexpected error occurred. Quote request id " + requestId + " when reporting this.",
+                Instant.now(), null, requestId);
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                .header(REQUEST_ID_HEADER, requestId)
+                .body(response);
     }
 
     private ResponseEntity<ErrorResponse> buildResponse(HttpStatus status, String message) {
@@ -85,5 +149,10 @@ public class GlobalExceptionHandler {
         return ResponseEntity.status(status).body(response);
     }
 
-    public record ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors) {}
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors, String requestId) {
+        public ErrorResponse(int status, String message, Instant timestamp, Map<String, String> errors) {
+            this(status, message, timestamp, errors, null);
+        }
+    }
 }

@@ -1,4 +1,6 @@
 spring:
+  lifecycle:
+    timeout-per-shutdown-phase: 30s
   application:
     name: ApartmentLedger
   profiles:
@@ -54,6 +56,14 @@ app:
     refresh-expiry-ms: ${JWT_REFRESH_EXPIRY_MS:604800000}   # 7 days
   cors:
     allowed-origins: ${CORS_ORIGINS:http://localhost:5173,http://localhost:3000}
+  firebase:
+    # Service-account JSON, base64-encoded. Needed when push or SMS verification is on.
+    credentials-base64: ${FIREBASE_CREDENTIALS_BASE64:}
+  push:
+    enabled: ${PUSH_ENABLED:false}
+  sms-verification:
+    # When true, resident/admin registration must carry a Firebase phone-auth proof for the mobile number.
+    required: ${SMS_VERIFICATION_REQUIRED:false}
   otp:
     expiry-seconds: 300   # 5 minutes
     max-attempts: 5
@@ -83,11 +93,30 @@ app:
 
 # --- Server ---
 server:
+  shutdown: graceful
   forward-headers-strategy: native
   port: 8080
   error:
     include-message: always
     include-binding-errors: always
+
+# --- Actuator: only liveness/readiness probes are exposed ---
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      probes:
+        enabled: true
+      show-details: never
+      group:
+        readiness:
+          include: readinessState,db,redis
+  health:
+    mail:
+      enabled: false
 
 # --- Springdoc OpenAPI ---
 # Fail-closed: disabled by default, enabled only in dev profile

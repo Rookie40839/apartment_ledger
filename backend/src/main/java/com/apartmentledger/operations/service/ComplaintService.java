@@ -1,5 +1,7 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.auth.repository.AdminRepository;
 import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ForbiddenException;
@@ -23,6 +25,7 @@ import java.time.OffsetDateTime;
 import java.time.Duration;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.Collectors;
 
@@ -37,6 +40,11 @@ public class ComplaintService {
     private final HelpdeskAttachmentRepository attachmentRepository;
     private final S3StorageService s3StorageService;
     private final NotificationService notificationService;
+    private final AdminRepository adminRepository;
+    private final com.apartmentledger.auth.repository.ResidentRepository residentRepository;
+
+    /** Roles that can work a complaint, and therefore be assigned one. */
+    static final List<String> ASSIGNABLE_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
     public List<ComplaintCategory> getCategories(UUID societyId) {
         return categoryRepository.findBySocietyId(societyId);
@@ -172,52 +180,27 @@ public class ComplaintService {
         }
 
         addTimelineEntry(saved.getId(), residentId, "RESIDENT", "STATUS_CHANGE", null, "OPEN", "Complaint logged");
+        notifyAllAdmins(saved, "COMPLAINT_CREATED",
+                "New complaint " + saved.getTicketId() + " from " + aptCode, saved.getTitle());
         return saved;
     }
+
+    /**
+     * Allowed status moves. The keys and values are exactly the complaints_status_check values (V8).
+     * CLOSED -> OPEN is the admin reopen; residents reopen through reopenComplaintAsResident, which adds the 7-day window.
+     */
+    static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
+            "OPEN", Set.of("IN_PROGRESS", "RESOLVED", "CLOSED"),
+            "IN_PROGRESS", Set.of("RESOLVED", "CLOSED", "OPEN"),
+            "RESOLVED", Set.of("CLOSED", "OPEN"),
+            "CLOSED", Set.of("OPEN"));
 
     // Used by admins: societyId is derived from the admin's JWT, never from the client.
     @Auditable(module = "HELPDESK", action = "UPDATE_COMPLAINT_STATUS")
     @Transactional
     public Complaint updateStatus(UUID societyId, UUID complaintId, String newStatus, String note, UUID actorId, String actorType) {
         Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
-
-        if ("CLOSED".equals(complaint.getStatus()) && !"REOPEN".equals(newStatus)) {
-            throw new IllegalStateException("Cannot update a closed complaint");
-        }
-
-        String oldStatus = complaint.getStatus();
-        
-        if ("REOPEN".equals(newStatus)) {
-            newStatus = "OPEN";
-            complaint.setResolvedAt(null);
-            complaint.setClosedAt(null);
-        } else if ("RESOLVED".equals(newStatus)) {
-            complaint.setResolvedAt(OffsetDateTime.now());
-            complaint.setResolutionNotes(note);
-        } else if ("CLOSED".equals(newStatus)) {
-            complaint.setClosedAt(OffsetDateTime.now());
-        }
-
-        complaint.setStatus(newStatus);
-        complaint = complaintRepository.save(complaint);
-        
-        addTimelineEntry(complaintId, actorId, actorType, "STATUS_CHANGE", oldStatus, newStatus, note);
-        
-        // Notify Resident if Admin updated
-        if ("ADMIN".equals(actorType)) {
-            notificationService.sendNotification(
-                    complaint.getSocietyId(),
-                    complaint.getResidentId(),
-                    "RESIDENT",
-                    "COMPLAINT_UPDATED",
-                    "Complaint " + complaint.getTicketId() + " Status Updated",
-                    "Status changed from " + oldStatus + " to " + newStatus,
-                    "/resident/helpdesk/" + complaintId,
-                    null
-            );
-        }
-        
-        return complaint;
+        return applyStatusChange(complaint, newStatus, note, actorId, actorType);
     }
 
     // Resident-facing reopen: verifies the resident owns the complaint (not just its status),
@@ -235,19 +218,89 @@ public class ComplaintService {
             throw new BadRequestException("Complaint can only be reopened within 7 days of resolution");
         }
 
-        return updateStatus(complaint.getSocietyId(), complaintId, "REOPEN", note, residentId, "RESIDENT");
+        return applyStatusChange(complaint, "OPEN", note, residentId, "RESIDENT");
     }
 
+    private Complaint applyStatusChange(Complaint complaint, String newStatus, String note, UUID actorId, String actorType) {
+        String oldStatus = complaint.getStatus();
+        Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(oldStatus, Set.of());
+        if (newStatus == null || !allowed.contains(newStatus)) {
+            throw new BadRequestException("Cannot move a complaint from " + oldStatus + " to " + newStatus
+                    + ". Allowed: " + allowed.stream().sorted().collect(Collectors.joining(", ")));
+        }
+
+        OffsetDateTime now = OffsetDateTime.now();
+        switch (newStatus) {
+            case "OPEN" -> {
+                complaint.setResolvedAt(null);
+                complaint.setClosedAt(null);
+            }
+            case "RESOLVED" -> {
+                complaint.setResolvedAt(now);
+                complaint.setResolutionNotes(note);
+            }
+            case "CLOSED" -> {
+                complaint.setClosedAt(now);
+                // Closing without resolving still starts the resident's 7-day reopen window.
+                if (complaint.getResolvedAt() == null) {
+                    complaint.setResolvedAt(now);
+                }
+            }
+            default -> { }
+        }
+
+        complaint.setStatus(newStatus);
+        complaint = complaintRepository.save(complaint);
+
+        addTimelineEntry(complaint.getId(), actorId, actorType, "STATUS_CHANGE", oldStatus, newStatus, note);
+
+        if ("ADMIN".equals(actorType)) {
+            notifyResident(complaint, "COMPLAINT_UPDATED",
+                    "Complaint " + complaint.getTicketId() + " Status Updated",
+                    "Status changed from " + oldStatus + " to " + newStatus);
+        }
+        return complaint;
+    }
+
+    /** Active staff of this society who can be given a complaint. */
+    public List<Admin> getAssignableStaff(UUID societyId) {
+        return adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ASSIGNABLE_ROLES);
+    }
+
+    /** Assigns the complaint to an active admin of the same society, or unassigns it when assigneeId is null. */
     @Auditable(module = "HELPDESK", action = "ASSIGN_COMPLAINT")
     @Transactional
-    public Complaint assignComplaint(UUID societyId, UUID complaintId, UUID adminId, UUID assigningAdminId) {
+    public Complaint assignComplaint(UUID societyId, UUID complaintId, UUID assigneeId, UUID assigningAdminId) {
         Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
+        if ("CLOSED".equals(complaint.getStatus())) {
+            throw new BadRequestException("A closed complaint cannot be reassigned. Reopen it first.");
+        }
 
-        complaint.setAssignedTo(adminId);
+        String note;
+        if (assigneeId == null) {
+            if (complaint.getAssignedTo() == null) {
+                return complaint;
+            }
+            complaint.setAssignedTo(null);
+            note = "Unassigned";
+        } else {
+            Admin assignee = adminRepository.findByIdAndSocietyId(assigneeId, societyId)
+                    .filter(a -> "ACTIVE".equals(a.getStatus()) && ASSIGNABLE_ROLES.contains(a.getRole()))
+                    .orElseThrow(() -> new BadRequestException("Assignee must be an active admin of this society"));
+            if (assigneeId.equals(complaint.getAssignedTo())) {
+                return complaint;
+            }
+            complaint.setAssignedTo(assigneeId);
+            note = "Assigned to " + assignee.getFullName();
+        }
+
         complaint = complaintRepository.save(complaint);
-        
-        addTimelineEntry(complaintId, assigningAdminId, "ADMIN", "ASSIGNMENT", null, null, "Assigned to admin: " + adminId);
-        
+        addTimelineEntry(complaintId, assigningAdminId, "ADMIN", "ASSIGNMENT", null, null, note);
+        if (assigneeId != null) {
+            notifyAdmin(complaint, assigneeId, "COMPLAINT_ASSIGNED",
+                    "Complaint " + complaint.getTicketId() + " assigned to you",
+                    complaint.getTitle());
+        }
         return complaint;
     }
 
@@ -255,16 +308,60 @@ public class ComplaintService {
     @Auditable(module = "HELPDESK", action = "ADD_COMMENT")
     @Transactional
     public void addComment(UUID societyId, UUID complaintId, String comment, UUID actorId, String actorType) {
-        getComplaintOwnedBySociety(societyId, complaintId);
+        Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
         addTimelineEntry(complaintId, actorId, actorType, "COMMENT", null, null, comment);
+        notifyResident(complaint, "COMPLAINT_COMMENT",
+                "New reply on complaint " + complaint.getTicketId(), comment);
     }
 
     // Resident-facing comment: verifies the resident owns the complaint.
     @Auditable(module = "HELPDESK", action = "ADD_COMMENT")
     @Transactional
     public void addCommentAsResident(UUID residentId, UUID complaintId, String comment) {
-        getComplaintOwnedByResident(residentId, complaintId);
+        Complaint complaint = getComplaintOwnedByResident(residentId, complaintId);
         addTimelineEntry(complaintId, residentId, "RESIDENT", "COMMENT", null, null, comment);
+
+        String title = "Resident replied on complaint " + complaint.getTicketId();
+        UUID assignee = complaint.getAssignedTo();
+        boolean assigneeActive = assignee != null && adminRepository.findByIdAndSocietyId(assignee, complaint.getSocietyId())
+                .filter(a -> "ACTIVE".equals(a.getStatus()) && ASSIGNABLE_ROLES.contains(a.getRole()))
+                .isPresent();
+        if (assigneeActive) {
+            notifyAdmin(complaint, assignee, "COMPLAINT_COMMENT", title, comment);
+        } else {
+            // Unassigned, or the assignee has since been deactivated: tell everyone who can pick it up.
+            notifyAllAdmins(complaint, "COMPLAINT_COMMENT", title, comment);
+        }
+    }
+
+    /**
+     * Notifications follow the account: a resident whose account is inactive gets nothing. Every
+     * admin path already reaches only ACTIVE admins (assignment refuses inactive ones, comments
+     * check the assignee, broadcasts query ACTIVE).
+     */
+    private void notifyResident(Complaint complaint, String type, String title, String body) {
+        boolean active = residentRepository.findById(complaint.getResidentId())
+                .map(r -> "ACTIVE".equals(r.getStatus()))
+                .orElse(false);
+        if (!active) {
+            log.debug("Not notifying inactive resident {} about complaint {}", complaint.getResidentId(), complaint.getId());
+            return;
+        }
+        notificationService.sendNotification(complaint.getSocietyId(), complaint.getResidentId(), "RESIDENT",
+                type, title, body, "/resident/helpdesk/" + complaint.getId(), null);
+    }
+
+    /** Links to the complaint itself; the web page falls back to the list if it no longer exists. */
+    private void notifyAdmin(Complaint complaint, UUID adminId, String type, String title, String body) {
+        notificationService.sendNotification(complaint.getSocietyId(), adminId, "ADMIN",
+                type, title, body, "/admin/helpdesk/" + complaint.getId(), null);
+    }
+
+    /** Every ACTIVE SUPER_ADMIN and ADMIN of the complaint's society. */
+    private void notifyAllAdmins(Complaint complaint, String type, String title, String body) {
+        for (Admin admin : getAssignableStaff(complaint.getSocietyId())) {
+            notifyAdmin(complaint, admin.getId(), type, title, body);
+        }
     }
 
     private void addTimelineEntry(UUID complaintId, UUID actorId, String actorType, String action, String oldStatus, String newStatus, String note) {

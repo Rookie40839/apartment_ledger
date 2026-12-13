@@ -6,13 +6,14 @@ import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
 import com.apartmentledger.accounting.dto.TrialBalanceResponse;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
+import com.apartmentledger.common.AppTime;
+import com.apartmentledger.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -36,7 +37,7 @@ public class LedgerService {
             String entryType, Long amountPaise, String description,
             String referenceType, UUID referenceId, UUID createdBy) {
         if (amountPaise <= 0) {
-            throw new IllegalArgumentException("Ledger entry amount must be greater than zero");
+            throw new BadRequestException("Ledger entry amount must be greater than zero");
         }
 
         LedgerEntry entry = new LedgerEntry();
@@ -85,6 +86,8 @@ public class LedgerService {
     public List<FlatLedgerEntryDto> getFlatLedger(UUID societyId, UUID flatId) {
         List<LedgerEntry> entries = ledgerEntryRepository
                 .findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(societyId, flatId, "ACCOUNTS_RECEIVABLE");
+        long advanceBalance = AdvanceService.sum(ledgerEntryRepository
+                .findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(societyId, flatId, AdvanceService.ACCOUNT));
         List<FlatLedgerEntryDto> result = new ArrayList<>(entries.size());
         long running = 0L;
         for (LedgerEntry entry : entries) {
@@ -99,7 +102,8 @@ public class LedgerService {
                     entry.getReferenceId(),
                     debit,
                     credit,
-                    running
+                    running,
+                    advanceBalance
             ));
         }
         return result;
@@ -107,8 +111,9 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public ProfitAndLossResponse getProfitAndLoss(UUID societyId, LocalDate from, LocalDate to) {
-        ZonedDateTime fromDt = from.atStartOfDay(ZoneOffset.UTC);
-        ZonedDateTime toDt = to.plusDays(1).atStartOfDay(ZoneOffset.UTC).minusNanos(1);
+        // Day boundaries in the society's time zone (IST), not UTC.
+        ZonedDateTime fromDt = from.atStartOfDay(AppTime.ZONE);
+        ZonedDateTime toDt = to.plusDays(1).atStartOfDay(AppTime.ZONE).minusNanos(1);
         List<LedgerEntry> entries = ledgerEntryRepository
                 .findBySocietyIdAndCreatedAtBetweenOrderByCreatedAtAsc(societyId, fromDt, toDt);
 
@@ -162,12 +167,24 @@ public class LedgerService {
         long retainedSurplus = maintenanceIncome + lateFeeIncome + specialCharge - expenses + manual;
         equity.put("RETAINED_SURPLUS", retainedSurplus);
 
+        // Liabilities: RESIDENT_ADVANCE has a credit (negative raw) balance; show it positive.
+        Map<String, Long> liabilities = new LinkedHashMap<>();
+        long residentAdvance = -raw.getOrDefault(AdvanceService.ACCOUNT, 0L);
+        liabilities.put(AdvanceService.ACCOUNT, residentAdvance);
+        long totalLiabilities = residentAdvance;
+
+        // The app renders this combined map as "Liabilities and equity".
+        Map<String, Long> liabilitiesAndEquity = new LinkedHashMap<>(liabilities);
+        liabilitiesAndEquity.putAll(equity);
+
         return new BalanceSheetResponse(
                 totalAssets,
-                retainedSurplus,
-                totalAssets == retainedSurplus,
+                totalLiabilities + retainedSurplus,
+                totalAssets == totalLiabilities + retainedSurplus,
                 assets,
-                equity
+                liabilitiesAndEquity,
+                totalLiabilities,
+                liabilities
         );
     }
 }

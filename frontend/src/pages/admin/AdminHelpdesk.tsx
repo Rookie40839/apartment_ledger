@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useNavigate, useParams } from 'react-router-dom';
 import api from '../../services/api';
 
 interface Complaint {
@@ -17,6 +18,9 @@ interface Complaint {
 export const AdminHelpdesk = () => {
   const [complaints, setComplaints] = useState<Complaint[]>([]);
   const [loading, setLoading] = useState(true);
+  // Notifications link to /admin/helpdesk/:complaintId. Show that complaint, or the list if it is gone.
+  const { complaintId } = useParams<{ complaintId?: string }>();
+  const navigate = useNavigate();
 
   const fetchComplaints = async () => {
     try {
@@ -32,6 +36,15 @@ export const AdminHelpdesk = () => {
   useEffect(() => {
     fetchComplaints();
   }, []);
+
+  useEffect(() => {
+    if (loading || !complaintId) return;
+    if (complaints.some((c) => c.id === complaintId)) {
+      document.getElementById(`complaint-${complaintId}`)?.scrollIntoView({ block: 'center' });
+    } else {
+      navigate('/admin/helpdesk', { replace: true });
+    }
+  }, [loading, complaintId, complaints, navigate]);
 
   const updateStatus = async (id: string, status: string) => {
     try {
@@ -71,7 +84,7 @@ export const AdminHelpdesk = () => {
             </thead>
             <tbody className="bg-white divide-y divide-[var(--color-neutral-200)]">
               {complaints.map((c) => (
-                <tr key={c.id}>
+                <tr key={c.id} id={`complaint-${c.id}`} className={c.id === complaintId ? 'bg-yellow-50' : undefined}>
                   <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-[var(--color-neutral-900)]">{c.ticketId}</td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--color-neutral-500)]">{c.aptCode}</td>
                   <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--color-neutral-900)]">{c.title}</td>

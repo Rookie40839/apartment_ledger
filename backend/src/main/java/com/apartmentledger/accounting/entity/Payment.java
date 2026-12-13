@@ -34,7 +34,7 @@ public class Payment {
     private Long amountPaise;
 
     @Column(name = "payment_method", nullable = false, length = 20)
-    private String paymentMethod; // ONLINE, CASH, CHEQUE, UPI, NEFT, BANK_TRANSFER
+    private String paymentMethod; // ONLINE, CASH, CHEQUE, UPI, NEFT, BANK_TRANSFER, ADVANCE
 
     @Column(name = "payment_date", nullable = false)
     private LocalDate paymentDate;

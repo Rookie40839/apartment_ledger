@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.config.rls.TestScopes;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.repository.BillRepository;
@@ -45,7 +46,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
-public class B4EndpointsIT {
+public class B4EndpointsIT extends com.apartmentledger.support.PostgresRedisIT {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtService jwtService;
@@ -62,7 +63,7 @@ public class B4EndpointsIT {
     @Autowired private InviteTokenRepository inviteTokenRepository;
 
     private Society createSociety(String prefix) {
-        return societyRepository.save(Society.builder()
+        return TestScopes.asSystem(() -> societyRepository.save(Society.builder()
                 .name("Society " + prefix)
                 .aptCodePrefix(prefix)
                 .lastAptCodeSeq(0L)
@@ -76,7 +77,7 @@ public class B4EndpointsIT {
                 .locationAccuracyM(10)
                 .flatCountApprox(1)
                 .status("ACTIVE")
-                .build());
+                .build()));
     }
 
     @Test
@@ -86,29 +87,30 @@ public class B4EndpointsIT {
         Society socA = createSociety(pA);
         Society socB = createSociety(pB);
 
-        Flat flatA1 = flatRepository.save(Flat.builder().societyId(socA.getId()).flatNumber("A-101").block("A").floor(1).status("OCCUPIED").build());
-        Flat flatA2 = flatRepository.save(Flat.builder().societyId(socA.getId()).flatNumber("A-102").block("A").floor(1).status("OCCUPIED").build());
-        Flat flatB1 = flatRepository.save(Flat.builder().societyId(socB.getId()).flatNumber("B-101").block("B").floor(1).status("OCCUPIED").build());
+        Flat flatA1 = TestScopes.asSystem(() -> flatRepository.save(Flat.builder().societyId(socA.getId()).flatNumber("A-101").block("A").floor(1).status("OCCUPIED").build()));
+        Flat flatA2 = TestScopes.asSystem(() -> flatRepository.save(Flat.builder().societyId(socA.getId()).flatNumber("A-102").block("A").floor(1).status("OCCUPIED").build()));
+        Flat flatB1 = TestScopes.asSystem(() -> flatRepository.save(Flat.builder().societyId(socB.getId()).flatNumber("B-101").block("B").floor(1).status("OCCUPIED").build()));
 
-        Resident resA1 = residentRepository.save(Resident.builder()
+        Resident resA1 = TestScopes.asSystem(() -> residentRepository.save(Resident.builder()
                 .societyId(socA.getId()).flatId(flatA1.getId()).aptCode(pA + "001")
                 .fullName("Res A1").email("a1_" + pA + "@test.com").mobile("9000000001")
                 .ownershipType("OWNER").moveInDate(LocalDate.now())
-                .passwordHash("hash").status("ACTIVE").build());
+                .passwordHash("hash").status("ACTIVE").build()));
 
-        Admin adminA = adminRepository.save(Admin.builder()
+        Admin adminA = TestScopes.asSystem(() -> adminRepository.save(Admin.builder()
                 .societyId(socA.getId()).fullName("Admin A").email("admin_" + pA + "@test.com")
-                .mobile("9000000000").passwordHash("hash").role("ADMIN").status("ACTIVE").build());
+                .mobile("9000000000").passwordHash("hash").role("ADMIN").status("ACTIVE").build()));
 
         String adminAToken = jwtService.generateAccessToken(adminA.getId(), socA.getId(), List.of("ADMIN"), "ADMIN", null);
         String adminBToken = jwtService.generateAccessToken(UUID.randomUUID(), socB.getId(), List.of("ADMIN"), "ADMIN", null);
         String resA1Token = jwtService.generateAccessToken(resA1.getId(), socA.getId(), List.of("RESIDENT"), "RESIDENT", flatA1.getId());
         String resA2Token = jwtService.generateAccessToken(UUID.randomUUID(), socA.getId(), List.of("RESIDENT"), "RESIDENT", flatA2.getId());
 
-        // 1. Flat ledger cross-tenant 403
+        // 1. Flat ledger cross-tenant: row-level security hides the other society's flat entirely,
+        // so it is a 404 (does not even confirm the id exists), not the controller's 403 branch.
         mockMvc.perform(get("/api/v1/admin/accounting/ledger/flat/" + flatB1.getId())
                         .header("Authorization", "Bearer " + adminAToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/v1/admin/accounting/ledger/flat/" + flatA1.getId())
                         .header("Authorization", "Bearer " + adminAToken))
                 .andExpect(status().isOk());
@@ -126,7 +128,8 @@ public class B4EndpointsIT {
         billA1.setTotalPaise(350000L);
         billA1.setDueDate(LocalDate.of(2020, 1, 1)); // overdue for dashboard paise check
         billA1.setCreatedBy(adminA.getId());
-        billA1 = billRepository.save(billA1);
+        final Bill unsavedBill = billA1;
+        billA1 = TestScopes.asSystem(() -> billRepository.save(unsavedBill));
 
         Payment payA1 = new Payment();
         payA1.setSocietyId(socA.getId());
@@ -137,7 +140,8 @@ public class B4EndpointsIT {
         payA1.setPaymentMethod("CASH");
         payA1.setPaymentDate(LocalDate.now());
         payA1.setStatus("CONFIRMED");
-        payA1 = paymentRepository.save(payA1);
+        final Payment unsavedPayment = payA1;
+        payA1 = TestScopes.asSystem(() -> paymentRepository.save(unsavedPayment));
 
         // Resident A1 can download own receipt PDF
         mockMvc.perform(get("/api/v1/resident/accounting/payments/" + payA1.getId() + "/receipt")
@@ -153,7 +157,7 @@ public class B4EndpointsIT {
         // Admin B (different society) -> 403
         mockMvc.perform(get("/api/v1/admin/accounting/payments/" + payA1.getId() + "/receipt")
                         .header("Authorization", "Bearer " + adminBToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound()); // other society: hidden by RLS
 
         // 3. Dashboard DTOs return integer paise (350000)
         mockMvc.perform(get("/api/v1/dashboard/resident")
@@ -166,8 +170,8 @@ public class B4EndpointsIT {
                 .andExpect(jsonPath("$.totalOverdueAmount").value(350000));
 
         // 4. Helpdesk categories, DTO create with attachments, ownership 403
-        ComplaintCategory catA = complaintCategoryRepository.save(ComplaintCategory.builder()
-                .societyId(socA.getId()).name("Plumbing").isDefault(true).build());
+        ComplaintCategory catA = TestScopes.asSystem(() -> complaintCategoryRepository.save(ComplaintCategory.builder()
+                .societyId(socA.getId()).name("Plumbing").isDefault(true).build()));
 
         mockMvc.perform(get("/api/v1/resident/helpdesk/categories")
                         .header("Authorization", "Bearer " + resA1Token))
@@ -205,7 +209,7 @@ public class B4EndpointsIT {
                 .andExpect(status().isForbidden());
         mockMvc.perform(get("/api/v1/admin/helpdesk/complaints/" + compId + "/attachments")
                         .header("Authorization", "Bearer " + adminBToken))
-                .andExpect(status().isForbidden());
+                .andExpect(status().isNotFound()); // other society: hidden by RLS
 
         // 5. Notifications paged & mark-all-read
         mockMvc.perform(get("/api/v1/operations/notifications?page=0&size=10")
@@ -217,9 +221,9 @@ public class B4EndpointsIT {
                 .andExpect(status().isOk());
 
         // 6. Notice acknowledge + admin count & Meeting RSVP summary
-        Notice noticeA = noticeRepository.save(Notice.builder()
+        Notice noticeA = TestScopes.asSystem(() -> noticeRepository.save(Notice.builder()
                 .societyId(socA.getId()).title("Water shutoff").body("10am-12pm")
-                .postedBy(adminA.getId()).isUrgent(false).isArchived(false).build());
+                .postedBy(adminA.getId()).isUrgent(false).isArchived(false).build()));
         mockMvc.perform(post("/api/v1/community/notices/" + noticeA.getId() + "/acknowledge")
                         .header("Authorization", "Bearer " + resA1Token))
                 .andExpect(status().isOk())
@@ -232,9 +236,9 @@ public class B4EndpointsIT {
                         .header("Authorization", "Bearer " + resA1Token))
                 .andExpect(status().isForbidden());
 
-        Meeting meetingA = meetingRepository.save(Meeting.builder()
+        Meeting meetingA = TestScopes.asSystem(() -> meetingRepository.save(Meeting.builder()
                 .societyId(socA.getId()).title("AGM").scheduledAt(OffsetDateTime.now().plusDays(5))
-                .venue("Clubhouse").scheduledBy(adminA.getId()).build());
+                .venue("Clubhouse").scheduledBy(adminA.getId()).build()));
         mockMvc.perform(post("/api/v1/community/resident/meetings/" + meetingA.getId() + "/rsvp")
                         .header("Authorization", "Bearer " + resA1Token)
                         .contentType(MediaType.APPLICATION_JSON)
@@ -247,11 +251,11 @@ public class B4EndpointsIT {
 
         // 7. Public invite/{token}/info
         String rawToken = "inv-" + UUID.randomUUID();
-        inviteTokenRepository.save(InviteToken.builder()
+        TestScopes.asSystem(() -> inviteTokenRepository.save(InviteToken.builder()
                 .societyId(socA.getId()).flatId(flatA1.getId()).targetRole("RESIDENT")
                 .preAssignedAptCode(pA + "002").email("secret@test.com")
                 .tokenHash(HashUtils.sha256(rawToken))
-                .expiresAt(Instant.now().plus(1, ChronoUnit.DAYS)).used(false).build());
+                .expiresAt(Instant.now().plus(1, ChronoUnit.DAYS)).used(false).build()));
 
         mockMvc.perform(get("/api/v1/invite/" + rawToken + "/info"))
                 .andExpect(status().isOk())

@@ -60,6 +60,7 @@ public class OperationsSecurityIT {
     @Autowired
     private JwtService jwtService;
 
+    @MockBean private com.apartmentledger.operations.service.PushService pushService;
     @MockBean private SocietyDocumentRepository documentRepository;
     @MockBean private DocumentCategoryRepository categoryRepository;
     @MockBean private NoticeRepository noticeRepository;

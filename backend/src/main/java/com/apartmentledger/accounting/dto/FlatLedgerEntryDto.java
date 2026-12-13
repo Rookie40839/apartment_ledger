@@ -11,5 +11,7 @@ public record FlatLedgerEntryDto(
         UUID referenceId,
         long debitPaise,
         long creditPaise,
-        long runningBalancePaise
+        long runningBalancePaise,
+        // The flat's current RESIDENT_ADVANCE credit (same value on every row).
+        long advanceBalancePaise
 ) {}

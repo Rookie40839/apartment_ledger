@@ -1,6 +1,7 @@
 package com.apartmentledger.operations.service;
 
 import com.apartmentledger.common.audit.Auditable;
+import com.apartmentledger.common.exception.ConflictException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.entity.*;
 import com.apartmentledger.operations.repository.*;
@@ -38,17 +39,12 @@ public class CommunityService {
         notice.setArchived(false);
         Notice saved = noticeRepository.save(notice);
 
-        // Notify all residents (simple approach, send to everyone in society)
-        // A real app might fetch all resident IDs and send bulk notifications
-        notificationService.sendNotification(
+        notificationService.notifyActiveResidents(
                 notice.getSocietyId(),
-                null, // null could mean broadcast to society
-                "RESIDENT",
                 "NEW_NOTICE",
                 "New Notice: " + notice.getTitle(),
                 notice.getBody(),
-                "/community/notices/" + saved.getId(),
-                null
+                "/community/notices/" + saved.getId()
         );
 
         return saved;
@@ -105,7 +101,9 @@ public class CommunityService {
         return meetingRepository.findBySocietyIdOrderByScheduledAtDesc(societyId);
     }
 
-    public List<MeetingRsvp> getMeetingRsvps(UUID meetingId) {
+    public List<MeetingRsvp> getMeetingRsvps(UUID societyId, UUID meetingId) {
+        meetingRepository.findByIdAndSocietyId(meetingId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meeting not found"));
         return meetingRsvpRepository.findByMeetingId(meetingId);
     }
 
@@ -115,22 +113,24 @@ public class CommunityService {
         meeting.setScheduledBy(adminId);
         Meeting saved = meetingRepository.save(meeting);
 
-        notificationService.sendNotification(
+        notificationService.notifyActiveResidents(
                 meeting.getSocietyId(),
-                null, 
-                "RESIDENT",
                 "NEW_MEETING",
                 "Meeting Scheduled: " + meeting.getTitle(),
                 "Scheduled for: " + meeting.getScheduledAt(),
-                "/community/meetings/" + saved.getId(),
-                null
+                "/community/meetings/" + saved.getId()
         );
 
         return saved;
     }
 
     @Transactional
-    public void rsvpMeeting(UUID meetingId, UUID residentId, String response) {
+    public void rsvpMeeting(UUID societyId, UUID meetingId, UUID residentId, String response) {
+        meetingRepository.findByIdAndSocietyId(meetingId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meeting not found"));
+        if (!java.util.Set.of("ATTENDING", "NOT_ATTENDING", "MAYBE").contains(response)) {
+            throw new com.apartmentledger.common.exception.BadRequestException("Response must be ATTENDING, NOT_ATTENDING or MAYBE");
+        }
         MeetingRsvp rsvp = meetingRsvpRepository.findByMeetingIdAndResidentId(meetingId, residentId)
                 .orElse(MeetingRsvp.builder().meetingId(meetingId).residentId(residentId).build());
         
@@ -165,7 +165,7 @@ public class CommunityService {
                 .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
         
         if (discussion.isClosed()) {
-            throw new IllegalStateException("Discussion is closed");
+            throw new ConflictException("Discussion is closed");
         }
 
         reply.setAuthorId(authorId);

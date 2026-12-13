@@ -7,5 +7,7 @@ public record BalanceSheetResponse(
         long totalLiabilitiesAndEquityPaise,
         boolean balanced,
         Map<String, Long> assetsPaise,
-        Map<String, Long> liabilitiesAndEquityPaise
+        Map<String, Long> liabilitiesAndEquityPaise,
+        long totalLiabilitiesPaise,
+        Map<String, Long> liabilitiesPaise
 ) {}

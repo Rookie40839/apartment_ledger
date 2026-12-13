@@ -1,5 +1,6 @@
 package com.apartmentledger.operations.controller;
 
+import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
@@ -70,7 +71,7 @@ public class ResidentHelpdeskController {
     public ResponseEntity<Complaint> createComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
             @Valid @RequestBody CreateComplaintRequest request) {
         Resident resident = residentRepository.findById(principal.userId())
-                .orElseThrow(() -> new IllegalStateException("Resident not found"));
+                .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
         Complaint created = complaintService.createComplaint(
                 principal.societyId(), request, principal.userId(), resident.getAptCode(), resident.getFlatId());
         return ResponseEntity.ok(created);

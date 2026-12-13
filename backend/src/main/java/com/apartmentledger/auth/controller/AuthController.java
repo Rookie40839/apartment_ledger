@@ -16,6 +16,7 @@ import org.springframework.web.bind.annotation.*;
 public class AuthController {
 
     private final AuthService authService;
+    private final com.apartmentledger.auth.service.AccountDeletionService accountDeletionService;
     private final com.apartmentledger.auth.service.AuthRateLimitService rateLimits;
 
     @PostMapping("/login")
@@ -66,11 +67,19 @@ public class AuthController {
         return ResponseEntity.ok().build();
     }
 
+    @PostMapping("/delete-account")
+    public ResponseEntity<Void> deleteAccount(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @Valid @RequestBody DeleteAccountRequest request) {
+        accountDeletionService.deleteAccount(principal.userId(), principal.userType(), request.password());
+        return ResponseEntity.noContent().build();
+    }
+
     @PostMapping("/change-password")
-    public ResponseEntity<Void> changePassword(
+    public ResponseEntity<TokenResponse> changePassword(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
             @Valid @RequestBody ChangePasswordRequest request) {
-        authService.changePassword(principal.userId(), principal.userType(), request);
-        return ResponseEntity.ok().build();
+        // Other devices are signed out; this one gets a fresh token pair so it stays signed in.
+        return ResponseEntity.ok(authService.changePassword(principal.userId(), principal.userType(), request));
     }
 }
