@@ -3,11 +3,13 @@ import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
-import '../../../core/money.dart';
 import '../../resident/dues/dues_repository.dart';
 import '../../resident/dues/dues_screen.dart' show monthLabel;
 import 'billing_repository.dart';
 import 'payment_validation.dart';
+import '../../../shared/amount_text.dart';
+import '../../../shared/eyebrow_label.dart';
+import '../../../shared/page_header.dart';
 
 const _methods = [
   ('CASH', 'Cash'),
@@ -92,10 +94,20 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
   Widget build(BuildContext context) {
     final b = widget.bill;
     return Scaffold(
-      appBar: AppBar(title: const Text('Record payment')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        Text('${b.aptCode ?? 'Flat'} · ${monthLabel(b.billingMonth)}', style: Theme.of(context).textTheme.titleMedium),
-        Text('Outstanding ${formatPaise(b.outstandingPaise)}'),
+      appBar: AppBar(),
+      // DS4 (ADM-05): the bill in a summary card, then the same form and checks.
+      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+        PageHeader(title: 'Record payment', subtitle: '${b.aptCode ?? 'Flat'} · ${monthLabel(b.billingMonth)}'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const EyebrowLabel('Outstanding'),
+              const SizedBox(height: 6),
+              AmountText(b.outstandingPaise, fontSize: 26, fontWeight: FontWeight.w700, alwaysShowPaise: true),
+            ]),
+          ),
+        ),
         const SizedBox(height: 16),
         TextField(
           controller: _amount,
