@@ -20,6 +20,8 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
     Optional<Bill> findByFlatIdAndBillingMonthAndBillType(UUID flatId, LocalDate billingMonth, String billType);
     List<Bill> findBySocietyIdAndStatus(UUID societyId, String status);
     List<Bill> findBySocietyIdAndStatusIn(UUID societyId, List<String> statuses);
+    List<Bill> findBySocietyIdAndDueDateAndStatusIn(UUID societyId, LocalDate dueDate, List<String> statuses);
+    long countBySocietyIdAndDueDateBetweenAndStatusIn(UUID societyId, LocalDate from, LocalDate to, List<String> statuses);
 
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Bill b where b.id = :id")

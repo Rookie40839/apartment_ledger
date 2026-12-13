@@ -13,4 +13,7 @@ public interface MeetingRepository extends JpaRepository<Meeting, UUID> {
     List<Meeting> findBySocietyIdOrderByScheduledAtDesc(UUID societyId);
     List<Meeting> findBySocietyIdOrderByScheduledAtAsc(UUID societyId);
     Optional<Meeting> findByIdAndSocietyId(UUID id, UUID societyId);
+    /** Meetings starting in [from, to). */
+    List<Meeting> findBySocietyIdAndScheduledAtGreaterThanEqualAndScheduledAtLessThan(UUID societyId,
+            java.time.OffsetDateTime from, java.time.OffsetDateTime to);
 }
