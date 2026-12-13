@@ -15,6 +15,7 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     boolean existsByFlatIdAndStatusAndCreatedAtAfter(UUID flatId, String status, java.time.ZonedDateTime after);
     boolean existsByBillIdAndAmountPaiseAndCreatedAtAfter(UUID billId, Long amountPaise, java.time.ZonedDateTime after);
     List<Payment> findBySocietyIdAndStatusOrderByCreatedAtDesc(UUID societyId, String status);
+    List<Payment> findBySocietyIdAndStatusAndCreatedAtGreaterThanEqual(UUID societyId, String status, java.time.ZonedDateTime from);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select p from Payment p where p.id = :id")
