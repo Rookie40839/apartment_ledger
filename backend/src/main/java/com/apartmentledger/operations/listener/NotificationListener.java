@@ -1,23 +1,30 @@
 package com.apartmentledger.operations.listener;
 
+import com.apartmentledger.accounting.entity.Bill;
+import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.event.BillGeneratedEvent;
 import com.apartmentledger.accounting.event.PaymentReceivedEvent;
-import com.apartmentledger.operations.service.NotificationService;
-import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.repository.BillRepository;
-import com.apartmentledger.accounting.entity.Payment;
-import com.apartmentledger.accounting.entity.Bill;
+import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.service.PdfReceiptService;
 import com.apartmentledger.config.rls.TenantContext;
-import com.apartmentledger.operations.service.S3StorageService;
+import com.apartmentledger.operations.service.EmailAttachment;
+import com.apartmentledger.operations.service.NotificationService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
-import org.springframework.context.event.EventListener;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Component;
+import org.springframework.transaction.event.TransactionPhase;
+import org.springframework.transaction.event.TransactionalEventListener;
+import org.springframework.web.util.HtmlUtils;
 
 import java.util.Optional;
 
+/**
+ * Tells residents about bills and payments. Both handlers run only after the publishing
+ * transaction commits (every publisher is a @Transactional service method), so a rolled-back
+ * bill or payment never notifies anyone, and the payment row is always there to receipt.
+ */
 @Component
 @RequiredArgsConstructor
 @Slf4j
@@ -25,18 +32,17 @@ public class NotificationListener {
 
     private final NotificationService notificationService;
     private final PdfReceiptService pdfReceiptService;
-    private final S3StorageService s3StorageService;
     private final PaymentRepository paymentRepository;
     private final BillRepository billRepository;
 
     @Async
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handleBillGeneratedEvent(BillGeneratedEvent event) {
         TenantContext.setTenantId(event.societyId().toString());
         try {
             String title = "New Bill Generated";
-            String body = String.format("A new bill of Rs. %.2f has been generated for month %s.", 
-                    event.amountPaise() / 100.0, event.billingMonth());
+            String body = String.format("A new bill of %s has been generated for month %s.",
+                    rupees(event.amountPaise()), event.billingMonth());
             String link = "/resident/bills/" + event.billId();
 
             notificationService.sendNotification(
@@ -56,50 +62,62 @@ public class NotificationListener {
     }
 
     @Async
-    @EventListener
+    @TransactionalEventListener(phase = TransactionPhase.AFTER_COMMIT)
     public void handlePaymentReceivedEvent(PaymentReceivedEvent event) {
         TenantContext.setTenantId(event.societyId().toString());
         try {
-            String title = "Payment Received";
-            String body = String.format("Your payment of Rs. %.2f (Ref: %s) has been received.", 
-                    event.amountPaise() / 100.0, event.referenceNumber());
-            // No payment id: the whole amount was held as advance credit, so there is no payments
-            // row to receipt or link to. Point at the dues screen, which shows the credit.
-            String link = event.paymentId() != null ? "/resident/payments/" + event.paymentId() : "/resident/dues";
+            String reference = event.referenceNumber() == null || event.referenceNumber().isBlank()
+                    ? "" : " (Ref: " + event.referenceNumber() + ")";
+            String amount = rupees(event.amountPaise());
 
-            // Generate and upload PDF receipt
-            if (event.paymentId() != null) {
-                try {
-                    Optional<Payment> paymentOpt = paymentRepository.findById(event.paymentId());
-                    if (paymentOpt.isPresent()) {
-                        Payment payment = paymentOpt.get();
-                        Optional<Bill> billOpt = billRepository.findById(payment.getBillId());
-                        byte[] pdfBytes = pdfReceiptService.generateReceipt(payment, billOpt.orElse(null));
-                    
-                        String s3Key = "receipts/" + event.societyId() + "/" + payment.getId() + ".pdf";
-                        s3StorageService.uploadFile(s3Key, pdfBytes, "application/pdf");
-                    
-                        String downloadUrl = s3StorageService.generateDownloadPresignedUrl(s3Key);
-                        body += "<br/><br/><a href='" + downloadUrl + "'>Download PDF Receipt</a>";
-                    }
-                } catch (Exception e) {
-                    log.error("Failed to generate or upload PDF receipt for payment {}", event.paymentId(), e);
-                }
+            if (event.paymentId() == null) {
+                // The whole amount went to the flat's credit: there is no payments row to receipt.
+                String title = "Payment held as credit";
+                String body = "We received your payment of " + amount + reference + ". No bill was due, so it is "
+                        + "held as credit for your flat and will be used against your next bill.";
+                notificationService.sendNotification(event.societyId(), event.residentId(), "RESIDENT",
+                        "PAYMENT_RECEIVED", title, body, "/resident/dues", event.residentEmail());
+                log.info("Handled PaymentReceivedEvent (credit only) for resident {}", event.residentId());
+                return;
             }
 
-            notificationService.sendNotification(
-                    event.societyId(),
-                    event.residentId(),
-                    "RESIDENT",
-                    "PAYMENT_RECEIVED",
-                    title,
-                    body,
-                    link,
-                    event.residentEmail()
-            );
+            String title = "Payment Received";
+            String body = "Your payment of " + amount + reference + " has been received. "
+                    + "Open this notification to view your receipt.";
+            String link = "/resident/payments/" + event.paymentId() + "/receipt";
+            String emailHtml = "<html><body><h3>" + title + "</h3><p>"
+                    + HtmlUtils.htmlEscape("Your payment of " + amount + reference + " has been received.")
+                    + "</p><p>Your receipt is attached. You can also open it any time in the ApartmentLedger app"
+                    + " under Payments.</p></body></html>";
+
+            notificationService.sendNotification(event.societyId(), event.residentId(), "RESIDENT",
+                    "PAYMENT_RECEIVED", title, body, link, event.residentEmail(), emailHtml,
+                    receipt(event).orElse(null));
             log.info("Handled PaymentReceivedEvent for resident {}", event.residentId());
         } finally {
             TenantContext.clear();
         }
+    }
+
+    /** The receipt PDF, or empty if it cannot be made: the notification still goes out. */
+    private Optional<EmailAttachment> receipt(PaymentReceivedEvent event) {
+        try {
+            Optional<Payment> payment = paymentRepository.findById(event.paymentId());
+            if (payment.isEmpty()) {
+                log.error("Payment {} not found after commit; sending the notification without a receipt",
+                        event.paymentId());
+                return Optional.empty();
+            }
+            Bill bill = billRepository.findById(payment.get().getBillId()).orElse(null);
+            byte[] pdf = pdfReceiptService.generateReceipt(payment.get(), bill);
+            return Optional.of(new EmailAttachment("receipt-" + event.paymentId() + ".pdf", "application/pdf", pdf));
+        } catch (Exception e) {
+            log.error("Failed to generate the PDF receipt for payment {}", event.paymentId(), e);
+            return Optional.empty();
+        }
+    }
+
+    private static String rupees(long paise) {
+        return String.format("Rs. %d.%02d", paise / 100, Math.abs(paise % 100));
     }
 }
