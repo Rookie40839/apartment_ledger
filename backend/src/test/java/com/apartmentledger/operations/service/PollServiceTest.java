@@ -161,7 +161,7 @@ class PollServiceTest {
         o.setPollId(pollId);
         o.setText("Blue");
         o.setVoteCount(7);
-        when(pollRepository.findBySocietyIdOrderByCreatedAtDesc(societyId)).thenReturn(List.of(poll));
+        when(pollRepository.findBySocietyIdAndRemovedFalseOrderByCreatedAtDesc(societyId)).thenReturn(List.of(poll));
         when(optionRepository.findByPollIdInOrderBySortOrderAsc(any())).thenReturn(List.of(o));
         when(ballotRepository.findByFlatIdAndPollIdIn(eq(flatId), any())).thenReturn(List.of());
 

@@ -11,5 +11,6 @@ import java.util.UUID;
 public interface ComplaintRepository extends JpaRepository<Complaint, UUID> {
     List<Complaint> findBySocietyIdOrderByCreatedAtDesc(UUID societyId);
     long countBySocietyIdAndCreatedAtGreaterThanEqual(UUID societyId, java.time.OffsetDateTime from);
+    boolean existsByCategoryId(UUID categoryId);
     List<Complaint> findByResidentIdOrderByCreatedAtDesc(UUID residentId);
 }

@@ -49,7 +49,7 @@ public class PollService {
     /** [flatId] is the caller's flat for a resident, or null for committee members (who always see results). */
     @Transactional(readOnly = true)
     public List<PollView> list(UUID societyId, UUID flatId) {
-        List<Poll> polls = pollRepository.findBySocietyIdOrderByCreatedAtDesc(societyId);
+        List<Poll> polls = pollRepository.findBySocietyIdAndRemovedFalseOrderByCreatedAtDesc(societyId);
         if (polls.isEmpty()) return List.of();
         List<UUID> ids = polls.stream().map(Poll::getId).toList();
         Map<UUID, List<PollOption>> options = optionRepository.findByPollIdInOrderBySortOrderAsc(ids).stream()
@@ -113,11 +113,26 @@ public class PollService {
         return toView(poll, saved, true, false, OffsetDateTime.now());
     }
 
+    /** A poll of this society that has not been removed; anything else is 404. */
+    private Poll livePoll(UUID societyId, UUID pollId) {
+        return pollRepository.findByIdAndSocietyId(pollId, societyId)
+                .filter(p -> !p.isRemoved())
+                .orElseThrow(() -> new ResourceNotFoundException("Poll not found"));
+    }
+
+    /** DP-005: an admin removes a poll. Ballots and counts stay in the database for the record. */
+    @Auditable(module = "COMMUNITY", action = "REMOVE_POLL")
+    @Transactional
+    public void remove(UUID societyId, UUID pollId) {
+        Poll poll = livePoll(societyId, pollId);
+        poll.setRemoved(true);
+        pollRepository.save(poll);
+    }
+
     @Auditable(module = "COMMUNITY", action = "CLOSE_POLL")
     @Transactional
     public void close(UUID societyId, UUID pollId) {
-        Poll poll = pollRepository.findByIdAndSocietyId(pollId, societyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Poll not found"));
+        Poll poll = livePoll(societyId, pollId);
         poll.setStatus("CLOSED");
         pollRepository.save(poll);
     }
@@ -129,8 +144,7 @@ public class PollService {
         if (!societyId.equals(resident.getSocietyId()) || !"ACTIVE".equals(resident.getStatus())) {
             throw new ForbiddenException("Only residents can vote");
         }
-        Poll poll = pollRepository.findByIdAndSocietyId(pollId, societyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Poll not found"));
+        Poll poll = livePoll(societyId, pollId);
         if (!poll.isOpen(OffsetDateTime.now())) {
             throw new BadRequestException("This poll is closed");
         }

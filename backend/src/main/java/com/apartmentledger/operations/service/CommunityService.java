@@ -11,6 +11,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 
 @Service
@@ -25,11 +26,22 @@ public class CommunityService {
     private final DiscussionReplyRepository discussionReplyRepository;
     private final NoticeAcknowledgementRepository noticeAcknowledgementRepository;
     private final NotificationService notificationService;
+    private final S3StorageService s3StorageService;
+
+    /** MT-003: minutes are one PDF of at most 10 MB. */
+    public static final long MAX_MINUTES_BYTES = 10L * 1024 * 1024;
 
     // --- Notices ---
 
+    /** NB-003: expired notices are hidden at once, and archived by the nightly job. */
     public List<Notice> getActiveNotices(UUID societyId) {
-        return noticeRepository.findBySocietyIdAndIsArchivedFalseOrderByCreatedAtDesc(societyId);
+        return noticeRepository.findVisible(societyId, com.apartmentledger.common.AppTime.today());
+    }
+
+    /** Archives this society's notices whose expiry date has passed. Returns how many. */
+    @Transactional
+    public int archiveExpiredNotices(UUID societyId) {
+        return noticeRepository.archiveExpired(societyId, com.apartmentledger.common.AppTime.today());
     }
 
     @Auditable(module = "COMMUNITY", action = "CREATE_NOTICE")
@@ -98,7 +110,67 @@ public class CommunityService {
     // --- Meetings ---
 
     public List<Meeting> getMeetings(UUID societyId) {
-        return meetingRepository.findBySocietyIdOrderByScheduledAtDesc(societyId);
+        return getMeetings(societyId, null);
+    }
+
+    /** MT-004: newest first, optionally only those whose title or agenda contains q (any case). */
+    public List<Meeting> getMeetings(UUID societyId, String q) {
+        List<Meeting> meetings = meetingRepository.findBySocietyIdOrderByScheduledAtDesc(societyId);
+        if (q == null || q.isBlank()) {
+            return meetings;
+        }
+        String needle = q.trim().toLowerCase(java.util.Locale.ROOT);
+        return meetings.stream()
+                .filter(m -> contains(m.getTitle(), needle) || contains(m.getAgenda(), needle))
+                .toList();
+    }
+
+    private static boolean contains(String text, String needle) {
+        return text != null && text.toLowerCase(java.util.Locale.ROOT).contains(needle);
+    }
+
+    private Meeting meetingOfSociety(UUID societyId, UUID meetingId) {
+        return meetingRepository.findByIdAndSocietyId(meetingId, societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Meeting not found"));
+    }
+
+    private static String minutesPrefix(UUID societyId, UUID meetingId) {
+        return "societies/" + societyId + "/meetings/" + meetingId + "/minutes/";
+    }
+
+    /** MT-003: a presigned PUT for the minutes PDF. Save the returned s3Key with saveMinutes. */
+    public Map<String, String> minutesUploadUrl(UUID societyId, UUID meetingId, String contentType, long sizeBytes) {
+        meetingOfSociety(societyId, meetingId);
+        if (!"application/pdf".equalsIgnoreCase(contentType == null ? "" : contentType.trim())) {
+            throw new com.apartmentledger.common.exception.BadRequestException("Minutes must be a PDF");
+        }
+        if (sizeBytes <= 0 || sizeBytes > MAX_MINUTES_BYTES) {
+            throw new com.apartmentledger.common.exception.BadRequestException("The PDF must be between 1 byte and 10 MB");
+        }
+        String key = minutesPrefix(societyId, meetingId) + UUID.randomUUID() + ".pdf";
+        return Map.of("url", s3StorageService.generateUploadPresignedUrl(key, "application/pdf"), "s3Key", key);
+    }
+
+    @Auditable(module = "COMMUNITY", action = "SAVE_MEETING_MINUTES")
+    @Transactional
+    public Meeting saveMinutes(UUID societyId, UUID meetingId, String s3Key) {
+        Meeting meeting = meetingOfSociety(societyId, meetingId);
+        if (s3Key == null || !s3Key.startsWith(minutesPrefix(societyId, meetingId)) || s3Key.contains("..")
+                || !s3Key.endsWith(".pdf")) {
+            throw new com.apartmentledger.common.exception.BadRequestException(
+                    "Invalid minutes key: use the one minutes-upload-url returned for this meeting");
+        }
+        meeting.setMinutesS3Key(s3Key);
+        return meetingRepository.save(meeting);
+    }
+
+    /** MT-004: any member of the society can read the minutes. */
+    public Map<String, String> minutesUrl(UUID societyId, UUID meetingId) {
+        Meeting meeting = meetingOfSociety(societyId, meetingId);
+        if (!meeting.hasMinutes()) {
+            throw new ResourceNotFoundException("This meeting has no minutes yet");
+        }
+        return Map.of("url", s3StorageService.generateDownloadPresignedUrl(meeting.getMinutesS3Key()));
     }
 
     public List<MeetingRsvp> getMeetingRsvps(UUID societyId, UUID meetingId) {
@@ -139,6 +211,17 @@ public class CommunityService {
     }
 
     // --- Discussions ---
+
+    /** DP-005: an admin removes a discussion (soft: it stays for the record, hidden from lists). */
+    @Auditable(module = "COMMUNITY", action = "REMOVE_DISCUSSION")
+    @Transactional
+    public void removeDiscussion(UUID societyId, UUID discussionId) {
+        Discussion discussion = discussionRepository.findByIdAndSocietyId(discussionId, societyId)
+                .filter(d -> !d.isRemoved())
+                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
+        discussion.setRemoved(true);
+        discussionRepository.save(discussion);
+    }
 
     public List<Discussion> getDiscussions(UUID societyId) {
         return discussionRepository.findBySocietyIdAndIsRemovedFalseOrderByIsPinnedDescCreatedAtDesc(societyId);

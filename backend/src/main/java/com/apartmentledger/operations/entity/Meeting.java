@@ -35,7 +35,14 @@ public class Meeting {
     private String agenda;
 
     @Column(name = "minutes_s3_key")
+    @com.fasterxml.jackson.annotation.JsonIgnore
     private String minutesS3Key;
+
+    /** MT-004: minutes are fetched through GET /community/meetings/{id}/minutes-url. */
+    @com.fasterxml.jackson.annotation.JsonProperty("hasMinutes")
+    public boolean hasMinutes() {
+        return minutesS3Key != null && !minutesS3Key.isBlank();
+    }
 
     @Column(name = "scheduled_by", nullable = false)
     private UUID scheduledBy;

@@ -16,7 +16,6 @@ import org.springframework.security.core.authority.SimpleGrantedAuthority;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.util.Collections;
 import java.util.List;
 import java.util.UUID;
 
@@ -49,7 +48,9 @@ public class AuditLogTenantIsolationIT {
                 principal, null, List.of(new SimpleGrantedAuthority("ROLE_ADMIN")));
         SecurityContextHolder.getContext().setAuthentication(auth);
 
-        when(auditLogRepository.findBySocietyIdOrderByCreatedAtDesc(societyA)).thenReturn(Collections.emptyList());
+        when(auditLogRepository.findAll(org.mockito.ArgumentMatchers.<org.springframework.data.jpa.domain.Specification<com.apartmentledger.common.audit.AuditLog>>any(),
+                org.mockito.ArgumentMatchers.any(org.springframework.data.domain.Pageable.class)))
+                .thenReturn(org.springframework.data.domain.Page.empty());
 
         // Token for society A attempting to read society B's audit log via path variable -> 403 Forbidden
         mockMvc.perform(get("/api/v1/admin/audit/" + societyB)
