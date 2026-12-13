@@ -10,6 +10,7 @@ import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
+import '../../shared/dark_pill_fab.dart';
 
 const _answers = [('ATTENDING', 'Going'), ('MAYBE', 'Maybe'), ('NOT_ATTENDING', "Can't go")];
 
@@ -22,10 +23,9 @@ class MeetingsTab extends ConsumerWidget {
     final manage = role?.canManageCommunity ?? false;
     return Scaffold(
       floatingActionButton: manage
-          ? FloatingActionButton.extended(
+          ? DarkPillFab(
               onPressed: () => _schedule(context, ref),
-              icon: const Icon(Icons.add),
-              label: const Text('Schedule meeting'),
+              label: 'Schedule meeting',
             )
           : null,
       body: AsyncBody<List<Meeting>>(

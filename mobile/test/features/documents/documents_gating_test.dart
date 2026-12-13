@@ -27,7 +27,7 @@ Future<void> _open(WidgetTester tester, AppRole role) async {
 void main() {
   testWidgets('resident sees documents grouped by category, with no upload or manage actions', (tester) async {
     await _open(tester, AppRole.resident);
-    expect(find.text('Bylaws'), findsOneWidget);
+    expect(find.text('BYLAWS'), findsOneWidget); // DS3: category headings are eyebrow labels
     expect(find.text('Society rules'), findsOneWidget);
     expect(find.text('Upload'), findsNothing);
     expect(find.byType(PopupMenuButton<String>), findsNothing);

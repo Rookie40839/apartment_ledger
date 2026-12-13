@@ -8,6 +8,7 @@ import '../../shared/async_body.dart';
 import '../auth/session_provider.dart';
 import '../notifications/notifications_repository.dart';
 import '../../shared/ad_strip.dart';
+import '../../shared/quick_actions.dart';
 import 'admin_dashboard_repository.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
@@ -51,6 +52,15 @@ class AdminDashboardScreen extends ConsumerWidget {
               _Stat(Icons.support_agent, 'Open complaints', d.openComplaints, onTap: () => context.go('/admin/helpdesk')),
               _Stat(Icons.how_to_reg_outlined, 'Pending approvals', d.pendingApprovalCount,
                   onTap: canApprove ? () => context.go('/admin/more/approvals') : null),
+              // DS3: the More tab is gone; its list opens from "All tools". DS4 restyles this screen.
+              const SizedBox(height: 16),
+              QuickActions([
+                QuickAction(Icons.receipt_outlined, 'Expenses', () => context.go('/admin/more/expenses')),
+                QuickAction(Icons.forum_outlined, 'Community', () => context.go('/admin/more/community')),
+                QuickAction(Icons.history, 'Audit log', () => context.go('/admin/more/audit')),
+                QuickAction(Icons.apps, 'All tools', () => context.go('/admin/more')),
+              ]),
+              const SizedBox(height: 8),
               const AdStrip(placement: AdPlacement.bottom, screen: 'HOME'),
             ],
           ),

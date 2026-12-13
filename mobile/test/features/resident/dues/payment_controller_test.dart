@@ -44,6 +44,8 @@ class _Repo implements DuesRepository {
   @override
   Future<Uint8List> receipt(String paymentId) async => Uint8List(0);
   @override
+  Future<Uint8List> ledgerPdf() async => Uint8List(0);
+  @override
   Future<int> advanceBalance() async => 0;
 }
 

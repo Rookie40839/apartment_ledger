@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
+import '../../shared/dark_pill_fab.dart';
 
 class NoticesTab extends ConsumerWidget {
   const NoticesTab({super.key});
@@ -16,10 +17,9 @@ class NoticesTab extends ConsumerWidget {
     final manage = role?.canManageCommunity ?? false;
     return Scaffold(
       floatingActionButton: manage
-          ? FloatingActionButton.extended(
+          ? DarkPillFab(
               onPressed: () => _create(context, ref),
-              icon: const Icon(Icons.add),
-              label: const Text('New notice'),
+              label: 'New notice',
             )
           : null,
       body: AsyncBody<List<Notice>>(
@@ -71,11 +71,15 @@ class _NoticeCard extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Row(children: [
-            if (notice.urgent) ...[
-              const Icon(Icons.priority_high, color: Color(0xFFDC2626), size: 20),
-              const SizedBox(width: 4),
-            ],
             Expanded(child: Text(notice.title, style: Theme.of(context).textTheme.titleMedium)),
+            // DS3 (RES-08): urgent notices carry a red tag.
+            if (notice.urgent)
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
+                child: const Text('URGENT',
+                    style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10, color: AppColors.danger, letterSpacing: 1)),
+              ),
             if (manage)
               IconButton(
                 tooltip: 'Archive',
@@ -84,7 +88,7 @@ class _NoticeCard extends ConsumerWidget {
               ),
           ]),
           const SizedBox(height: 4),
-          Text(dayLabel(notice.createdAt), style: const TextStyle(color: AppColors.neutral500, fontSize: 12)),
+          Text(dayLabel(notice.createdAt), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
           const SizedBox(height: 8),
           Text(notice.body),
           if (resident) ...[

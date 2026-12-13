@@ -18,7 +18,7 @@ void main() {
       child: const App(),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to your society'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Password'), findsWidgets);
   });
 }

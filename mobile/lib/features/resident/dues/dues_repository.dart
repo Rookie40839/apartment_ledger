@@ -158,6 +158,9 @@ abstract class DuesRepository {
   Future<RazorpayOrder> createOrder(String billId);
   Future<Uint8List> receipt(String paymentId);
 
+  /// DS3 (RES-04): the caller's own flat statement as a PDF (FT4's GET /resident/accounting/ledger/pdf).
+  Future<Uint8List> ledgerPdf();
+
   /// The flat's credit with the society (RESIDENT_ADVANCE), in paise. 0 when there is none.
   Future<int> advanceBalance();
 }
@@ -207,6 +210,15 @@ class DioDuesRepository implements DuesRepository {
   Future<Uint8List> receipt(String paymentId) => _run(() async {
         final res = await _dio.get<List<int>>(
           '$_base/payments/$paymentId/receipt',
+          options: Options(responseType: ResponseType.bytes),
+        );
+        return Uint8List.fromList(res.data!);
+      });
+
+  @override
+  Future<Uint8List> ledgerPdf() => _run(() async {
+        final res = await _dio.get<List<int>>(
+          '$_base/ledger/pdf',
           options: Options(responseType: ResponseType.bytes),
         );
         return Uint8List.fromList(res.data!);

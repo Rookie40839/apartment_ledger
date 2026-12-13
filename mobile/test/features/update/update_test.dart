@@ -39,32 +39,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Update required'), findsOneWidget);
     expect(find.text('Update'), findsOneWidget);
-    expect(find.text('Sign in to your society'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
   });
 
   testWidgets('a newer optional version shows a banner over login that can be dismissed', (tester) async {
     await tester.pumpWidget(_app(_Repo(() async => _policy(min: '1.0.0', latest: '1.2.0'))));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to your society'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('A new version of ApartmentLedger is available.'), findsOneWidget);
 
     await tester.tap(find.text('Later'));
     await tester.pumpAndSettle();
     expect(find.text('A new version of ApartmentLedger is available.'), findsNothing);
-    expect(find.text('Sign in to your society'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 
   testWidgets('an up-to-date app shows login with no banner', (tester) async {
     await tester.pumpWidget(_app(_Repo(() async => _policy(min: '1.0.0', latest: '1.0.0'))));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to your society'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('A new version of ApartmentLedger is available.'), findsNothing);
   });
 
   testWidgets('an unreachable server does not block login', (tester) async {
     await tester.pumpWidget(_app(_Repo(() => Future.error(Exception('offline')))));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to your society'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
     expect(find.text('Update required'), findsNothing);
   });
 
@@ -72,10 +72,10 @@ void main() {
     final never = Completer<VersionPolicy>();
     await tester.pumpWidget(_app(_Repo(() => never.future)));
     await tester.pump(const Duration(seconds: 1));
-    expect(find.text('Sign in to your society'), findsNothing);
+    expect(find.text('Welcome back'), findsNothing);
 
     await tester.pump(const Duration(seconds: 5));
     await tester.pumpAndSettle();
-    expect(find.text('Sign in to your society'), findsOneWidget);
+    expect(find.text('Welcome back'), findsOneWidget);
   });
 }
