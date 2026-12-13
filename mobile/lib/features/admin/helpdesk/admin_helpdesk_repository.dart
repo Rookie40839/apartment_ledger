@@ -8,13 +8,17 @@ import '../../helpdesk/helpdesk_repository.dart';
 
 /// Statuses an admin may move a complaint to, given its current status.
 /// Mirrors ComplaintService.ALLOWED_TRANSITIONS on the server; anything else is refused with 400.
+/// A closed complaint can only be reopened by its resident (within 7 days), so admins get nothing.
 List<(String, String)> nextStatuses(String current) => switch (current) {
-      'OPEN' => const [('IN_PROGRESS', 'Start work'), ('RESOLVED', 'Mark resolved'), ('CLOSED', 'Close')],
-      'IN_PROGRESS' => const [('RESOLVED', 'Mark resolved'), ('CLOSED', 'Close'), ('OPEN', 'Back to open')],
+      'OPEN' => const [('IN_PROGRESS', 'Start work'), ('CLOSED', 'Close')],
+      'IN_PROGRESS' => const [('RESOLVED', 'Mark resolved'), ('OPEN', 'Back to open')],
       'RESOLVED' => const [('CLOSED', 'Close'), ('OPEN', 'Reopen')],
-      'CLOSED' => const [('OPEN', 'Reopen')],
       _ => const [],
     };
+
+/// Resolving needs a resolution note; closing a complaint nobody worked on needs a reason (the
+/// server refuses OPEN -> CLOSED without one).
+bool statusNeedsNote(String from, String to) => to == 'RESOLVED' || (from == 'OPEN' && to == 'CLOSED');
 
 /// An admin a complaint can be assigned to.
 class Assignee {

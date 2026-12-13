@@ -46,11 +46,19 @@ export const AdminHelpdesk = () => {
     }
   }, [loading, complaintId, complaints, navigate]);
 
-  const updateStatus = async (id: string, status: string) => {
+  // Server rules (ComplaintService.ALLOWED_TRANSITIONS): OPEN -> IN_PROGRESS -> RESOLVED -> CLOSED,
+  // and OPEN -> CLOSED only with a reason. A closed complaint is reopened by its resident only.
+  const updateStatus = async (id: string, status: string, from: string) => {
+    let note = `Status updated to ${status}`;
+    if (from === 'OPEN' && status === 'CLOSED') {
+      const reason = window.prompt('Why are you closing a complaint nobody worked on?')?.trim();
+      if (!reason) return;
+      note = reason;
+    }
     try {
       await api.post(`/admin/helpdesk/complaints/${id}/status`, {
         status,
-        note: `Status updated to ${status}`
+        note
       });
       fetchComplaints();
     } catch (error) {
@@ -104,18 +112,20 @@ export const AdminHelpdesk = () => {
                     {c.status !== 'CLOSED' && (
                       <div className="flex gap-2">
                         {c.status === 'OPEN' && (
-                          <button onClick={() => updateStatus(c.id, 'IN_PROGRESS')} className="text-blue-600 hover:text-blue-900">
+                          <button onClick={() => updateStatus(c.id, 'IN_PROGRESS', c.status)} className="text-blue-600 hover:text-blue-900">
                             Start
                           </button>
                         )}
-                        {c.status !== 'RESOLVED' && (
-                          <button onClick={() => updateStatus(c.id, 'RESOLVED')} className="text-green-600 hover:text-green-900">
+                        {c.status === 'IN_PROGRESS' && (
+                          <button onClick={() => updateStatus(c.id, 'RESOLVED', c.status)} className="text-green-600 hover:text-green-900">
                             Resolve
                           </button>
                         )}
-                        <button onClick={() => updateStatus(c.id, 'CLOSED')} className="text-gray-600 hover:text-gray-900">
-                          Close
-                        </button>
+                        {(c.status === 'OPEN' || c.status === 'RESOLVED') && (
+                          <button onClick={() => updateStatus(c.id, 'CLOSED', c.status)} className="text-gray-600 hover:text-gray-900">
+                            Close
+                          </button>
+                        )}
                       </div>
                     )}
                   </td>

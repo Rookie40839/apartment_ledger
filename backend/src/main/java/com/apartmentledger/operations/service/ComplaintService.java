@@ -1,7 +1,10 @@
 package com.apartmentledger.operations.service;
 
 import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.AdminRepository;
+import com.apartmentledger.auth.repository.SocietyRepository;
+import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ForbiddenException;
@@ -42,6 +45,7 @@ public class ComplaintService {
     private final NotificationService notificationService;
     private final AdminRepository adminRepository;
     private final com.apartmentledger.auth.repository.ResidentRepository residentRepository;
+    private final SocietyRepository societyRepository;
 
     /** Roles that can work a complaint, and therefore be assigned one. */
     static final List<String> ASSIGNABLE_ROLES = List.of("ADMIN", "SUPER_ADMIN");
@@ -164,7 +168,7 @@ public class ComplaintService {
         complaint.setAptCode(aptCode);
         complaint.setFlatId(flatId);
         complaint.setStatus("OPEN");
-        complaint.setTicketId("TKT-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase());
+        complaint.setTicketId(nextTicketId(societyId));
 
         Complaint saved = complaintRepository.save(complaint);
 
@@ -186,20 +190,45 @@ public class ComplaintService {
     }
 
     /**
-     * Allowed status moves. The keys and values are exactly the complaints_status_check values (V8).
-     * CLOSED -> OPEN is the admin reopen; residents reopen through reopenComplaintAsResident, which adds the 7-day window.
+     * TKT-<IST year>-<seq>, the sequence per society and never reset (HD-003). The society row is
+     * locked for the rest of this transaction, so two complaints filed at once get consecutive numbers.
+     */
+    private String nextTicketId(UUID societyId) {
+        Society society = societyRepository.findByIdForUpdate(societyId)
+                .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
+        int seq = society.getLastTicketSeq() + 1;
+        society.setLastTicketSeq(seq);
+        societyRepository.save(society);
+        return String.format("TKT-%d-%04d", AppTime.today().getYear(), seq);
+    }
+
+    /**
+     * The moves an admin may make (HD-005). The values are exactly the complaints_status_check values (V8).
+     * OPEN -> IN_PROGRESS -> RESOLVED -> CLOSED, RESOLVED -> OPEN (reopen), IN_PROGRESS -> OPEN, and
+     * OPEN -> CLOSED only with a note. A CLOSED complaint is reopened only by its resident, through
+     * reopenComplaintAsResident and its 7-day window.
      */
     static final Map<String, Set<String>> ALLOWED_TRANSITIONS = Map.of(
-            "OPEN", Set.of("IN_PROGRESS", "RESOLVED", "CLOSED"),
-            "IN_PROGRESS", Set.of("RESOLVED", "CLOSED", "OPEN"),
+            "OPEN", Set.of("IN_PROGRESS", "CLOSED"),
+            "IN_PROGRESS", Set.of("RESOLVED", "OPEN"),
             "RESOLVED", Set.of("CLOSED", "OPEN"),
-            "CLOSED", Set.of("OPEN"));
+            "CLOSED", Set.of());
 
     // Used by admins: societyId is derived from the admin's JWT, never from the client.
     @Auditable(module = "HELPDESK", action = "UPDATE_COMPLAINT_STATUS")
     @Transactional
     public Complaint updateStatus(UUID societyId, UUID complaintId, String newStatus, String note, UUID actorId, String actorType) {
         Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
+        String oldStatus = complaint.getStatus();
+        Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(oldStatus, Set.of());
+        if (newStatus == null || !allowed.contains(newStatus)) {
+            throw new BadRequestException("Cannot move a complaint from " + oldStatus + " to " + newStatus
+                    + (allowed.isEmpty() ? ". A closed complaint can only be reopened by its resident."
+                            : ". Allowed: " + allowed.stream().sorted().collect(Collectors.joining(", "))));
+        }
+        if ("OPEN".equals(oldStatus) && "CLOSED".equals(newStatus) && (note == null || note.isBlank())) {
+            throw new BadRequestException("Say why you are closing a complaint that was never worked on");
+        }
         return applyStatusChange(complaint, newStatus, note, actorId, actorType);
     }
 
@@ -221,14 +250,9 @@ public class ComplaintService {
         return applyStatusChange(complaint, "OPEN", note, residentId, "RESIDENT");
     }
 
+    /** Callers have already checked that the move is allowed for them. */
     private Complaint applyStatusChange(Complaint complaint, String newStatus, String note, UUID actorId, String actorType) {
         String oldStatus = complaint.getStatus();
-        Set<String> allowed = ALLOWED_TRANSITIONS.getOrDefault(oldStatus, Set.of());
-        if (newStatus == null || !allowed.contains(newStatus)) {
-            throw new BadRequestException("Cannot move a complaint from " + oldStatus + " to " + newStatus
-                    + ". Allowed: " + allowed.stream().sorted().collect(Collectors.joining(", ")));
-        }
-
         OffsetDateTime now = OffsetDateTime.now();
         switch (newStatus) {
             case "OPEN" -> {
@@ -255,9 +279,10 @@ public class ComplaintService {
         addTimelineEntry(complaint.getId(), actorId, actorType, "STATUS_CHANGE", oldStatus, newStatus, note);
 
         if ("ADMIN".equals(actorType)) {
+            // Status changes also go to the resident's email (HD-008, NT-005).
             notifyResident(complaint, "COMPLAINT_UPDATED",
                     "Complaint " + complaint.getTicketId() + " Status Updated",
-                    "Status changed from " + oldStatus + " to " + newStatus);
+                    "Status changed from " + oldStatus + " to " + newStatus, true);
         }
         return complaint;
     }
@@ -311,7 +336,7 @@ public class ComplaintService {
         Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
         addTimelineEntry(complaintId, actorId, actorType, "COMMENT", null, null, comment);
         notifyResident(complaint, "COMPLAINT_COMMENT",
-                "New reply on complaint " + complaint.getTicketId(), comment);
+                "New reply on complaint " + complaint.getTicketId(), comment, false);
     }
 
     // Resident-facing comment: verifies the resident owns the complaint.
@@ -339,16 +364,16 @@ public class ComplaintService {
      * admin path already reaches only ACTIVE admins (assignment refuses inactive ones, comments
      * check the assignee, broadcasts query ACTIVE).
      */
-    private void notifyResident(Complaint complaint, String type, String title, String body) {
-        boolean active = residentRepository.findById(complaint.getResidentId())
-                .map(r -> "ACTIVE".equals(r.getStatus()))
-                .orElse(false);
-        if (!active) {
+    private void notifyResident(Complaint complaint, String type, String title, String body, boolean email) {
+        com.apartmentledger.auth.entity.Resident resident = residentRepository.findById(complaint.getResidentId())
+                .filter(r -> "ACTIVE".equals(r.getStatus()))
+                .orElse(null);
+        if (resident == null) {
             log.debug("Not notifying inactive resident {} about complaint {}", complaint.getResidentId(), complaint.getId());
             return;
         }
         notificationService.sendNotification(complaint.getSocietyId(), complaint.getResidentId(), "RESIDENT",
-                type, title, body, "/resident/helpdesk/" + complaint.getId(), null);
+                type, title, body, "/resident/helpdesk/" + complaint.getId(), email ? resident.getEmail() : null);
     }
 
     /** Links to the complaint itself; the web page falls back to the list if it no longer exists. */

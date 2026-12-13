@@ -56,6 +56,11 @@ class GlobalExceptionHandlerTest {
             return id.toString();
         }
 
+        @GetMapping("/ise")
+        String ise() {
+            throw new IllegalStateException("internal detail: entity manager closed");
+        }
+
         @GetMapping("/boom")
         String boom() {
             throw new NullPointerException("secret.internal.Field was null");
@@ -100,6 +105,16 @@ class GlobalExceptionHandlerTest {
         assertEquals("fbc_flat_id_unique",
                 GlobalExceptionHandler.constraintName(new DataIntegrityViolationException("x", cause)));
         assertEquals("unknown", GlobalExceptionHandler.constraintName(new DataIntegrityViolationException("x")));
+    }
+
+    @Test
+    void illegalStateIsA409WithoutTheInternalMessage(CapturedOutput output) throws Exception {
+        String json = mvc.perform(get("/ise"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("The request conflicts with the current state. Refresh and try again."))
+                .andReturn().getResponse().getContentAsString();
+        assertFalse(json.contains("entity manager"));
+        assertTrue(output.getOut().contains("entity manager closed"), "the real message is logged");
     }
 
     @Test
