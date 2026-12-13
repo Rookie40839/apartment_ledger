@@ -75,6 +75,10 @@ public class TenantIsolationIT {
     private JwtService jwtService;
     @MockBean
     private JwtAuthFilter jwtAuthFilter; // Mock the filter to avoid loading full security config
+    @MockBean
+    private com.apartmentledger.accounting.service.ReportPdfService reportPdfService;
+    @MockBean
+    private com.apartmentledger.auth.repository.SocietyRepository societyRepository;
 
     @Test
     void testTenantIsolation_AdminCannotAccessOtherSocietyData() throws Exception {

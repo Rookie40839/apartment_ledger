@@ -47,6 +47,9 @@ public class ResidentAccountingController {
     private final LedgerService ledgerService;
     private final AdvanceService advanceService;
     private final PdfReceiptService pdfReceiptService;
+    private final com.apartmentledger.accounting.service.ReportPdfService reportPdfService;
+    private final com.apartmentledger.auth.repository.FlatRepository flatRepository;
+    private final com.apartmentledger.auth.repository.SocietyRepository societyRepository;
     
     @Value("${app.razorpay.key-id}")
     private String razorpayKeyId;
@@ -69,6 +72,30 @@ public class ResidentAccountingController {
             throw new BadRequestException("No flat associated with resident");
         }
         return ResponseEntity.ok(ledgerService.getFlatLedger(principal.societyId(), principal.flatId()));
+    }
+
+    /**
+     * RES-04: the caller's own flat statement as a PDF. The flat and society come only from the
+     * JWT, so there is no way to ask for another flat's statement.
+     */
+    @GetMapping(value = "/ledger/pdf", produces = MediaType.APPLICATION_PDF_VALUE)
+    public ResponseEntity<byte[]> getMyLedgerPdf(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        if (principal.flatId() == null) {
+            throw new BadRequestException("No flat associated with resident");
+        }
+        com.apartmentledger.auth.entity.Flat flat = flatRepository.findById(principal.flatId())
+                .filter(f -> principal.societyId().equals(f.getSocietyId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
+        String label = (flat.getBlock() == null || flat.getBlock().isBlank() ? "" : flat.getBlock().trim() + "-")
+                + flat.getFlatNumber();
+        String society = societyRepository.findById(principal.societyId())
+                .map(com.apartmentledger.auth.entity.Society::getName).orElse("");
+        byte[] pdf = reportPdfService.flatLedger(society, label,
+                ledgerService.getFlatLedger(principal.societyId(), principal.flatId()));
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentType(MediaType.APPLICATION_PDF);
+        headers.setContentDispositionFormData("attachment", "statement_" + label.replaceAll("[^A-Za-z0-9-]", "_") + ".pdf");
+        return ResponseEntity.ok().headers(headers).body(pdf);
     }
 
     @GetMapping("/advance")
