@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/money.dart';
+import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
+import '../../../shared/segmented_tabs.dart';
+import '../accounting/accounting_repository.dart';
 import '../../auth/session_provider.dart';
 import 'billing_settings_validation.dart';
 import 'settings_repository.dart';
@@ -20,18 +23,79 @@ String lateFeeLabel(BillingSettings s) {
 
 const _notSavedHint = 'Not saved yet. Bills cannot be generated until these settings are saved.';
 
-class BillingSettingsScreen extends ConsumerWidget {
+class BillingSettingsScreen extends ConsumerStatefulWidget {
   const BillingSettingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BillingSettingsScreen> createState() => _BillingSettingsScreenState();
+}
+
+class _BillingSettingsScreenState extends ConsumerState<BillingSettingsScreen> {
+  int _tab = 0;
+
+  @override
+  Widget build(BuildContext context) {
     final canEdit = ref.watch(sessionProvider).valueOrNull?.role.canEditBillingSettings ?? false;
+    // DS4 (ADM-10/11): settings, and the late-fee waiver log beside them.
     return Scaffold(
       appBar: AppBar(title: const Text('Billing settings')),
-      body: AsyncBody<BillingSettings>(
-        value: ref.watch(billingSettingsProvider),
-        onRetry: () => ref.invalidate(billingSettingsProvider),
-        data: (s) => canEdit ? _SettingsForm(initial: s) : _SettingsView(settings: s),
+      body: Column(children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: SegmentedTabs<int>(
+            segments: const [(0, 'Settings'), (1, 'Waiver log')],
+            selected: _tab,
+            onChanged: (t) => setState(() => _tab = t),
+          ),
+        ),
+        Expanded(
+          child: _tab == 1
+              ? const WaiverLog()
+              : AsyncBody<BillingSettings>(
+                  value: ref.watch(billingSettingsProvider),
+                  onRetry: () => ref.invalidate(billingSettingsProvider),
+                  data: (s) => canEdit ? _SettingsForm(initial: s) : _SettingsView(settings: s),
+                ),
+        ),
+      ]),
+    );
+  }
+}
+
+/// DS4 (ADM-10): every late fee waived, newest first, with the reason given.
+class WaiverLog extends ConsumerWidget {
+  const WaiverLog({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final fmt = DateFormat('d MMM y');
+    return AsyncBody<List<LateFeeWaiver>>(
+      value: ref.watch(lateFeeWaiversProvider),
+      onRetry: () => ref.invalidate(lateFeeWaiversProvider),
+      data: (list) => RefreshIndicator(
+        onRefresh: () => ref.refresh(lateFeeWaiversProvider.future),
+        child: list.isEmpty
+            ? ListView(
+                physics: const AlwaysScrollableScrollPhysics(),
+                children: const [
+                  Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No late fees have been waived.'))),
+                ],
+              )
+            : ListView.builder(
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
+                itemCount: list.length,
+                itemBuilder: (_, i) {
+                  final w = list[i];
+                  return Card(
+                    child: ListTile(
+                      title: Text('${w.aptCode ?? 'Flat'} · ${fmt.format(w.createdAt)}'),
+                      subtitle: Text(w.reason),
+                      trailing: AmountText(w.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
+                    ),
+                  );
+                },
+              ),
       ),
     );
   }

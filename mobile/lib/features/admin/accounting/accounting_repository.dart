@@ -14,6 +14,30 @@ Map<String, int> _paiseMap(Map<String, dynamic> j, String key) {
   return {for (final e in v.entries) e.key as String: (e.value as num).toInt()};
 }
 
+/// DS4 (ADM-10): one row of GET /late-fee-waivers.
+class LateFeeWaiver {
+  const LateFeeWaiver({
+    required this.id,
+    required this.amountPaise,
+    required this.reason,
+    required this.createdAt,
+    this.aptCode,
+  });
+  final String id;
+  final int amountPaise;
+  final String reason;
+  final DateTime createdAt;
+  final String? aptCode;
+
+  factory LateFeeWaiver.fromJson(Map<String, dynamic> j) => LateFeeWaiver(
+        id: jsonStr(j, 'id'),
+        amountPaise: jsonInt(j, 'waivedAmountPaise'),
+        reason: jsonStr(j, 'reason'),
+        aptCode: jsonStrOrNull(j, 'aptCode'),
+        createdAt: DateTime.tryParse(jsonStr(j, 'createdAt'))?.toLocal() ?? DateTime.fromMillisecondsSinceEpoch(0),
+      );
+}
+
 class ExpenseCategory {
   const ExpenseCategory({
     required this.id,
@@ -275,6 +299,7 @@ abstract class AccountingRepository {
     String? flatId,
   });
   Future<List<ExpenseCategory>> categories();
+  Future<List<LateFeeWaiver>> lateFeeWaivers();
   Future<List<Expense>> expenses();
   Future<List<RecurringExpense>> recurring();
   Future<void> addExpense({
@@ -348,6 +373,9 @@ class DioAccountingRepository implements AccountingRepository {
 
   @override
   Future<List<Journal>> journals() => _list('/journal', Journal.fromJson);
+
+  @override
+  Future<List<LateFeeWaiver>> lateFeeWaivers() => _list('/late-fee-waivers', LateFeeWaiver.fromJson);
 
   @override
   Future<void> addJournal({
@@ -477,3 +505,6 @@ final balanceSheetProvider =
     FutureProvider.autoDispose<BalanceSheet>((ref) => ref.watch(accountingRepositoryProvider).balanceSheet());
 final flatLedgerProvider = FutureProvider.autoDispose.family<List<LedgerEntry>, String>(
     (ref, flatId) => ref.watch(accountingRepositoryProvider).flatLedger(flatId));
+
+final lateFeeWaiversProvider =
+    FutureProvider.autoDispose<List<LateFeeWaiver>>((ref) => ref.watch(accountingRepositoryProvider).lateFeeWaivers());
