@@ -26,6 +26,7 @@ public class DashboardService {
     private final MeetingRepository meetingRepository;
     private final NoticeRepository noticeRepository;
     private final com.apartmentledger.operations.repository.MeetingRsvpRepository meetingRsvpRepository;
+    private final AdminDashboardQueries adminDashboardQueries;
 
     public AdminDashboardResponse getAdminDashboard(UUID societyId) {
         AdminDashboardResponse res = new AdminDashboardResponse();
@@ -51,6 +52,8 @@ public class DashboardService {
                 residentRepository.findBySocietyIdAndStatusOrderByCreatedAtAsc(societyId, "PENDING_APPROVAL").size()
                 + adminRepository.findBySocietyIdAndStatusOrderByCreatedAtAsc(societyId, "PENDING_APPROVAL").size());
 
+        // DS4: hero, trend, ageing, expenses against budget and pending actions.
+        adminDashboardQueries.fill(res, societyId, com.apartmentledger.common.AppTime.today());
         return res;
     }
 

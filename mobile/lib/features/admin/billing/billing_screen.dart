@@ -8,10 +8,13 @@ import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_repository.dart';
-import '../../resident/dues/dues_screen.dart' show StatusChip, dateLabel, monthLabel;
+import '../../resident/dues/dues_screen.dart' show DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
 import 'billing_repository.dart';
 import 'generate_bills_screen.dart';
 import 'record_payment_screen.dart';
+import '../../../shared/amount_text.dart';
+import '../../../shared/dark_pill_fab.dart';
+import '../../../shared/filter_chips.dart';
 
 void _refreshAll(WidgetRef ref) {
   ref.invalidate(adminBillsProvider);
@@ -28,17 +31,17 @@ class BillingScreen extends ConsumerWidget {
     return DefaultTabController(
       length: 2,
       child: Scaffold(
+        // DS4 (ADM-04): the shell's top bar carries the title; this bar holds only the tabs.
         appBar: AppBar(
-          title: const Text('Billing'),
+          toolbarHeight: 0,
           bottom: const TabBar(tabs: [Tab(text: 'Bills'), Tab(text: 'Payments')]),
         ),
         floatingActionButton: canWrite
-            ? FloatingActionButton.extended(
+            ? DarkPillFab(
                 onPressed: () => Navigator.of(context).push(
                   MaterialPageRoute<void>(builder: (_) => const GenerateBillsScreen()),
                 ),
-                icon: const Icon(Icons.add),
-                label: const Text('Generate bills'),
+                label: 'Generate bills',
               )
             : null,
         body: TabBarView(children: [_BillsTab(canWrite: canWrite), _PaymentsTab(canWrite: canWrite)]),
@@ -47,10 +50,13 @@ class BillingScreen extends ConsumerWidget {
   }
 }
 
-const _filters = [('ALL', 'All'), ('DUE', 'Due'), ('PAID', 'Paid'), ('VOID', 'Void')];
+const _filters = [('ALL', 'All'), ('DUE', 'Due'), ('OVERDUE', 'Overdue'), ('PAID', 'Paid'), ('VOID', 'Void')];
 
-bool _matches(Bill b, String filter) => switch (filter) {
+/// DS4 (ADM-04): Due is every unpaid bill; Overdue is the unpaid ones past their due date
+/// (or marked OVERDUE), the same rule as the resident's dues.
+bool adminBillMatches(Bill b, String filter, DateTime today) => switch (filter) {
       'DUE' => b.isPayable,
+      'OVERDUE' => duesFilterMatches(b, DuesFilter.overdue, today),
       'PAID' => b.isPaid,
       'VOID' => b.status == 'VOID' || b.status == 'CANCELLED',
       _ => true,
@@ -79,10 +85,11 @@ class _BillsTabState extends ConsumerState<_BillsTab> {
       ),
       Padding(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: Wrap(spacing: 8, children: [
-          for (final (value, label) in _filters)
-            ChoiceChip(label: Text(label), selected: _filter == value, onSelected: (_) => setState(() => _filter = value)),
-        ]),
+        child: FilterChips<String>(
+          options: _filters,
+          selected: _filter,
+          onSelected: (v) => setState(() => _filter = v),
+        ),
       ),
       Expanded(
         child: AsyncBody<List<Bill>>(
@@ -91,7 +98,7 @@ class _BillsTabState extends ConsumerState<_BillsTab> {
           data: (all) {
             final list = [
               for (final b in all)
-                if (_matches(b, _filter) && (_search.isEmpty || (b.aptCode ?? '').toLowerCase().contains(_search))) b,
+                if (adminBillMatches(b, _filter, DateTime.now()) && (_search.isEmpty || (b.aptCode ?? '').toLowerCase().contains(_search))) b,
             ];
             return RefreshIndicator(
               onRefresh: () async {
@@ -129,8 +136,7 @@ class _BillTile extends ConsumerWidget {
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
           children: [
-            Text(formatPaise(bill.isPaid ? bill.totalPaise : bill.outstandingPaise),
-                style: Theme.of(context).textTheme.titleMedium),
+            AmountText(bill.isPaid ? bill.totalPaise : bill.outstandingPaise, fontSize: 15, fontWeight: FontWeight.w600),
             const SizedBox(height: 4),
             StatusChip(bill.status),
           ],

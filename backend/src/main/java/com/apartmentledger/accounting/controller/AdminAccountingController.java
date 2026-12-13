@@ -85,6 +85,7 @@ public class AdminAccountingController {
     private final ReportPdfService reportPdfService;
     private final com.apartmentledger.auth.repository.SocietyRepository societyRepository;
     private final PdfReceiptService pdfReceiptService;
+    private final com.apartmentledger.accounting.repository.LateFeeWaiverRepository lateFeeWaiverRepository;
     private final FlatRepository flatRepository;
     private final AccountingScheduler accountingScheduler;
     private final RecurringExpenseTemplateRepository recurringTemplateRepository;
@@ -115,6 +116,13 @@ public class AdminAccountingController {
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal) { 
         billingService.voidBill(principal.societyId(), billId, reason, principal.userId());
         return ResponseEntity.ok().build();
+    }
+
+    // DS4 (ADM-10): the waiver log, newest first. Read: any admin-tier role, AUDITOR included (class-level rule).
+    @GetMapping("/late-fee-waivers")
+    public ResponseEntity<List<com.apartmentledger.accounting.entity.LateFeeWaiver>> lateFeeWaivers(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(lateFeeWaiverRepository.findBySocietyIdOrderByCreatedAtDesc(principal.societyId()));
     }
 
     @PostMapping("/bills/{billId}/waive-late-fee")

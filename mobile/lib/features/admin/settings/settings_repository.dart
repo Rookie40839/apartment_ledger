@@ -101,10 +101,34 @@ class AuditEntry {
       );
 }
 
+/// DS4 (SYS-02): FT3's audit filters. Null means "any"; dates are inclusive IST days.
+class AuditFilter {
+  const AuditFilter({this.module, this.from, this.to});
+  final String? module;
+  final DateTime? from;
+  final DateTime? to;
+
+  static String _day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
+
+  Map<String, String> get query => {
+        if (module != null) 'module': module!,
+        if (from != null) 'from': _day(from!),
+        if (to != null) 'to': _day(to!),
+      };
+
+  @override
+  bool operator ==(Object other) =>
+      other is AuditFilter && other.module == module && other.from == from && other.to == to;
+
+  @override
+  int get hashCode => Object.hash(module, from, to);
+}
+
 abstract class SettingsRepository {
   Future<BillingSettings> billingSettings();
   Future<BillingSettings> saveBillingSettings(BillingSettings settings);
-  Future<List<AuditEntry>> auditLog();
+  Future<List<AuditEntry>> auditLog([AuditFilter filter = const AuditFilter()]);
 }
 
 class DioSettingsRepository implements SettingsRepository {
@@ -133,10 +157,10 @@ class DioSettingsRepository implements SettingsRepository {
         return BillingSettings.fromJson(res.data!);
       });
 
-  /// The server returns the whole log, newest first; it has no paging.
+  /// Newest first: the server's first page (200 rows), narrowed by [filter].
   @override
-  Future<List<AuditEntry>> auditLog() => _run(() async {
-        final res = await _dio.get<List<dynamic>>('/admin/audit');
+  Future<List<AuditEntry>> auditLog([AuditFilter filter = const AuditFilter()]) => _run(() async {
+        final res = await _dio.get<List<dynamic>>('/admin/audit', queryParameters: filter.query);
         return [for (final e in res.data!) AuditEntry.fromJson(e as Map<String, dynamic>)];
       });
 }
@@ -145,5 +169,5 @@ final settingsRepositoryProvider =
     Provider<SettingsRepository>((ref) => DioSettingsRepository(ref.watch(apiClientProvider).dio));
 final billingSettingsProvider =
     FutureProvider.autoDispose<BillingSettings>((ref) => ref.watch(settingsRepositoryProvider).billingSettings());
-final auditLogProvider =
-    FutureProvider.autoDispose<List<AuditEntry>>((ref) => ref.watch(settingsRepositoryProvider).auditLog());
+final auditLogProvider = FutureProvider.autoDispose.family<List<AuditEntry>, AuditFilter>(
+    (ref, filter) => ref.watch(settingsRepositoryProvider).auditLog(filter));

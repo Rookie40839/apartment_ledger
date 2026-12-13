@@ -31,8 +31,50 @@ class Assignee {
       Assignee(id: jsonStr(j, 'id'), fullName: jsonStr(j, 'fullName'), role: jsonStr(j, 'role'));
 }
 
+/// DS4 (ADM-09): GET /admin/helpdesk/analytics. [openByCategory] is keyed by category id.
+class HelpdeskAnalytics {
+  const HelpdeskAnalytics({
+    required this.total,
+    required this.open,
+    required this.resolved,
+    required this.closed,
+    required this.openByCategory,
+    this.averageResolutionHours,
+  });
+  final int total;
+  final int open;
+  final int resolved;
+  final int closed;
+  final Map<String, int> openByCategory;
+  final double? averageResolutionHours;
+
+  factory HelpdeskAnalytics.fromJson(Map<String, dynamic> j) {
+    final byCat = j['openComplaintsByCategory'];
+    final avg = j['averageResolutionTimeHours'];
+    return HelpdeskAnalytics(
+      total: jsonInt(j, 'totalComplaints'),
+      open: jsonInt(j, 'openComplaints'),
+      resolved: jsonInt(j, 'resolvedComplaints'),
+      closed: jsonInt(j, 'closedComplaints'),
+      openByCategory: byCat is Map
+          ? {for (final e in byCat.entries) if (e.value is num) e.key.toString(): (e.value as num).toInt()}
+          : const {},
+      averageResolutionHours: avg is num ? avg.toDouble() : null,
+    );
+  }
+}
+
+/// "3.5 days" or "6 hours"; null when nothing has been resolved yet.
+String? resolutionLabel(double? hours) {
+  if (hours == null) return null;
+  if (hours >= 24) return '${(hours / 24).toStringAsFixed(1)} days';
+  return '${hours.round()} hours';
+}
+
 abstract class AdminHelpdeskRepository {
   Future<List<Assignee>> assignees();
+  Future<HelpdeskAnalytics> analytics();
+  Future<List<ComplaintCategory>> categories();
   /// Passing a null [adminId] unassigns the complaint.
   Future<void> assign(String id, String? adminId);
   Future<List<Complaint>> complaints();
@@ -64,6 +106,15 @@ class DioAdminHelpdeskRepository implements AdminHelpdeskRepository {
 
   @override
   Future<List<Assignee>> assignees() => _list('/assignees', Assignee.fromJson);
+
+  @override
+  Future<HelpdeskAnalytics> analytics() => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/analytics');
+        return HelpdeskAnalytics.fromJson(res.data!);
+      });
+
+  @override
+  Future<List<ComplaintCategory>> categories() => _list('/categories', ComplaintCategory.fromJson);
 
   @override
   Future<void> assign(String id, String? adminId) =>
@@ -99,3 +150,8 @@ final adminTimelineProvider = FutureProvider.autoDispose.family<List<TimelineEnt
     (ref, id) => ref.watch(adminHelpdeskRepositoryProvider).timeline(id));
 final adminAttachmentsProvider = FutureProvider.autoDispose.family<List<ComplaintAttachment>, String>(
     (ref, id) => ref.watch(adminHelpdeskRepositoryProvider).attachments(id));
+
+final helpdeskAnalyticsProvider =
+    FutureProvider.autoDispose<HelpdeskAnalytics>((ref) => ref.watch(adminHelpdeskRepositoryProvider).analytics());
+final adminComplaintCategoriesProvider = FutureProvider.autoDispose<List<ComplaintCategory>>(
+    (ref) => ref.watch(adminHelpdeskRepositoryProvider).categories());
