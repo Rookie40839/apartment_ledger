@@ -32,6 +32,8 @@ public class AuthService {
     private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
     private final SesEmailService sesEmailService;
     private final org.springframework.core.env.Environment environment;
+    private final SocietyRepository societyRepository;
+    private final FlatRepository flatRepository;
 
     private static final java.util.Set<String> OTP_PURPOSES =
             java.util.Set.of("LOGIN", "REGISTRATION", "CHANGE_PASSWORD", "RESET_PASSWORD");
@@ -272,6 +274,26 @@ public class AuthService {
     }
 
     // --- Internal helpers ---
+
+    /** FT6: the caller's own details, looked up within the caller's society. */
+    @Transactional(readOnly = true)
+    public com.apartmentledger.auth.dto.MeResponse me(UUID userId, String userType, UUID societyId) {
+        String societyName = societyRepository.findById(societyId).map(Society::getName).orElse(null);
+        if ("ADMIN".equals(userType)) {
+            Admin admin = adminRepository.findByIdAndSocietyId(userId, societyId)
+                    .orElseThrow(() -> new com.apartmentledger.common.exception.ResourceNotFoundException("Account not found"));
+            return new com.apartmentledger.auth.dto.MeResponse(admin.getId(), "ADMIN", admin.getRole(), admin.getFullName(),
+                    admin.getEmail(), admin.getMobile(), null, null, societyId, societyName);
+        }
+        Resident resident = residentRepository.findById(userId)
+                .filter(r -> societyId.equals(r.getSocietyId()))
+                .orElseThrow(() -> new com.apartmentledger.common.exception.ResourceNotFoundException("Account not found"));
+        String flatLabel = resident.getFlatId() == null ? null : flatRepository.findById(resident.getFlatId())
+                .map(f -> (f.getBlock() == null || f.getBlock().isBlank() ? "" : f.getBlock().trim() + "-") + f.getFlatNumber())
+                .orElse(null);
+        return new com.apartmentledger.auth.dto.MeResponse(resident.getId(), "RESIDENT", "RESIDENT", resident.getFullName(),
+                resident.getEmail(), resident.getMobile(), resident.getAptCode(), flatLabel, societyId, societyName);
+    }
 
     /** The admin's society role, plus PLATFORM_ADMIN for platform admins (FT5). */
     static List<String> adminRoles(Admin admin) {

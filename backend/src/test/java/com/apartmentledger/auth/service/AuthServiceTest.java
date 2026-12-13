@@ -4,6 +4,8 @@ import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.RefreshToken;
 import com.apartmentledger.auth.repository.AdminRepository;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.auth.repository.RefreshTokenRepository;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.HashUtils;
@@ -44,6 +46,8 @@ class AuthServiceTest {
     @Mock private StringRedisTemplate redisTemplate;
     @Mock private SesEmailService sesEmailService;
     @Mock private Environment environment;
+    @Mock private SocietyRepository societyRepository;
+    @Mock private FlatRepository flatRepository;
     @InjectMocks private AuthService service;
 
     private Admin admin(String status) {

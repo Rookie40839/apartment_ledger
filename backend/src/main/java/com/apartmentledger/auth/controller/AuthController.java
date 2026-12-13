@@ -75,6 +75,14 @@ public class AuthController {
         return ResponseEntity.noContent().build();
     }
 
+    /** FT6: the caller's own profile. Identity and society come only from the token. */
+    @GetMapping("/me")
+    @org.springframework.security.access.prepost.PreAuthorize("isAuthenticated()")
+    public ResponseEntity<com.apartmentledger.auth.dto.MeResponse> me(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(authService.me(principal.userId(), principal.userType(), principal.societyId()));
+    }
+
     @PostMapping("/change-password")
     public ResponseEntity<TokenResponse> changePassword(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
