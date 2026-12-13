@@ -136,6 +136,18 @@ void main() {
       expect(find.text('Choose move-in date'), findsNothing);
     });
 
+    for (final role in ['RESIDENT', 'ACCOUNTANT']) {
+      testWidgets('leaving the $role invite form before using it does not throw', (tester) async {
+        final repo = _FakeRepo(info: InviteInfo(role: role, societyName: 'Green Valley', flatNumber: '101'));
+        await tester.pumpWidget(_app(const InviteScreen(initialCode: _t), repo: repo));
+        await tester.pumpAndSettle();
+        expect(find.text('Green Valley'), findsOneWidget);
+        // Unmount the whole screen: dispose() runs before the form was ever used.
+        await tester.pumpWidget(const SizedBox.shrink());
+        expect(tester.takeException(), isNull);
+      });
+    }
+
     testWidgets('garbage is rejected without calling the server', (tester) async {
       final repo = _FakeRepo();
       await tester.pumpWidget(_app(const InviteScreen(), repo: repo));

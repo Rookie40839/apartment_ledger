@@ -1,19 +1,31 @@
 import 'package:shared_preferences/shared_preferences.dart';
 
 /// Where the app finds the backend.
-/// Order: address typed on the login screen (saved on the phone), then the
-/// build-time `--dart-define=API_BASE_URL=...`, then the Android emulator's
-/// address for a backend running on the host computer.
+///
+/// A build made with `--dart-define=API_BASE_URL=...` always talks to that
+/// address: a saved override is ignored, so nobody can talk a resident into
+/// pointing a release build at another server. Only a build without
+/// API_BASE_URL (a developer build) uses the address typed on the login screen,
+/// falling back to the Android emulator's address for a backend on the host.
 class ApiConfig {
+  ApiConfig({String fromBuild = _buildUrl}) : _fromBuild = fromBuild;
+
   static const _prefKey = 'api_base_url';
-  static const _fromBuild = String.fromEnvironment('API_BASE_URL');
+  static const _buildUrl = String.fromEnvironment('API_BASE_URL');
   static const defaultUrl = 'http://10.0.2.2:8080/api/v1';
 
+  final String _fromBuild;
+
+  /// Whether the login screen may offer the server-address dialog: only when
+  /// no address was fixed at build time. (A debug build with API_BASE_URL
+  /// ignores the override too, so the dialog would do nothing there.)
+  bool get allowsOverride => _fromBuild.isEmpty;
+
   Future<String> baseUrl() async {
+    if (_fromBuild.isNotEmpty) return normalize(_fromBuild);
     final prefs = await SharedPreferences.getInstance();
     final saved = prefs.getString(_prefKey);
     if (saved != null && saved.isNotEmpty) return saved;
-    if (_fromBuild.isNotEmpty) return normalize(_fromBuild);
     return defaultUrl;
   }
 
