@@ -15,11 +15,34 @@ Map<String, int> _paiseMap(Map<String, dynamic> j, String key) {
 }
 
 class ExpenseCategory {
-  const ExpenseCategory({required this.id, required this.name});
+  const ExpenseCategory({
+    required this.id,
+    required this.name,
+    this.monthlyBudgetPaise,
+    this.spentThisMonthPaise = 0,
+    this.budgetUsedPercent,
+    this.overBudget = false,
+  });
   final String id;
   final String name;
-  factory ExpenseCategory.fromJson(Map<String, dynamic> j) =>
-      ExpenseCategory(id: jsonStr(j, 'id'), name: jsonStr(j, 'name'));
+
+  // DS4 (ADM-06): FT2's budget usage, filled in by GET /expenses/categories for this IST month.
+  final int? monthlyBudgetPaise;
+  final int spentThisMonthPaise;
+  final int? budgetUsedPercent; // null without a budget
+  final bool overBudget;
+
+  factory ExpenseCategory.fromJson(Map<String, dynamic> j) {
+    int? optInt(String k) => j[k] is num ? (j[k] as num).toInt() : null;
+    return ExpenseCategory(
+      id: jsonStr(j, 'id'),
+      name: jsonStr(j, 'name'),
+      monthlyBudgetPaise: optInt('monthlyBudgetPaise'),
+      spentThisMonthPaise: optInt('spentThisMonthPaise') ?? 0,
+      budgetUsedPercent: optInt('budgetUsedPercent'),
+      overBudget: j['overBudget'] == true,
+    );
+  }
 }
 
 class Expense {

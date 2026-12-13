@@ -13,6 +13,9 @@ import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_screen.dart' show dateLabel;
 import 'accounting_repository.dart';
 import 'expense_forms.dart';
+import '../../../core/theme.dart';
+import '../../../shared/dark_pill_fab.dart';
+import '../../../shared/amount_text.dart';
 
 /// Human text for the monthly schedule we create, e.g. "0 0 0 5 * *" -> "Monthly on day 5".
 String scheduleLabel(String cron) {
@@ -38,15 +41,14 @@ class ExpensesScreen extends ConsumerWidget {
             bottom: const TabBar(tabs: [Tab(text: 'Spent'), Tab(text: 'Recurring')]),
           ),
           floatingActionButton: canWrite
-              ? FloatingActionButton.extended(
+              ? DarkPillFab(
                   onPressed: () {
                     final recurring = DefaultTabController.of(ctx).index == 1;
                     Navigator.of(context).push(MaterialPageRoute<void>(
                       builder: (_) => recurring ? const AddRecurringScreen() : const AddExpenseScreen(),
                     ));
                   },
-                  icon: const Icon(Icons.add),
-                  label: const Text('Add'),
+                  label: 'Add',
                 )
               : null,
           body: TabBarView(children: [_SpentTab(canWrite: canWrite), const _RecurringTab()]),
@@ -62,9 +64,9 @@ class _SpentTab extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final names = {
-      for (final c in ref.watch(expenseCategoriesProvider).valueOrNull ?? const <ExpenseCategory>[]) c.id: c.name,
-    };
+    final categories = ref.watch(expenseCategoriesProvider).valueOrNull ?? const <ExpenseCategory>[];
+    final names = {for (final c in categories) c.id: c.name};
+    final over = categories.where((c) => c.overBudget).toList();
     return AsyncBody<List<Expense>>(
       value: ref.watch(expensesProvider),
       onRetry: () => ref.invalidate(expensesProvider),
@@ -74,12 +76,20 @@ class _SpentTab extends ConsumerWidget {
           await ref.read(expensesProvider.future);
         },
         child: list.isEmpty
-            ? ListView(children: const [SizedBox(height: 100), Center(child: Text('No expenses recorded.'))])
+            ? ListView(children: [
+                if (over.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: OverBudgetBanner(over)),
+                const SizedBox(height: 100),
+                const Center(child: Text('No expenses recorded.')),
+              ])
             : ListView.builder(
                 physics: const AlwaysScrollableScrollPhysics(),
                 padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                itemCount: list.length,
+                itemCount: list.length + (over.isEmpty ? 0 : 1),
                 itemBuilder: (_, i) {
+                  if (over.isNotEmpty) {
+                    if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 12), child: OverBudgetBanner(over));
+                    i -= 1;
+                  }
                   final e = list[i];
                   return Card(
                     child: ListTile(
@@ -96,7 +106,7 @@ class _SpentTab extends ConsumerWidget {
                             icon: const Icon(Icons.attach_file),
                             onPressed: () => _openInvoice(context, ref, e),
                           ),
-                        Text(formatPaise(e.amountPaise), style: Theme.of(context).textTheme.titleMedium),
+                        AmountText(e.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
                       ]),
                       onLongPress: canWrite ? () => _delete(context, ref, e) : null,
                     ),
@@ -167,12 +177,42 @@ class _RecurringTab extends ConsumerWidget {
                     child: ListTile(
                       title: Text(r.title),
                       subtitle: Text('${scheduleLabel(r.cronExpression)}${r.active ? '' : ' · paused'}'),
-                      trailing: Text(formatPaise(r.amountPaise), style: Theme.of(context).textTheme.titleMedium),
+                      trailing: AmountText(r.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
                     ),
                   );
                 },
               ),
       ),
+    );
+  }
+}
+
+
+/// DS4 (ADM-06): FT2's over-budget warning for this month, naming each category and its use.
+class OverBudgetBanner extends StatelessWidget {
+  const OverBudgetBanner(this.categories, {super.key});
+  final List<ExpenseCategory> categories;
+
+  @override
+  Widget build(BuildContext context) {
+    final names = [
+      for (final c in categories) c.budgetUsedPercent == null ? c.name : '${c.name} (${c.budgetUsedPercent}%)',
+    ].join(', ');
+    return Container(
+      padding: const EdgeInsets.all(12),
+      decoration: BoxDecoration(
+        color: AppColors.dangerSoft,
+        borderRadius: BorderRadius.circular(AppRadii.input),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+      ),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 20),
+        const SizedBox(width: 8),
+        Expanded(
+          child: Text('Over budget this month: $names',
+              style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+        ),
+      ]),
     );
   }
 }
