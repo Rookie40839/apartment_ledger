@@ -117,7 +117,8 @@ public class BillingServiceTest {
             return p;
         });
         LedgerService realLedger = new LedgerService(ledgerRepo);
-        AdvanceService realAdvance = new AdvanceService(realLedger, ledgerRepo, billRepository, paymentRepo);
+        AdvanceService realAdvance = new AdvanceService(realLedger, ledgerRepo, billRepository, paymentRepo,
+                AdvanceServiceTest.FakeLedger.flats(societyId));
         BillingService service = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
                 flatRepository, residentRepository, realLedger, realAdvance, null, eventPublisher);
 

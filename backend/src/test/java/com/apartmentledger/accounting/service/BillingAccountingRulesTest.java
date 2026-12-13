@@ -127,7 +127,8 @@ class BillingAccountingRulesTest {
         }).when(transactionTemplate).executeWithoutResult(any());
 
         ledgerService = new LedgerService(ledgerEntryRepository);
-        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository);
+        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
+                AdvanceServiceTest.FakeLedger.flats(societyId));
         billingService = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
                 flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository, eventPublisher);
         scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,

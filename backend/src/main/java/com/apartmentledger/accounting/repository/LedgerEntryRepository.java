@@ -12,6 +12,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
     List<LedgerEntry> findBySocietyIdAndAccountTypeOrderByCreatedAtDesc(UUID societyId, String accountType);
     List<LedgerEntry> findByFlatIdOrderByCreatedAtDesc(UUID flatId);
     List<LedgerEntry> findByReferenceTypeAndReferenceId(String referenceType, UUID referenceId);
+    boolean existsByRazorpayPaymentIdAndAccountType(String razorpayPaymentId, String accountType);
     List<LedgerEntry> findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(UUID societyId, UUID flatId, String accountType);
     List<LedgerEntry> findBySocietyIdAndCreatedAtBetweenOrderByCreatedAtAsc(UUID societyId, ZonedDateTime from, ZonedDateTime to);
 }

@@ -99,7 +99,8 @@ class RazorpayWebhookControllerTest {
         when(paymentOrderRepository.save(any(PaymentOrder.class))).thenAnswer(i -> i.getArgument(0));
 
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
-        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository);
+        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
+                AdvanceServiceTest.FakeLedger.flats(societyId));
         paymentService = new PaymentService(paymentRepository, paymentOrderRepository, billRepository, ledgerService,
                 residentRepository, eventPublisher, advanceService, notificationService, adminRepository);
         controller = new RazorpayWebhookController(razorpayService, paymentService, paymentRepository, paymentOrderRepository);
@@ -163,6 +164,84 @@ class RazorpayWebhookControllerTest {
         r.setEmail(email);
         r.setStatus("ACTIVE");
         return r;
+    }
+
+    private static String failed(PaymentOrder o, String paymentId) {
+        return "{\"event\":\"payment.failed\",\"payload\":{\"payment\":{\"entity\":{"
+                + "\"id\":\"" + paymentId + "\",\"order_id\":\"" + o.getRazorpayOrderId() + "\","
+                + "\"amount\":" + o.getAmountPaise() + ",\"currency\":\"INR\"}}}}";
+    }
+
+    private long total(String account, String side) {
+        return ledger.stream()
+                .filter(e -> account.equals(e.getAccountType()) && side.equals(e.getEntryType()))
+                .mapToLong(LedgerEntry::getAmountPaise).sum();
+    }
+
+    /** No bill was posted in these tests, so every rupee banked is either cleared receivable or held credit. */
+    private void assertFlatLedgerNets() {
+        long bank = total("BANK", "DEBIT") - total("BANK", "CREDIT");
+        long receivableCleared = total("ACCOUNTS_RECEIVABLE", "CREDIT") - total("ACCOUNTS_RECEIVABLE", "DEBIT");
+        long credit = total("RESIDENT_ADVANCE", "CREDIT") - total("RESIDENT_ADVANCE", "DEBIT");
+        assertEquals(bank, receivableCleared + credit, "BANK = AR cleared + RESIDENT_ADVANCE");
+        assertEquals(ledger.stream().filter(e -> "DEBIT".equals(e.getEntryType())).mapToLong(LedgerEntry::getAmountPaise).sum(),
+                ledger.stream().filter(e -> "CREDIT".equals(e.getEntryType())).mapToLong(LedgerEntry::getAmountPaise).sum());
+    }
+
+    @Test
+    void threeCapturesOnOneOrder_onePaymentRestHeldAsCredit_nothingDropped() {
+        Bill b = bill(500_000L, 0L, "PENDING");
+        PaymentOrder o = order(b, 500_000L);
+
+        for (String id : List.of("pay_a", "pay_b", "pay_c")) {
+            assertEquals(200, deliver(captured(o, id, 500_000L, "INR")).getStatusCode().value());
+        }
+
+        assertEquals(1, payments.size(), "only the first capture is applied to the bill");
+        assertEquals(500_000L, total("ACCOUNTS_RECEIVABLE", "CREDIT"));
+        assertEquals(1_000_000L, advanceService.balance(societyId, flatId), "captures 2 and 3 are both held as credit");
+        assertEquals(1_500_000L, total("BANK", "DEBIT"), "every captured rupee is banked");
+        assertFlatLedgerNets();
+    }
+
+    @Test
+    void aLaterCaptureDeliveredTwice_isHeldAsCreditOnce() {
+        Bill b = bill(500_000L, 0L, "PENDING");
+        PaymentOrder o = order(b, 500_000L);
+
+        deliver(captured(o, "pay_first", 500_000L, "INR"));
+        String second = captured(o, "pay_second", 500_000L, "INR");
+        assertEquals(200, deliver(second).getStatusCode().value());
+        int rows = ledger.size();
+        assertEquals(200, deliver(second).getStatusCode().value());
+
+        assertEquals(rows, ledger.size(), "the redelivery adds nothing");
+        assertEquals(500_000L, advanceService.balance(societyId, flatId));
+        assertFlatLedgerNets();
+    }
+
+    @Test
+    void failedAfterCaptured_leavesTheOrderPaid() {
+        Bill b = bill(500_000L, 0L, "PENDING");
+        PaymentOrder o = order(b, 500_000L);
+
+        deliver(captured(o, "pay_ok", 500_000L, "INR"));
+        assertEquals(200, deliver(failed(o, "pay_retry")).getStatusCode().value());
+
+        assertEquals("PAID", o.getStatus());
+        assertEquals("PAID", b.getStatus());
+        assertFlatLedgerNets();
+    }
+
+    @Test
+    void failedOnAFreshOrder_marksItFailed() {
+        Bill b = bill(500_000L, 0L, "PENDING");
+        PaymentOrder o = order(b, 500_000L);
+
+        assertEquals(200, deliver(failed(o, "pay_bad")).getStatusCode().value());
+
+        assertEquals("FAILED", o.getStatus());
+        assertTrue(ledger.isEmpty());
     }
 
     @Test

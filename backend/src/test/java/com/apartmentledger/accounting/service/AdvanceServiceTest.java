@@ -67,7 +67,8 @@ public class AdvanceServiceTest {
         });
         when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArgument(0));
         ledgerService = new LedgerService(ledgerEntryRepository);
-        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository);
+        advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
+                FakeLedger.flats(societyId));
     }
 
     private List<LedgerEntry> entriesFor(String referenceType) {
@@ -305,10 +306,27 @@ public class AdvanceServiceTest {
                             .filter(e -> i.getArgument(0).equals(e.getReferenceType())
                                     && i.getArgument(1).equals(e.getReferenceId()))
                             .toList());
+            lenient().when(repo.existsByRazorpayPaymentIdAndAccountType(anyString(), anyString()))
+                    .thenAnswer(i -> ledger.stream()
+                            .anyMatch(e -> i.getArgument(0).equals(e.getRazorpayPaymentId())
+                                    && i.getArgument(1).equals(e.getAccountType())));
             lenient().when(repo.findBySocietyIdOrderByCreatedAtDesc(any()))
                     .thenAnswer(i -> newestFirst(ledger).stream()
                             .filter(e -> e.getSocietyId().equals(i.getArgument(0)))
                             .toList());
+        }
+
+        /** A FlatRepository whose row lock finds any flat id as a flat of [societyId]. */
+        public static com.apartmentledger.auth.repository.FlatRepository flats(UUID societyId) {
+            com.apartmentledger.auth.repository.FlatRepository flats =
+                    org.mockito.Mockito.mock(com.apartmentledger.auth.repository.FlatRepository.class);
+            lenient().when(flats.findByIdForUpdate(any())).thenAnswer(i -> {
+                com.apartmentledger.auth.entity.Flat f = new com.apartmentledger.auth.entity.Flat();
+                f.setId(i.getArgument(0));
+                f.setSocietyId(societyId);
+                return Optional.of(f);
+            });
+            return flats;
         }
 
         private static List<LedgerEntry> newestFirst(List<LedgerEntry> ledger) {
