@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import '../auth/session_provider.dart';
 import '../notifications/notifications_repository.dart';
+import '../../shared/ad_strip.dart';
 import 'admin_dashboard_repository.dart';
 
 class AdminDashboardScreen extends ConsumerWidget {
@@ -33,6 +34,7 @@ class AdminDashboardScreen extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
+              const AdStrip(placement: AdPlacement.top, screen: 'HOME'),
               Card(
                 child: Padding(
                   padding: const EdgeInsets.all(20),
@@ -49,6 +51,7 @@ class AdminDashboardScreen extends ConsumerWidget {
               _Stat(Icons.support_agent, 'Open complaints', d.openComplaints, onTap: () => context.go('/admin/helpdesk')),
               _Stat(Icons.how_to_reg_outlined, 'Pending approvals', d.pendingApprovalCount,
                   onTap: canApprove ? () => context.go('/admin/more/approvals') : null),
+              const AdStrip(placement: AdPlacement.bottom, screen: 'HOME'),
             ],
           ),
         ),
