@@ -5,7 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
-import '../auth/session_provider.dart';
+import '../account/profile_screen.dart';
 import '../notifications/notification_bell.dart';
 import '../notifications/notifications_repository.dart';
 import 'dashboard_repository.dart';
@@ -21,19 +21,7 @@ class ResidentDashboardScreen extends ConsumerWidget {
         title: const Text('Home'),
         actions: [
           const NotificationBell(path: '/resident/notifications'),
-          PopupMenuButton<String>(
-            tooltip: 'Account',
-            onSelected: (v) {
-              if (v == 'password') context.go('/resident/change-password');
-              if (v == 'delete') context.go('/resident/delete-account');
-              if (v == 'logout') ref.read(sessionProvider.notifier).logout();
-            },
-            itemBuilder: (_) => const [
-              PopupMenuItem(value: 'password', child: Text('Change password')),
-              PopupMenuItem(value: 'logout', child: Text('Sign out')),
-              PopupMenuItem(value: 'delete', child: Text('Delete account')),
-            ],
-          ),
+          const ProfileButton(home: '/resident'),
         ],
       ),
       body: AsyncBody<ResidentDashboard>(

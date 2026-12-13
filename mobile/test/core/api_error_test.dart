@@ -18,6 +18,13 @@ void main() {
     expect(e.status, 429);
   });
 
+  test('keeps the account status code from a refused sign-in', () {
+    final e = ApiError.fromDio(_bad(403, {'message': 'Your account is waiting for approval', 'code': 'ACCOUNT_PENDING_APPROVAL'}));
+    expect(e.code, ApiError.accountPendingApproval);
+    expect(e.isAccountStatus, isTrue);
+    expect(ApiError.fromDio(_bad(403, {'message': 'Forbidden'})).isAccountStatus, isFalse);
+  });
+
   test('uses the first validation error', () {
     final e = ApiError.fromDio(_bad(400, {'message': 'Validation failed', 'errors': {'newPassword': 'size must be at least 8'}}));
     expect(e.message, 'size must be at least 8');

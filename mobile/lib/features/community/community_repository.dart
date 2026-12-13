@@ -1,9 +1,12 @@
+import 'dart:typed_data';
+
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/api_error.dart';
 import '../../core/json.dart';
 import '../../core/providers.dart';
+import '../../core/storage_upload.dart';
 import '../auth/session_provider.dart';
 
 DateTime _time(Map<String, dynamic> j, String key) {
@@ -30,12 +33,20 @@ class Notice {
 }
 
 class Meeting {
-  const Meeting({required this.id, required this.title, required this.scheduledAt, this.venue, this.agenda});
+  const Meeting({
+    required this.id,
+    required this.title,
+    required this.scheduledAt,
+    this.venue,
+    this.agenda,
+    this.hasMinutes = false,
+  });
   final String id;
   final String title;
   final DateTime scheduledAt;
   final String? venue;
   final String? agenda;
+  final bool hasMinutes; // FT3: a minutes PDF is attached
 
   bool isUpcoming(DateTime now) => scheduledAt.isAfter(now);
 
@@ -45,7 +56,18 @@ class Meeting {
         scheduledAt: _time(j, 'scheduledAt'),
         venue: jsonStrOrNull(j, 'venue'),
         agenda: jsonStrOrNull(j, 'agenda'),
+        hasMinutes: jsonBool(j, 'hasMinutes'),
       );
+}
+
+/// Minutes are a PDF up to 10 MB (the server checks the same).
+const minutesMaxBytes = 10 * 1024 * 1024;
+
+/// Checks a picked minutes file. Returns the error to show, or null.
+String? minutesFileError(String name, int sizeBytes) {
+  if (!name.toLowerCase().endsWith('.pdf')) return 'Choose a PDF file.';
+  if (sizeBytes <= 0 || sizeBytes > minutesMaxBytes) return 'The PDF must be between 1 byte and 10 MB.';
+  return null;
 }
 
 class MeetingRsvp {
@@ -160,6 +182,12 @@ abstract class CommunityRepository {
   Future<void> rsvp(String meetingId, String response);
   Future<void> scheduleMeeting({required String title, required DateTime at, String? venue, String? agenda});
 
+  /// FT3: uploads the minutes PDF and attaches it to the meeting (admins only).
+  Future<void> uploadMinutes(String meetingId, Uint8List pdf);
+
+  /// FT3: a short-lived link to the meeting's minutes PDF.
+  Future<String> minutesUrl(String meetingId);
+
   Future<List<Poll>> polls();
   Future<void> createPoll({required String title, String? description, DateTime? expiresAt, required List<String> options});
   Future<void> closePoll(String pollId);
@@ -218,6 +246,25 @@ class DioCommunityRepository implements CommunityRepository {
         'scheduledAt': at.toUtc().toIso8601String(),
         'venue': venue,
         'agenda': agenda,
+      });
+
+  @override
+  Future<void> uploadMinutes(String meetingId, Uint8List pdf) => _run(() async {
+        final res = await _dio.post<Map<String, dynamic>>('$_base/admin/meetings/$meetingId/minutes-upload-url',
+            data: {'contentType': 'application/pdf', 'sizeBytes': pdf.length});
+        final url = res.data?['url'];
+        final key = res.data?['s3Key'];
+        if (url is! String || key is! String) throw const FormatException('upload link');
+        await putToPresignedUrl(url, pdf, 'application/pdf');
+        await _dio.post<void>('$_base/admin/meetings/$meetingId/minutes', data: {'s3Key': key});
+      });
+
+  @override
+  Future<String> minutesUrl(String meetingId) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/meetings/$meetingId/minutes-url');
+        final url = res.data?['url'];
+        if (url is! String || url.isEmpty) throw const FormatException('minutes link');
+        return url;
       });
 
   @override

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
+import '../account/profile_screen.dart';
 import '../auth/session_provider.dart';
 import '../notifications/notification_bell.dart';
 import '../notifications/notifications_repository.dart';
@@ -15,16 +16,13 @@ class AdminDashboardScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    final canApprove = ref.watch(sessionProvider).valueOrNull?.role.canApproveRegistrations ?? false;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Dashboard'),
         actions: [
           const NotificationBell(path: '/admin/notifications'),
-          IconButton(
-            tooltip: 'Sign out',
-            icon: const Icon(Icons.logout),
-            onPressed: () => ref.read(sessionProvider.notifier).logout(),
-          ),
+          const ProfileButton(home: '/admin'),
         ],
       ),
       body: AsyncBody<AdminDashboard>(
@@ -54,7 +52,8 @@ class AdminDashboardScreen extends ConsumerWidget {
               _Stat(Icons.apartment, 'Flats', d.totalFlats),
               _Stat(Icons.people_outline, 'Active residents', d.activeResidents),
               _Stat(Icons.support_agent, 'Open complaints', d.openComplaints, onTap: () => context.go('/admin/helpdesk')),
-              _Stat(Icons.how_to_reg_outlined, 'Pending approvals', d.pendingApprovalCount),
+              _Stat(Icons.how_to_reg_outlined, 'Pending approvals', d.pendingApprovalCount,
+                  onTap: canApprove ? () => context.go('/admin/more/approvals') : null),
             ],
           ),
         ),
