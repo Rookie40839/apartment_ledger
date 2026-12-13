@@ -71,11 +71,9 @@ public class AuthService {
                 throw new UnauthorizedException("Invalid credentials");
             }
             // Checked after the password, so a wrong password never reveals that the account exists.
-            if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new ForbiddenException("Account is inactive");
-            }
+            com.apartmentledger.common.exception.AccountStatusException.requireActive(admin.getStatus());
             return generateTokenPair(admin.getId(), admin.getSocietyId(),
-                    List.of(admin.getRole()), "ADMIN", null);
+                    adminRoles(admin), "ADMIN", null);
         }
 
         // Fall back to resident login
@@ -86,9 +84,7 @@ public class AuthService {
                 throw new UnauthorizedException("Invalid credentials");
             }
             // Checked after the password, so a wrong password never reveals that the account exists.
-            if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new ForbiddenException("Account is inactive");
-            }
+            com.apartmentledger.common.exception.AccountStatusException.requireActive(resident.getStatus());
             return generateTokenPair(resident.getId(), resident.getSocietyId(),
                     List.of("RESIDENT"), "RESIDENT", resident.getFlatId());
         }
@@ -143,9 +139,7 @@ public class AuthService {
         var adminOpt = adminRepository.findByEmail(request.email());
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
-            if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new ForbiddenException("Account is inactive");
-            }
+            com.apartmentledger.common.exception.AccountStatusException.requireActive(admin.getStatus());
             admin.setPasswordHash(newHash);
             adminRepository.save(admin);
             refreshTokenRepository.revokeAllByUserId(admin.getId());
@@ -154,9 +148,7 @@ public class AuthService {
         var residentOpt = residentRepository.findByEmail(request.email());
         if (residentOpt.isPresent()) {
             Resident resident = residentOpt.get();
-            if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new ForbiddenException("Account is inactive");
-            }
+            com.apartmentledger.common.exception.AccountStatusException.requireActive(resident.getStatus());
             resident.setPasswordHash(newHash);
             residentRepository.save(resident);
             refreshTokenRepository.revokeAllByUserId(resident.getId());
@@ -218,18 +210,14 @@ public class AuthService {
         if ("ADMIN".equals(userType)) {
             Admin admin = adminRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
-            if (!"ACTIVE".equals(admin.getStatus())) {
-                throw new ForbiddenException("Account is inactive");
-            }
+            com.apartmentledger.common.exception.AccountStatusException.requireActive(admin.getStatus());
             societyId = admin.getSocietyId();
-            roles = List.of(admin.getRole());
+            roles = adminRoles(admin);
             flatId = null;
         } else {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new UnauthorizedException("User not found"));
-            if (!"ACTIVE".equals(resident.getStatus())) {
-                throw new ForbiddenException("Account is inactive");
-            }
+            com.apartmentledger.common.exception.AccountStatusException.requireActive(resident.getStatus());
             societyId = resident.getSocietyId();
             roles = List.of("RESIDENT");
             flatId = resident.getFlatId();
@@ -267,7 +255,7 @@ public class AuthService {
             admin.setPasswordHash(passwordEncoder.encode(request.newPassword()));
             adminRepository.save(admin);
             refreshTokenRepository.revokeAllByUserId(userId);
-            fresh = generateTokenPair(admin.getId(), admin.getSocietyId(), List.of(admin.getRole()), "ADMIN", null);
+            fresh = generateTokenPair(admin.getId(), admin.getSocietyId(), adminRoles(admin), "ADMIN", null);
         } else {
             Resident resident = residentRepository.findById(userId)
                     .orElseThrow(() -> new ResourceNotFoundException("Resident not found"));
@@ -284,6 +272,11 @@ public class AuthService {
     }
 
     // --- Internal helpers ---
+
+    /** The admin's society role, plus PLATFORM_ADMIN for platform admins (FT5). */
+    static List<String> adminRoles(Admin admin) {
+        return admin.isPlatformAdmin() ? List.of(admin.getRole(), "PLATFORM_ADMIN") : List.of(admin.getRole());
+    }
 
     private TokenResponse generateTokenPair(UUID userId, UUID societyId,
                                             List<String> roles, String userType, UUID flatId) {

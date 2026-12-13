@@ -43,7 +43,7 @@ export const SocietyRegistration: React.FC = () => {
     setLoading(true);
 
     try {
-      await api.post('/societies/register', {
+      const response = await api.post('/societies/register', {
         name,
         addressStreet: street,
         addressCity: city,
@@ -51,15 +51,18 @@ export const SocietyRegistration: React.FC = () => {
         addressPin: pin,
         lat: gps?.lat,
         lng: gps?.lng,
-        locationAccuracyM: Math.round(gps?.acc || 0),
+        locationAccuracyM: gps ? Math.round(gps.acc) : undefined,
         flatCountApprox: parseInt(flatCount),
         adminName,
         adminEmail,
         adminMobile,
         adminPassword
       });
-      // Registration successful, navigate to login with a success message
-      navigate('/login', { state: { message: 'Registration successful! Please login with your admin account.' } });
+      // FT5: a society without an accurate location waits for a platform admin to approve it.
+      const pending = response.data?.status === 'PENDING_APPROVAL';
+      navigate('/login', { state: { message: pending
+        ? 'Your society is waiting for approval because its location was missing or not accurate enough. We will email you when it is approved.'
+        : 'Registration successful! Please login with your admin account.' } });
     } catch (err: any) {
       const data = err.response?.data;
       if (data?.errors) {

@@ -131,12 +131,16 @@ class RegistrationDone extends ConsumerStatefulWidget {
     required this.email,
     required this.password,
     this.note,
+    this.pending = false,
   });
   final String headline;
   final List<String> lines;
   final String email;
   final String password;
   final String? note;
+
+  /// The account waits for approval: no "Sign in now", which would only be refused.
+  final bool pending;
 
   @override
   ConsumerState<RegistrationDone> createState() => _RegistrationDoneState();
@@ -165,7 +169,7 @@ class _RegistrationDoneState extends ConsumerState<RegistrationDone> {
   @override
   Widget build(BuildContext context) {
     return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-      const Icon(Icons.check_circle, color: AppColors.accent, size: 64),
+      Icon(widget.pending ? Icons.hourglass_top : Icons.check_circle, color: AppColors.accent, size: 64),
       gap,
       Text(widget.headline, textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineSmall),
       gap,
@@ -179,13 +183,15 @@ class _RegistrationDoneState extends ConsumerState<RegistrationDone> {
         ),
       ],
       const SizedBox(height: 24),
-      ErrorText(_error),
-      FilledButton(
-        onPressed: _busy ? null : _signIn,
-        child: _busy
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Sign in now'),
-      ),
+      if (!widget.pending) ...[
+        ErrorText(_error),
+        FilledButton(
+          onPressed: _busy ? null : _signIn,
+          child: _busy
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Sign in now'),
+        ),
+      ],
       TextButton(onPressed: () => context.go('/login'), child: const Text('Back to login')),
     ]);
   }

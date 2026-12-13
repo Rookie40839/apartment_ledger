@@ -62,6 +62,17 @@ public class Resident {
     @Column(name = "reg_location_match", length = 10)
     private String regLocationMatch;  // GREEN, YELLOW, RED
 
+    /** FT5: why an approver rejected the registration. */
+    @Column(name = "rejection_reason", length = 500)
+    private String rejectionReason;
+
+    /** FT5: who approved or rejected the registration, and when. */
+    @Column(name = "decided_by")
+    private java.util.UUID decidedBy;
+
+    @Column(name = "decided_at")
+    private Instant decidedAt;
+
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;

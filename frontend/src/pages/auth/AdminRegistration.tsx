@@ -32,14 +32,18 @@ export const AdminRegistration: React.FC = () => {
     setLoading(true);
 
     try {
-      await api.post('/admin/register', {
+      const response = await api.post('/admin/register', {
         token,
         fullName,
         email,
         mobile,
         password
       });
-      navigate('/login', { state: { message: 'Registration successful! Please login.' } });
+      // FT5: without a location the account waits for a society admin to approve it.
+      const pending = response.data?.status === 'PENDING_APPROVAL';
+      navigate('/login', { state: { message: pending
+        ? 'Your account is waiting for approval because the location check did not pass. We will email you when it is approved; you can sign in after that.'
+        : 'Registration successful! Please login.' } });
     } catch (err: any) {
       const data = err.response?.data;
       if (data?.errors) {

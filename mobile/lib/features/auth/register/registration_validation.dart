@@ -137,13 +137,22 @@ String registrationError(ApiError e, {bool society = false}) {
   return e.message;
 }
 
-/// What the resident sees about the location check. Thresholds are the server's defaults
-/// (app.gps.green-threshold-m 500, yellow 1000). The result does not block the account.
+/// What the resident sees about the location check of an account that is already active
+/// (thresholds are the server's defaults: green 500 m, yellow 1000 m). A pending account shows
+/// [approvalWaitMessage] instead.
 String? locationMatchMessage(String? match) => switch (match) {
       'GREEN' => 'Your location matches the society address.',
       'YELLOW' => 'Your location was a little away from the society address (within about 1 km). '
           'Your admin can see this.',
       'RED' => 'Your location was more than about 1 km from the society address. '
-          'Your account is active; your admin can see this and may check with you.',
+          'Your admin can see this and may check with you.',
       _ => null,
     };
+
+/// Shown after registering when the server answered PENDING_APPROVAL (FT5).
+String approvalWaitMessage({bool society = false}) => society
+    ? 'Your society is waiting for approval because its location was missing or not accurate enough. '
+        'We will email you when it is approved; you can sign in after that.'
+    : 'Your account is waiting for approval because the location check did not pass (no location, '
+        'a weak GPS fix, or too far from the society). Your society admin has been told. '
+        'We will email you when it is approved; you can sign in after that.';

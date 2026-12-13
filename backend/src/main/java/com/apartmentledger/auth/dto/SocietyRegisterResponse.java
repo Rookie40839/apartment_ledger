@@ -7,5 +7,6 @@ public record SocietyRegisterResponse(
         String societyName,
         String aptCodePrefix,
         UUID adminId,
-        String adminEmail
+        String adminEmail,
+        String status   // FT5: ACTIVE, or PENDING_APPROVAL until a platform admin approves the society
 ) {}

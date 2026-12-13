@@ -55,4 +55,44 @@ public class GpsService {
             return "RED";
         }
     }
+
+    @Value("${app.gps.max-accuracy-m:100}")
+    private double maxAccuracyM;
+
+    @Value("${app.gps.society-radius-m:500}")
+    private double societyRadiusM;
+
+    /**
+     * FT5: the outcome of the registration location check.
+     *
+     * @param passed     true when the registration can be ACTIVE straight away
+     * @param distanceM  metres from the society, when both points are known
+     * @param reason     why it failed (MISSING, INACCURATE, OUTSIDE_RADIUS, NO_SOCIETY_LOCATION), or null
+     */
+    public record LocationCheck(boolean passed, Double distanceM, String reason) {}
+
+    /**
+     * A location passes when it is present, its accuracy is known and no worse than
+     * app.gps.max-accuracy-m, and (when a society location is given) it is within
+     * app.gps.society-radius-m of it. A new society has no reference point, so pass null for
+     * societyLat/societyLng to check presence and accuracy only.
+     */
+    public LocationCheck checkRegistration(BigDecimal lat, BigDecimal lng, Integer accuracyM,
+                                           BigDecimal societyLat, BigDecimal societyLng, boolean needsSociety) {
+        if (lat == null || lng == null) {
+            return new LocationCheck(false, null, "MISSING");
+        }
+        Double distance = societyLat != null && societyLng != null
+                ? calculateDistanceMetres(lat, lng, societyLat, societyLng) : null;
+        if (accuracyM == null || accuracyM < 0 || accuracyM > maxAccuracyM) {
+            return new LocationCheck(false, distance, "INACCURATE");
+        }
+        if (needsSociety && distance == null) {
+            return new LocationCheck(false, null, "NO_SOCIETY_LOCATION");
+        }
+        if (distance != null && distance > societyRadiusM) {
+            return new LocationCheck(false, distance, "OUTSIDE_RADIUS");
+        }
+        return new LocationCheck(true, distance, null);
+    }
 }

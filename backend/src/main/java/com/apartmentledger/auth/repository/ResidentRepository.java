@@ -30,4 +30,9 @@ public interface ResidentRepository extends JpaRepository<Resident, UUID> {
     java.util.List<Resident> findBySocietyIdAndStatus(UUID societyId, String status);
 
     long countBySocietyIdAndStatus(UUID societyId, String status);
+
+    // ---- FT5 ----
+    java.util.List<Resident> findBySocietyIdAndStatusOrderByCreatedAtAsc(UUID societyId, String status);
+
+    Optional<Resident> findByIdAndSocietyId(UUID id, UUID societyId);
 }

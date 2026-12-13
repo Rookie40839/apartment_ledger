@@ -35,29 +35,50 @@ class GeoPoint {
       };
 }
 
+/// The server's account status after registering. PENDING_APPROVAL means the location check did
+/// not pass and an approver must let the account in before it can sign in.
+const pendingApproval = 'PENDING_APPROVAL';
+
 class SocietyRegistered {
-  const SocietyRegistered({required this.societyName, required this.adminEmail, this.aptCodePrefix});
+  const SocietyRegistered({required this.societyName, required this.adminEmail, this.aptCodePrefix, this.status});
   final String societyName;
   final String adminEmail;
   final String? aptCodePrefix;
+  final String? status;
+
+  bool get pending => status == pendingApproval;
 
   factory SocietyRegistered.fromJson(Map<String, dynamic> j) => SocietyRegistered(
         societyName: jsonStr(j, 'societyName'),
         adminEmail: jsonStr(j, 'adminEmail'),
         aptCodePrefix: jsonStrOrNull(j, 'aptCodePrefix'),
+        status: jsonStrOrNull(j, 'status'),
       );
 }
 
+class AdminRegistered {
+  const AdminRegistered({this.status});
+  final String? status;
+
+  bool get pending => status == pendingApproval;
+
+  factory AdminRegistered.fromJson(Map<String, dynamic> j) => AdminRegistered(status: jsonStrOrNull(j, 'status'));
+}
+
 class ResidentRegistered {
-  const ResidentRegistered({required this.email, this.aptCode, this.locationMatch});
+  const ResidentRegistered({required this.email, this.aptCode, this.locationMatch, this.status});
   final String email;
   final String? aptCode;
   final String? locationMatch;
+  final String? status;
+
+  bool get pending => status == pendingApproval;
 
   factory ResidentRegistered.fromJson(Map<String, dynamic> j) => ResidentRegistered(
         email: jsonStr(j, 'email'),
         aptCode: jsonStrOrNull(j, 'aptCode'),
         locationMatch: jsonStrOrNull(j, 'locationMatch'),
+        status: jsonStrOrNull(j, 'status'),
       );
 }
 
@@ -66,7 +87,7 @@ class ResidentRegistered {
 abstract class RegistrationRepository {
   Future<InviteInfo> inviteInfo(String token);
   Future<SocietyRegistered> registerSociety(Map<String, dynamic> body);
-  Future<void> registerAdmin(Map<String, dynamic> body);
+  Future<AdminRegistered> registerAdmin(Map<String, dynamic> body);
   Future<ResidentRegistered> registerResident(Map<String, dynamic> body);
 
   /// Emails a REGISTRATION code to [email].
@@ -107,7 +128,8 @@ class DioRegistrationRepository implements RegistrationRepository {
       SocietyRegistered.fromJson(await _post('/societies/register', body));
 
   @override
-  Future<void> registerAdmin(Map<String, dynamic> body) => _post('/admin/register', body);
+  Future<AdminRegistered> registerAdmin(Map<String, dynamic> body) async =>
+      AdminRegistered.fromJson(await _post('/admin/register', body));
 
   @override
   Future<ResidentRegistered> registerResident(Map<String, dynamic> body) async =>

@@ -13,6 +13,8 @@ export const ResidentRegistration: React.FC = () => {
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [locationMatch, setLocationMatch] = useState<'GREEN' | 'YELLOW' | 'RED' | null>(null);
+  // FT5: PENDING_APPROVAL when the location check did not pass; the account cannot sign in yet.
+  const [pending, setPending] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
@@ -59,6 +61,7 @@ export const ResidentRegistration: React.FC = () => {
         locationAccuracyM: Math.round(gps.acc)
       });
       setLocationMatch(response.data.locationMatch);
+      setPending(response.data.status === 'PENDING_APPROVAL');
       setStep(3);
     } catch (err: any) {
       const data = err.response?.data;
@@ -157,7 +160,14 @@ export const ResidentRegistration: React.FC = () => {
 
       {step === 3 && (
         <div className="text-center animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
-          {locationMatch === 'GREEN' && (
+          {pending && (
+            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
+              <h3 className="text-xl font-bold text-yellow-800 mb-2">Waiting for approval</h3>
+              <p className="text-yellow-700">Your account is waiting for approval because the location check did not pass. We will email you when it is approved; you can sign in after that.</p>
+            </div>
+          )}
+
+          {!pending && locationMatch === 'GREEN' && (
             <div className="bg-green-50 border border-green-200 rounded-xl p-6">
               <div className="bg-green-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                 <svg className="w-8 h-8 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -169,7 +179,7 @@ export const ResidentRegistration: React.FC = () => {
             </div>
           )}
 
-          {locationMatch === 'YELLOW' && (
+          {!pending && locationMatch === 'YELLOW' && (
             <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
               <div className="bg-yellow-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                 <svg className="w-8 h-8 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -177,11 +187,11 @@ export const ResidentRegistration: React.FC = () => {
                 </svg>
               </div>
               <h3 className="text-xl font-bold text-yellow-800 mb-2">Location Warning</h3>
-              <p className="text-yellow-700">Your captured location has a slight accuracy error compared to the society's address, but registration is complete. Administration might review this later.</p>
+              <p className="text-yellow-700">Your captured location was a little away from the society's address (within about 1 km). Your admin can see this.</p>
             </div>
           )}
 
-          {locationMatch === 'RED' && (
+          {!pending && locationMatch === 'RED' && (
             <div className="bg-red-50 border border-red-200 rounded-xl p-6">
               <div className="bg-red-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
                 <svg className="w-8 h-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -189,12 +199,14 @@ export const ResidentRegistration: React.FC = () => {
                 </svg>
               </div>
               <h3 className="text-xl font-bold text-red-800 mb-2">Location Alert</h3>
-              <p className="text-red-700">Your captured location is more than 100m away from the society's registered address. Registration is complete, but admin approval may be required before full access.</p>
+              <p className="text-red-700">Your captured location was more than about 1 km from the society's address. Your admin can see this and may check with you.</p>
             </div>
           )}
 
           <div className="pt-4">
-            <Button onClick={() => navigate('/login', { state: { message: 'Resident registration successful! You can now login.' } })} className="w-full">
+            <Button onClick={() => navigate('/login', { state: { message: pending
+              ? 'Registration received. You can sign in once your society admin approves it.'
+              : 'Resident registration successful! You can now login.' } })} className="w-full">
               Go to Login
             </Button>
           </div>
