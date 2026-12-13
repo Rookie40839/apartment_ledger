@@ -7,6 +7,9 @@ import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
+import com.apartmentledger.auth.entity.Flat;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import lombok.RequiredArgsConstructor;
@@ -14,7 +17,6 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -37,6 +39,7 @@ public class AdvanceService {
     private final LedgerEntryRepository ledgerEntryRepository;
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
+    private final FlatRepository flatRepository;
 
     /** Credit balance of a flat's advance account: CREDIT minus DEBIT, in paise. */
     @Transactional(readOnly = true)
@@ -57,14 +60,16 @@ public class AdvanceService {
         return balance;
     }
 
-    /** True if an advance was already recorded for this reference (idempotency for webhooks). */
+    /**
+     * True if credit was already held from this Razorpay payment. With the payments row, this is
+     * the only duplicate key for captures: one order can be captured several times.
+     */
     @Transactional(readOnly = true)
-    public boolean hasAdvanceFor(String referenceType, UUID referenceId) {
-        if (referenceId == null) {
+    public boolean hasAdvanceForPayment(String razorpayPaymentId) {
+        if (razorpayPaymentId == null || razorpayPaymentId.isBlank()) {
             return false;
         }
-        return ledgerEntryRepository.findByReferenceTypeAndReferenceId(referenceType, referenceId).stream()
-                .anyMatch(e -> ACCOUNT.equals(e.getAccountType()));
+        return ledgerEntryRepository.existsByRazorpayPaymentIdAndAccountType(razorpayPaymentId, ACCOUNT);
     }
 
     /** Flats in the society holding a positive advance balance. */
@@ -101,6 +106,23 @@ public class AdvanceService {
     }
 
     /**
+     * Captured online money that no bill absorbs: Dr BANK / Cr RESIDENT_ADVANCE, reference ADVANCE
+     * to the order, both rows stamped with the Razorpay payment id (unique per account).
+     */
+    @Transactional
+    public void recordOnlineAdvance(UUID societyId, UUID flatId, String aptCode, long amountPaise,
+                                    UUID orderId, String razorpayPaymentId, String description) {
+        requirePositive(amountPaise);
+        if (razorpayPaymentId == null || razorpayPaymentId.isBlank()) {
+            throw new IllegalArgumentException("An online advance needs its razorpay_payment_id");
+        }
+        ledgerService.recordEntry(societyId, flatId, aptCode, "BANK", "DEBIT", amountPaise,
+                description, "ADVANCE", orderId, null, razorpayPaymentId);
+        ledgerService.recordEntry(societyId, flatId, aptCode, ACCOUNT, "CREDIT", amountPaise,
+                description, "ADVANCE", orderId, null, razorpayPaymentId);
+    }
+
+    /**
      * Money already credited to receivables becomes credit for the flat (void of a
      * part-paid bill, waiver after payment): Dr ACCOUNTS_RECEIVABLE / Cr RESIDENT_ADVANCE.
      */
@@ -134,6 +156,8 @@ public class AdvanceService {
         if (outstanding <= 0) {
             return null;
         }
+        // Lock order is always bill, then flat: a refund racing on the same credit waits here.
+        lockFlat(societyId, bill.getFlatId());
         long available = balance(societyId, bill.getFlatId());
         if (available <= 0) {
             return null;
@@ -147,7 +171,7 @@ public class AdvanceService {
         payment.setAptCode(bill.getAptCode());
         payment.setAmountPaise(amount);
         payment.setPaymentMethod("ADVANCE");
-        payment.setPaymentDate(LocalDate.now());
+        payment.setPaymentDate(AppTime.today());
         payment.setStatus("CONFIRMED");
         payment.setRecordedBy(actorId);
         payment.setNotes("Applied from advance balance");
@@ -175,6 +199,8 @@ public class AdvanceService {
     @Transactional
     public void recordRefund(UUID societyId, UUID flatId, long amountPaise, String note, UUID adminId) {
         requirePositive(amountPaise);
+        // Two refunds at once must not both see the old balance: lock the flat, then read.
+        lockFlat(societyId, flatId);
         List<LedgerEntry> entries = ledgerEntryRepository
                 .findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(societyId, flatId, ACCOUNT);
         long available = sum(entries);
@@ -188,6 +214,12 @@ public class AdvanceService {
                 description, "REFUND", refundId, adminId);
         ledgerService.recordEntry(societyId, flatId, aptCode, "BANK", "CREDIT", amountPaise,
                 description, "REFUND", refundId, adminId);
+    }
+
+    private Flat lockFlat(UUID societyId, UUID flatId) {
+        return flatRepository.findByIdForUpdate(flatId)
+                .filter(f -> societyId.equals(f.getSocietyId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
     }
 
     private static void requirePositive(long amountPaise) {

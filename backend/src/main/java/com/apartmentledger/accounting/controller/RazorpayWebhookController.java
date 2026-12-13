@@ -63,9 +63,7 @@ public class RazorpayWebhookController {
             }
 
             if ("payment.failed".equals(event)) {
-                order.setStatus("FAILED");
-                paymentOrderRepository.save(order);
-                log.info("Marked order {} as FAILED for payment {}", rzpOrderId, rzpPaymentId);
+                paymentService.handleFailedPayment(rzpOrderId, rzpPaymentId);
                 return ResponseEntity.ok("OK");
             }
 

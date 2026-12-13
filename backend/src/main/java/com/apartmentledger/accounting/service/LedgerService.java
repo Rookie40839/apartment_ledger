@@ -36,6 +36,15 @@ public class LedgerService {
     public LedgerEntry recordEntry(UUID societyId, UUID flatId, String aptCode, String accountType,
             String entryType, Long amountPaise, String description,
             String referenceType, UUID referenceId, UUID createdBy) {
+        return recordEntry(societyId, flatId, aptCode, accountType, entryType, amountPaise, description,
+                referenceType, referenceId, createdBy, null);
+    }
+
+    /** As above, also stamping the Razorpay payment the entry came from (online advances). */
+    @Transactional
+    public LedgerEntry recordEntry(UUID societyId, UUID flatId, String aptCode, String accountType,
+            String entryType, Long amountPaise, String description,
+            String referenceType, UUID referenceId, UUID createdBy, String razorpayPaymentId) {
         if (amountPaise <= 0) {
             throw new BadRequestException("Ledger entry amount must be greater than zero");
         }
@@ -51,6 +60,7 @@ public class LedgerService {
         entry.setReferenceType(referenceType);
         entry.setReferenceId(referenceId);
         entry.setCreatedBy(createdBy);
+        entry.setRazorpayPaymentId(razorpayPaymentId);
 
         return ledgerEntryRepository.save(entry);
     }

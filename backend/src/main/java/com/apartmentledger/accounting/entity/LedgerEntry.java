@@ -44,6 +44,10 @@ public class LedgerEntry {
     @Column(name = "reference_id")
     private UUID referenceId;
 
+    /** Set on the advance pair held from an online payment: the idempotency key for Razorpay captures. */
+    @Column(name = "razorpay_payment_id", length = 200)
+    private String razorpayPaymentId;
+
     @Column(name = "reversal_of_id")
     private UUID reversalOfId;
 

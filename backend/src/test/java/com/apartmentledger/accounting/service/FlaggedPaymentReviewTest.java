@@ -84,7 +84,8 @@ class FlaggedPaymentReviewTest {
         when(residentRepository.findByFlatIdAndStatus(flatId, "ACTIVE")).thenReturn(List.of(resident));
 
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
-        AdvanceService advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository);
+        AdvanceService advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
+                AdvanceServiceTest.FakeLedger.flats(societyId));
         service = new PaymentService(paymentRepository, paymentOrderRepository, billRepository, ledgerService,
                 residentRepository, eventPublisher, advanceService, notificationService, adminRepository);
     }

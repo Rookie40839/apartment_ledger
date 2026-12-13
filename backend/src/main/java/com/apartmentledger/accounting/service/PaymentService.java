@@ -20,7 +20,8 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-import java.time.LocalDate;
+import com.apartmentledger.common.AppTime;
+
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -208,8 +209,10 @@ public class PaymentService {
             log.error("Unknown Razorpay order_id={} for captured payment_id={}", rzpOrderId, rzpPaymentId);
             return;
         }
+        // razorpay_payment_id is the only duplicate key: one order can be captured several times
+        // (UPI retries), and each capture is real money.
         if (paymentRepository.findByRazorpayPaymentId(rzpPaymentId).isPresent()
-                || advanceService.hasAdvanceFor("ADVANCE", order.getId())) {
+                || advanceService.hasAdvanceForPayment(rzpPaymentId)) {
             log.info("Duplicate webhook for razorpay_payment_id={}, skipping", rzpPaymentId);
             return;
         }
@@ -217,7 +220,7 @@ public class PaymentService {
         boolean currencyOk = "INR".equalsIgnoreCase(currency);
         if (currencyOk && amountPaise == order.getAmountPaise()) {
             recordPayment(order.getBillId(), java.math.BigDecimal.valueOf(amountPaise), "ONLINE", rzpPaymentId,
-                    LocalDate.now(), rzpOrderId, rzpPaymentId);
+                    AppTime.today(), rzpOrderId, rzpPaymentId);
             return;
         }
 
@@ -229,9 +232,9 @@ public class PaymentService {
                 : "currency " + currency + ", amount " + amountPaise;
         if (amountPaise > 0) {
             String aptCode = billRepository.findById(order.getBillId()).map(Bill::getAptCode).orElse(null);
-            advanceService.recordAdvance(order.getSocietyId(), order.getFlatId(), aptCode, amountPaise,
-                    "ADVANCE", order.getId(),
-                    "Online payment " + rzpPaymentId + " needs review (" + reason + "); held as credit", null);
+            advanceService.recordOnlineAdvance(order.getSocietyId(), order.getFlatId(), aptCode, amountPaise,
+                    order.getId(), rzpPaymentId,
+                    "Online payment " + rzpPaymentId + " needs review (" + reason + "); held as credit");
             publishPaymentReceived(order.getSocietyId(), order.getFlatId(), aptCode, amountPaise, rzpPaymentId, null);
         }
         order.setStatus("PAID");
@@ -239,6 +242,28 @@ public class PaymentService {
         notifyReviewers(order.getSocietyId(), "Payment needs review",
                 "Online payment " + rzpPaymentId + " for order " + rzpOrderId + " did not match the order ("
                         + reason + "). It is held as credit for the flat; please review.");
+    }
+
+    /**
+     * A signature-verified payment.failed webhook. Only an order still waiting for its first
+     * capture becomes FAILED: a failure that arrives after a capture (a retry that failed, or a
+     * late delivery) must not undo a PAID order.
+     */
+    @Transactional
+    public void handleFailedPayment(String rzpOrderId, String rzpPaymentId) {
+        PaymentOrder order = paymentOrderRepository.findByRazorpayOrderIdForUpdate(rzpOrderId).orElse(null);
+        if (order == null) {
+            log.error("Unknown Razorpay order_id={} for failed payment_id={}", rzpOrderId, rzpPaymentId);
+            return;
+        }
+        if (!"CREATED".equals(order.getStatus())) {
+            log.info("Ignoring payment.failed for order {} (payment {}): order is already {}",
+                    rzpOrderId, rzpPaymentId, order.getStatus());
+            return;
+        }
+        order.setStatus("FAILED");
+        paymentOrderRepository.save(order);
+        log.info("Marked order {} as FAILED for payment {}", rzpOrderId, rzpPaymentId);
     }
 
     /**
@@ -290,16 +315,18 @@ public class PaymentService {
         }
 
         if (excess > 0) {
-            UUID advanceRef = order != null ? order.getId() : null;
-            if (advanceService.hasAdvanceFor("ADVANCE", advanceRef)) {
-                log.info("Advance for order {} already recorded, skipping excess {}", rzpOrderId, excess);
-            } else {
+            String description = "Online payment " + rzpPaymentId + " exceeded dues; held as credit";
+            if (rzpPaymentId == null) {
                 advanceService.recordAdvance(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), excess,
-                        "ADVANCE", advanceRef,
-                        "Online payment " + rzpPaymentId + " exceeded dues; held as credit", null);
-                log.warn("Online payment {} exceeded dues on bill {} (status {}): {} paise held as advance",
-                        rzpPaymentId, bill.getId(), bill.getStatus(), excess);
+                        "ADVANCE", order != null ? order.getId() : null, description, null);
+            } else if (advanceService.hasAdvanceForPayment(rzpPaymentId)) {
+                log.info("Advance for razorpay_payment_id={} already recorded, skipping excess {}", rzpPaymentId, excess);
+            } else {
+                advanceService.recordOnlineAdvance(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), excess,
+                        order != null ? order.getId() : null, rzpPaymentId, description);
             }
+            log.warn("Online payment {} exceeded dues on bill {} (status {}): {} paise held as advance",
+                    rzpPaymentId, bill.getId(), bill.getStatus(), excess);
         }
 
         if (order != null) {
