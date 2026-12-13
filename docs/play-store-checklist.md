@@ -34,7 +34,7 @@ Apps that let users create an account must offer deletion **in the app and on th
 - [ ] **Privacy policy URL** (public page). Required because the app handles personal data.
 - [ ] Content rating questionnaire (IARC).
 - [ ] Target audience: adults only (not for children).
-- [ ] Ads declaration: no ads.
+- [ ] Ads declaration: **the listing must declare "Contains ads"**. The app shows house ads from our own backend (DS2: `GET /api/v1/ads`, managed by platform admins), labelled "AD", never on payment, receipt, registration, OTP or delete-account screens. No ad network or ad SDK is used, so no advertising ID is collected.
 - [ ] **Data safety form.** Answer from what the code actually does (verify each against the code before submitting):
 
 | Data | Collected | Why | Shared |

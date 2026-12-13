@@ -6,6 +6,7 @@ import '../../core/money.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import '../notifications/notifications_repository.dart';
+import '../../shared/ad_strip.dart';
 import 'dashboard_repository.dart';
 
 class ResidentDashboardScreen extends ConsumerWidget {
@@ -31,11 +32,13 @@ class ResidentDashboardScreen extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
+              const AdStrip(placement: AdPlacement.top, screen: 'HOME'),
               _DuesCard(paise: d.totalUnpaidAmount, onPay: () => context.go('/resident/dues')),
               const SizedBox(height: 12),
               _StatTile(Icons.support_agent, 'Open complaints', d.pendingComplaints, () => context.go('/resident/helpdesk')),
               _StatTile(Icons.event, 'Upcoming meetings', d.upcomingMeetings, () => context.go('/resident/community')),
               _StatTile(Icons.campaign, 'Active notices', d.unreadNotices, () => context.go('/resident/community')),
+              const AdStrip(placement: AdPlacement.bottom, screen: 'HOME'),
             ],
           ),
         ),

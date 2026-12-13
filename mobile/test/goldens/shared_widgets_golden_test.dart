@@ -1,4 +1,5 @@
 import 'package:apartment_ledger/core/role.dart';
+import 'package:apartment_ledger/features/ads/ads_repository.dart';
 import 'package:apartment_ledger/core/theme.dart';
 import 'package:apartment_ledger/shared/ad_strip.dart';
 import 'package:apartment_ledger/shared/amount_text.dart';
@@ -9,8 +10,14 @@ import 'package:apartment_ledger/shared/filter_chips.dart';
 import 'package:apartment_ledger/shared/hero_card.dart';
 import 'package:apartment_ledger/shared/segmented_tabs.dart';
 import 'package:apartment_ledger/shared/stat_tile.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+
+class _NoAds implements AdsRepository {
+  @override
+  Future<HouseAd?> fetch(String placement, String screen) async => null;
+}
 
 /// Light-theme goldens for each DS1 shared widget. Regenerate with:
 ///   flutter test --update-goldens test/goldens
@@ -145,15 +152,18 @@ void main() {
     await _golden(tester, 'dark_pill_fab', DarkPillFab(label: 'Raise new complaint', onPressed: () {}), size: const Size(400, 90));
   });
 
-  testWidgets('AdStrip takes no space until DS2 fills it', (tester) async {
+  testWidgets('AdStrip takes no space when there is no ad', (tester) async {
     await _golden(
       tester,
       'ad_strip_empty',
-      const Column(children: [
-        Card(child: SizedBox(height: 40, width: double.infinity)),
-        AdStrip(placement: AdPlacement.top),
-        Card(child: SizedBox(height: 40, width: double.infinity)),
-      ]),
+      ProviderScope(
+        overrides: [adsRepositoryProvider.overrideWithValue(_NoAds())],
+        child: const Column(children: [
+          Card(child: SizedBox(height: 40, width: double.infinity)),
+          AdStrip(placement: AdPlacement.top, screen: 'HOME'),
+          Card(child: SizedBox(height: 40, width: double.infinity)),
+        ]),
+      ),
       size: const Size(400, 140),
     );
     expect(tester.getSize(find.byType(AdStrip)), Size.zero);
