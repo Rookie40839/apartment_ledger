@@ -69,6 +69,10 @@ class FirebaseGateway implements PushGateway {
   @override
   Future<String?> token() async {
     try {
+      // The replacement register()/onRegistered yields a Firebase Installation
+      // ID, not the FCM registration token the backend's PushService sends to.
+      // Keep the token API until the server moves to installation IDs.
+      // ignore: deprecated_member_use
       return await FirebaseMessaging.instance.getToken();
     } catch (_) {
       return null;
@@ -76,6 +80,7 @@ class FirebaseGateway implements PushGateway {
   }
 
   @override
+  // ignore: deprecated_member_use
   Stream<String> get tokenRefreshes => FirebaseMessaging.instance.onTokenRefresh;
 
   @override
@@ -85,6 +90,7 @@ class FirebaseGateway implements PushGateway {
   Future<void> deleteToken() async {
     if (!_ready) return;
     try {
+      // ignore: deprecated_member_use
       await FirebaseMessaging.instance.deleteToken();
     } catch (_) {
       // Nothing to clean up if Firebase is unreachable.

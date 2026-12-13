@@ -4,7 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/providers.dart';
 import '../../core/theme.dart';
 
-/// Logo + title shared by the auth screens. Long-press the logo to change the server address.
+/// Logo + title shared by the auth screens. In a build without a fixed
+/// API_BASE_URL, long-press the logo to change the server address.
 class AuthHeader extends ConsumerWidget {
   const AuthHeader({super.key, required this.subtitle});
   final String subtitle;
@@ -13,7 +14,7 @@ class AuthHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Column(children: [
       GestureDetector(
-        onLongPress: () => _editServer(context, ref),
+        onLongPress: ref.read(apiConfigProvider).allowsOverride ? () => _editServer(context, ref) : null,
         child: Container(
           width: 64,
           height: 64,

@@ -1,3 +1,4 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/auth/session_provider.dart';
 
@@ -10,4 +11,4 @@ class FixedSession extends SessionNotifier {
   Future<Session?> build() async => Session(role: role, userType: 'X', societyId: 's1', userId: 'u1');
 }
 
-final sessionOverride = (AppRole role) => sessionProvider.overrideWith(() => FixedSession(role));
+Override sessionOverride(AppRole role) => sessionProvider.overrideWith(() => FixedSession(role));
