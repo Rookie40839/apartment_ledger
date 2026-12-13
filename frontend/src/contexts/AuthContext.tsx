@@ -61,7 +61,7 @@ const stateFrom = (t: TokenResponse): AuthState => ({
  */
 const serverLogout = async () => {
   const call = (token: string | null) =>
-    axios.post('/api/v1/auth/logout', null, {
+    axios.post('/api/v1/auth/logout', {}, {
       headers: { 'X-Client': 'web', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     });
   try {

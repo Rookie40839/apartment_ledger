@@ -70,6 +70,11 @@ class WebRefreshCookieIT extends PostgresRedisIT {
         return header.substring(header.indexOf('=') + 1, header.indexOf(';'));
     }
 
+    /** What the web client sends for a cookie call: an empty JSON object. */
+    private static MockHttpServletRequestBuilder webPost(String url) {
+        return post(url).contentType(MediaType.APPLICATION_JSON).content("{}");
+    }
+
     private JsonNode body(MockHttpServletResponse res) throws Exception {
         return json.readTree(res.getContentAsString());
     }
@@ -106,7 +111,7 @@ class WebRefreshCookieIT extends PostgresRedisIT {
     void refreshThroughTheCookieRotatesIt() throws Exception {
         String first = cookieValue(login(adminEmail(), true));
 
-        MockHttpServletResponse res = mockMvc.perform(post("/api/v1/auth/refresh")
+        MockHttpServletResponse res = mockMvc.perform(webPost("/api/v1/auth/refresh")
                 .header("X-Client", "web").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                 .cookie(new Cookie("al_refresh", first))).andReturn().getResponse();
         assertEquals(200, res.getStatus());
@@ -116,7 +121,7 @@ class WebRefreshCookieIT extends PostgresRedisIT {
         assertFalse(second.equals(first), "the cookie is rotated");
 
         // The old cookie was revoked by the rotation.
-        int reuse = mockMvc.perform(post("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+        int reuse = mockMvc.perform(webPost("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                 .cookie(new Cookie("al_refresh", first))).andReturn().getResponse().getStatus();
         assertEquals(401, reuse);
     }
@@ -125,24 +130,24 @@ class WebRefreshCookieIT extends PostgresRedisIT {
     void cookieRefreshFromAnotherOriginOrWithoutOneIsForbidden() throws Exception {
         String cookie = cookieValue(login(adminEmail(), true));
 
-        int wrong = mockMvc.perform(post("/api/v1/auth/refresh").header("X-Client", "web")
+        int wrong = mockMvc.perform(webPost("/api/v1/auth/refresh").header("X-Client", "web")
                 .header(HttpHeaders.ORIGIN, "https://evil.example").cookie(new Cookie("al_refresh", cookie)))
                 .andReturn().getResponse().getStatus();
         assertEquals(403, wrong);
 
-        int missing = mockMvc.perform(post("/api/v1/auth/refresh").header("X-Client", "web")
+        int missing = mockMvc.perform(webPost("/api/v1/auth/refresh").header("X-Client", "web")
                 .cookie(new Cookie("al_refresh", cookie))).andReturn().getResponse().getStatus();
         assertEquals(403, missing);
 
         // Neither attempt used up the token: the right origin still works.
-        int ok = mockMvc.perform(post("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+        int ok = mockMvc.perform(webPost("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                 .cookie(new Cookie("al_refresh", cookie))).andReturn().getResponse().getStatus();
         assertEquals(200, ok);
     }
 
     @Test
     void noBodyAndNoCookieIsABadRequest() throws Exception {
-        int status = mockMvc.perform(post("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN))
+        int status = mockMvc.perform(webPost("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN))
                 .andReturn().getResponse().getStatus();
         assertEquals(400, status);
     }
@@ -154,14 +159,14 @@ class WebRefreshCookieIT extends PostgresRedisIT {
         String access = body(in).get("accessToken").asText();
 
         // Logout needs the access token (it always did); the refresh token comes from the cookie.
-        MockHttpServletResponse out = mockMvc.perform(post("/api/v1/auth/logout").header("X-Client", "web")
+        MockHttpServletResponse out = mockMvc.perform(webPost("/api/v1/auth/logout").header("X-Client", "web")
                 .header(HttpHeaders.AUTHORIZATION, "Bearer " + access)
                 .header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN).cookie(new Cookie("al_refresh", cookie)))
                 .andReturn().getResponse();
         assertEquals(200, out.getStatus());
         assertTrue(out.getHeader(HttpHeaders.SET_COOKIE).contains("Max-Age=0"));
 
-        int after = mockMvc.perform(post("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
+        int after = mockMvc.perform(webPost("/api/v1/auth/refresh").header(HttpHeaders.ORIGIN, ALLOWED_ORIGIN)
                 .cookie(new Cookie("al_refresh", cookie))).andReturn().getResponse().getStatus();
         assertEquals(401, after);
     }

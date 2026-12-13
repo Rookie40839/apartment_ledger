@@ -44,7 +44,8 @@ let refreshing: Promise<TokenResponse> | null = null;
 export const refreshSession = (): Promise<TokenResponse> => {
   if (!refreshing) {
     refreshing = axios
-      .post<TokenResponse>('/api/v1/auth/refresh', null, { headers: { 'X-Client': 'web' } })
+      // An empty JSON body: the token comes from the cookie. (A null body would go out as a form.)
+      .post<TokenResponse>('/api/v1/auth/refresh', {}, { headers: { 'X-Client': 'web' } })
       .then((res) => {
         setAccessToken(res.data.accessToken);
         return res.data;
