@@ -55,6 +55,9 @@ class BillingAccountingRulesTest {
 
     @Mock private BillRepository billRepository;
     @Mock private BillingConfigRepository billingConfigRepository;
+    @Mock private com.apartmentledger.auth.repository.AdminRepository adminRepository;
+    @Mock private com.apartmentledger.operations.service.NotificationService notificationService;
+    @Mock private com.apartmentledger.operations.service.NotificationDispatchLog dispatchLog;
     @Mock private FlatBillingConfigRepository flatBillingConfigRepository;
     @Mock private FlatRepository flatRepository;
     @Mock private ResidentRepository residentRepository;
@@ -134,7 +137,8 @@ class BillingAccountingRulesTest {
         billingService = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
                 flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository, eventPublisher);
         scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
-                societyRepository, transactionTemplate, lateFeeWaiverRepository);
+                societyRepository, transactionTemplate, lateFeeWaiverRepository, adminRepository, notificationService,
+                dispatchLog);
     }
 
     private Bill generateOverdueBill() {

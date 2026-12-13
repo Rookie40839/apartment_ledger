@@ -27,4 +27,15 @@ public class ExpenseCategory {
 
     @Column(name = "is_default", nullable = false)
     private Boolean isDefault = false;
+
+    // EX-004, filled in for the category list (not stored): this IST month's spend against the budget.
+    @Transient
+    private Long spentThisMonthPaise;
+
+    /** Null when the category has no budget. */
+    @Transient
+    private Integer budgetUsedPercent;
+
+    @Transient
+    private Boolean overBudget;
 }

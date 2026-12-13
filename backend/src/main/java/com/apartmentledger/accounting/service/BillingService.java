@@ -137,7 +137,9 @@ public class BillingService {
                     aptCode,
                     savedBill.getTotalPaise(),
                     request.getBillingMonth().toString(),
-                    savedBill.getId()
+                    savedBill.getId(),
+                    "MAINTENANCE",
+                    savedBill.getDescription()
                 ));
             });
 
@@ -146,6 +148,55 @@ public class BillingService {
         }).collect(Collectors.toList());
 
         return new GenerateBillsResponse(createdCount.get(), skippedCount.get(), generatedBills);
+    }
+
+    /**
+     * MB-004: a one-off charge to one flat, as its own bill (bill_type SPECIAL_CHARGE):
+     * Dr ACCOUNTS_RECEIVABLE / Cr SPECIAL_CHARGE. Like a maintenance bill, any credit the flat
+     * holds is spent on it, and its active residents are told.
+     */
+    @com.apartmentledger.common.audit.Auditable(module = "ACCOUNTING", action = "CREATE_SPECIAL_CHARGE")
+    @Transactional
+    public Bill createSpecialCharge(UUID societyId, com.apartmentledger.accounting.dto.SpecialChargeRequest request, UUID adminId) {
+        Flat flat = flatRepository.findById(request.flatId())
+                .filter(f -> societyId.equals(f.getSocietyId()))
+                .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
+        if (request.dueDate().isBefore(com.apartmentledger.common.AppTime.today())) {
+            throw new BadRequestException("The due date cannot be in the past");
+        }
+        String title = request.title().trim();
+        List<Resident> activeResidents = residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE");
+        String aptCode = activeResidents.stream().map(Resident::getAptCode).findFirst()
+                .or(() -> residentRepository.findByFlatId(flat.getId()).stream().map(Resident::getAptCode).findFirst())
+                .orElse("UNASSIGNED");
+
+        Bill bill = new Bill();
+        bill.setSocietyId(societyId);
+        bill.setFlatId(flat.getId());
+        bill.setAptCode(aptCode);
+        bill.setBillType("SPECIAL_CHARGE");
+        bill.setBillingMonth(request.dueDate().withDayOfMonth(1));
+        bill.setBaseAmountPaise(request.amountPaise());
+        bill.setTotalPaise(request.amountPaise());
+        bill.setDueDate(request.dueDate());
+        bill.setDescription(title);
+        bill.setCreatedBy(adminId);
+        Bill saved = billRepository.save(bill);
+
+        String entry = "Special charge: " + title;
+        ledgerService.recordEntry(societyId, flat.getId(), aptCode, "ACCOUNTS_RECEIVABLE", "DEBIT",
+                request.amountPaise(), entry, "BILL", saved.getId(), adminId);
+        ledgerService.recordEntry(societyId, flat.getId(), aptCode, "SPECIAL_CHARGE", "CREDIT",
+                request.amountPaise(), entry, "BILL", saved.getId(), adminId);
+
+        advanceService.applyAdvanceToBill(societyId, saved.getId(), adminId);
+
+        for (Resident resident : activeResidents) {
+            eventPublisher.publishEvent(new com.apartmentledger.accounting.event.BillGeneratedEvent(
+                    societyId, resident.getId(), resident.getEmail(), aptCode, saved.getTotalPaise(),
+                    saved.getBillingMonth().toString(), saved.getId(), "SPECIAL_CHARGE", title));
+        }
+        return saved;
     }
 
     @Transactional
@@ -170,7 +221,10 @@ public class BillingService {
         bill.setVoidAt(ZonedDateTime.now());
         billRepository.save(bill);
 
-        // Reverse the original ledger entries (exact opposite of generateBills)
+        // Reverse the original ledger entries (exact opposite of how the bill was raised)
+        boolean special = "SPECIAL_CHARGE".equals(bill.getBillType());
+        String incomeAccount = special ? "SPECIAL_CHARGE" : "MAINTENANCE_INCOME";
+        String what = special ? "special charge" : "maintenance bill";
         ledgerService.recordEntry(
                 bill.getSocietyId(),
                 bill.getFlatId(),
@@ -178,7 +232,7 @@ public class BillingService {
                 "ACCOUNTS_RECEIVABLE",
                 "CREDIT", // REVERSAL OF DEBIT
                 bill.getBaseAmountPaise(),
-                "Reversal of voided maintenance bill. Reason: " + voidReason,
+                "Reversal of voided " + what + ". Reason: " + voidReason,
                 "BILL_VOID",
                 bill.getId(),
                 adminId
@@ -187,10 +241,10 @@ public class BillingService {
                 bill.getSocietyId(),
                 bill.getFlatId(),
                 bill.getAptCode(),
-                "MAINTENANCE_INCOME",
+                incomeAccount,
                 "DEBIT", // REVERSAL OF CREDIT
                 bill.getBaseAmountPaise(),
-                "Reversal of voided maintenance bill. Reason: " + voidReason,
+                "Reversal of voided " + what + ". Reason: " + voidReason,
                 "BILL_VOID",
                 bill.getId(),
                 adminId

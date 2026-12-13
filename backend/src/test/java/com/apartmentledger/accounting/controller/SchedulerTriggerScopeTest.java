@@ -52,6 +52,9 @@ import static org.mockito.Mockito.*;
 class SchedulerTriggerScopeTest {
 
     @Mock private BillRepository billRepository;
+    @Mock private com.apartmentledger.auth.repository.AdminRepository adminRepository;
+    @Mock private com.apartmentledger.operations.service.NotificationService notificationService;
+    @Mock private com.apartmentledger.operations.service.NotificationDispatchLog dispatchLog;
     @Mock private BillingConfigRepository billingConfigRepository;
     @Mock private LedgerEntryRepository ledgerEntryRepository;
     @Mock private SocietyRepository societyRepository;
@@ -105,7 +108,8 @@ class SchedulerTriggerScopeTest {
 
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
         AccountingScheduler scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService,
-                ledgerEntryRepository, societyRepository, transactionTemplate, lateFeeWaiverRepository);
+                ledgerEntryRepository, societyRepository, transactionTemplate, lateFeeWaiverRepository,
+                adminRepository, notificationService, dispatchLog);
         RecurringExpenseService recurring = new RecurringExpenseService(templateRepository, expenseRepository,
                 ledgerService, societyRepository, transactionTemplate);
         ReflectionTestUtils.setField(controller, "accountingScheduler", scheduler);

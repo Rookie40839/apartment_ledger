@@ -7,7 +7,12 @@ import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
+import com.apartmentledger.accounting.dto.TrialBalanceResponse;
+import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Society;
+import com.apartmentledger.auth.repository.AdminRepository;
+import com.apartmentledger.operations.service.NotificationDispatchLog;
+import com.apartmentledger.operations.service.NotificationService;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.config.rls.TenantContext;
@@ -34,6 +39,11 @@ public class AccountingScheduler {
     private final SocietyRepository societyRepository;
     private final TransactionTemplate transactionTemplate;
     private final LateFeeWaiverRepository lateFeeWaiverRepository;
+    private final AdminRepository adminRepository;
+    private final NotificationService notificationService;
+    private final NotificationDispatchLog dispatchLog;
+
+    static final List<String> ALERT_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
     // Runs every day at 2:00 AM IST
     @Scheduled(cron = "0 0 2 * * ?", zone = AppTime.ZONE_ID)
@@ -48,6 +58,9 @@ public class AccountingScheduler {
             TenantContext.setTenantId(societyId.toString());
             try {
                 processLateFeesForSociety(societyId);
+                checkTrialBalance(societyId);
+            } catch (RuntimeException e) {
+                log.error("Nightly accounting job failed for society {}", societyId, e);
             } finally {
                 TenantContext.clear();
             }
@@ -130,6 +143,35 @@ public class AccountingScheduler {
                 }
             }
         });
+    }
+
+    /**
+     * LD-006: the books must balance. If total debits and credits differ, tell every active
+     * ADMIN and SUPER_ADMIN, once per day (notification_dispatch).
+     */
+    public void checkTrialBalance(UUID societyId) {
+        LocalDate today = AppTime.today();
+        transactionTemplate.executeWithoutResult(status -> {
+            TrialBalanceResponse tb = ledgerService.generateTrialBalance(societyId);
+            long difference = tb.getTotalDebits() - tb.getTotalCredits();
+            if (difference == 0) {
+                return;
+            }
+            log.error("Trial balance does not balance for society {}: debits {} credits {}", societyId,
+                    tb.getTotalDebits(), tb.getTotalCredits());
+            String body = String.format("Total debits (Rs. %s) and credits (Rs. %s) differ by Rs. %s. "
+                            + "Check the ledger and the latest manual journals.",
+                    rupees(tb.getTotalDebits()), rupees(tb.getTotalCredits()), rupees(Math.abs(difference)));
+            for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ALERT_ROLES)) {
+                if (!dispatchLog.claim(societyId, "TRIAL_BALANCE_ALERT", societyId, admin.getId(), today)) continue;
+                notificationService.sendNotification(societyId, admin.getId(), "ADMIN", "TRIAL_BALANCE_ALERT",
+                        "The books do not balance", body, "/admin/ledger", admin.getEmail());
+            }
+        });
+    }
+
+    private static String rupees(long paise) {
+        return String.format("%d.%02d", paise / 100, paise % 100);
     }
 
     /**
