@@ -1,31 +1,26 @@
 import React from 'react';
-import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { AdBanner } from '../components/AdBanner';
-import { NotificationBell } from '../components/NotificationBell';
+import { AppShell, type ShellNavItem } from '../components/AppShell';
 import { canApproveRegistrations, canManageCommunity, canWriteAccounts, isPlatformAdmin } from '../services/permissions';
 
 type Show = 'all' | 'admin' | 'accounts' | 'approve' | 'platform';
-interface NavItem {
-  to: string;
-  label: string;
+interface NavItem extends ShellNavItem {
   show: Show;
-  icon: string[];
 }
 
 // WB3: each page shows only for roles the server lets in (see services/permissions.ts).
 const NAV: NavItem[] = [
-  { to: '/admin/dashboard', label: "Dashboard", show: 'all', icon: ["M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"] },
-  { to: '/admin/flats', label: "Flats", show: 'admin', icon: ["M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"] },
+  { to: '/admin/dashboard', label: "Dashboard", tab: "Home", show: 'all', icon: ["M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6"] },
+  { to: "/admin/flats", label: "Flats", tab: "Residents", show: 'admin', icon: ["M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"] },
   { to: '/admin/invites', label: "Invites", show: 'admin', icon: ["M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"] },
   { to: '/admin/approvals', label: "Approvals", show: 'approve', icon: ["M12 4.354a4 4 0 110 5.292M15 21H3v-1a6 6 0 0112 0v1zm0 0h6v-1a6 6 0 00-9-5.197M13 7a4 4 0 11-8 0 4 4 0 018 0z"] },
   { to: '/admin/billing/generate', label: "Generate Bills", show: 'accounts', icon: ["M12 6v6m0 0v6m0-6h6m-6 0H6"] },
-  { to: '/admin/billing/manage', label: "Bills", show: 'all', icon: ["M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"] },
+  { to: '/admin/billing/manage', label: "Bills", tab: "Billing", show: 'all', icon: ["M9 7h6m0 10v-3m-3 3h.01M9 17h.01M9 14h.01M12 14h.01M15 11h.01M12 11h.01M9 11h.01M7 21h10a2 2 0 002-2V5a2 2 0 00-2-2H7a2 2 0 00-2 2v14a2 2 0 002 2z"] },
   { to: '/admin/accounting/payments/record', label: "Record Payment", show: 'accounts', icon: ["M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"] },
   { to: '/admin/accounting/adjustments', label: "Payments & Adjustments", show: 'all', icon: ["M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"] },
-  { to: '/admin/ledger', label: "Society Ledger", show: 'all', icon: ["M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"] },
+  { to: '/admin/ledger', label: "Society Ledger", tab: "Ledger", show: 'all', icon: ["M3 10h18M7 15h1m4 0h1m-7 4h12a3 3 0 003-3V8a3 3 0 00-3-3H6a3 3 0 00-3 3v8a3 3 0 003 3z"] },
   { to: '/admin/accounting/expenses', label: "Expenses", show: 'all', icon: ["M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M12 8V7m0 1v8m0 0v1m0-1c-1.11 0-2.08-.402-2.599-1M21 12a9 9 0 11-18 0 9 9 0 0118 0z"] },
-  { to: '/admin/accounting/reports', label: "Reports", show: 'all', icon: ["M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"] },
+  { to: "/admin/accounting/reports", label: "Reports", tab: "Reports", show: 'all', icon: ["M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"] },
   { to: '/admin/community', label: "Community", show: 'all', icon: ["M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z"] },
   { to: '/admin/helpdesk', label: "Helpdesk", show: 'all', icon: ["M18.364 5.636l-3.536 3.536m0 5.656l3.536 3.536M9.172 9.172L5.636 5.636m3.536 9.192l-3.536 3.536M21 12a9 9 0 11-18 0 9 9 0 0118 0zm-5 0a4 4 0 11-8 0 4 4 0 018 0z"] },
   { to: '/admin/documents', label: "Documents", show: 'admin', icon: ["M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"] },
@@ -37,87 +32,29 @@ const NAV: NavItem[] = [
 ];
 
 export const AdminLayout: React.FC = () => {
-  const { logout, role, roles } = useAuth();
+  const { role, roles } = useAuth();
   const allowed = (show: Show) =>
     show === 'all' ||
     (show === 'admin' && canManageCommunity(role)) ||
     (show === 'accounts' && canWriteAccounts(role)) ||
     (show === 'approve' && canApproveRegistrations(role)) ||
     (show === 'platform' && isPlatformAdmin(roles));
-  const navigate = useNavigate();
-
-  // NavLink's isActive replaces the old hardcoded <Link> styling, which always
-  // painted the Dashboard item as active and every other item as inactive
-  // regardless of the current route.
-  const navLinkClass = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center px-3 py-2 rounded-lg transition-colors ${
-      isActive
-        ? 'bg-[var(--color-primary-800)] text-white'
-        : 'text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)]'
-    }`;
-
-  const handleLogout = () => {
-    logout();
-    navigate('/login');
-  };
+  const nav = NAV.filter((item) => allowed(item.show));
+  // WB4: the phone tab bar, as in the Canva admin screens (Home, Residents, Billing, Ledger, Helpdesk).
+  const tabPaths = ['/admin/dashboard', canManageCommunity(role) ? '/admin/flats' : '/admin/accounting/reports', '/admin/billing/manage', '/admin/ledger', '/admin/helpdesk'];
+  const tabs = tabPaths.map((p) => nav.find((n) => n.to === p)).filter((n): n is NavItem => !!n);
+  const roleLabel = (role ?? '').replace('_', ' ');
 
   return (
-    <div className="min-h-screen bg-[var(--color-neutral-50)] flex">
-      {/* Sidebar Navigation */}
-      <aside className="w-64 bg-[var(--color-primary-900)] text-white flex flex-col">
-        <div className="p-4 flex items-center gap-3 border-b border-[var(--color-primary-800)]">
-          <div className="w-8 h-8 rounded-lg bg-gradient-to-tr from-[var(--color-accent-500)] to-[var(--color-accent-400)] flex items-center justify-center shadow-lg">
-            <span className="font-bold text-white text-sm">AL</span>
-          </div>
-          <div>
-            <h1 className="font-bold tracking-wide">Admin Portal</h1>
-            <p className="text-xs text-[var(--color-primary-300)]">{role}{role === 'AUDITOR' ? ' (read only)' : ''}</p>
-          </div>
-        </div>
-        
-        <nav className="flex-1 p-4 space-y-1 overflow-y-auto" aria-label="Admin">
-          {NAV.filter((item) => allowed(item.show)).map((item) => (
-            <NavLink key={item.to} to={item.to} className={navLinkClass}>
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
-                {item.icon.map((d) => <path key={d} strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d={d} />)}
-              </svg>
-              {item.label}
-            </NavLink>
-          ))}
-        </nav>
-
-        <div className="p-4 border-t border-[var(--color-primary-800)]">
-          <button 
-            onClick={handleLogout}
-            className="flex items-center w-full px-3 py-2 text-[var(--color-primary-200)] hover:text-white hover:bg-[var(--color-primary-800)] rounded-lg transition-colors"
-          >
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 mr-3 opacity-80" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1" />
-            </svg>
-            Sign Out
-          </button>
-        </div>
-      </aside>
-
-      {/* Main Content */}
-      <main className="flex-1 flex flex-col min-w-0 overflow-hidden">
-        {/* Top Header */}
-        <header className="h-16 bg-white border-b border-[var(--color-neutral-200)] flex items-center justify-end px-6 shrink-0">
-          <div className="flex items-center gap-4">
-            <NotificationBell />
-            <div className="w-8 h-8 rounded-full bg-[var(--color-primary-100)] text-[var(--color-primary-700)] flex items-center justify-center font-bold text-sm">
-              AD
-            </div>
-          </div>
-        </header>
-
-        {/* Scrollable Content Area */}
-        <div className="flex-1 overflow-auto p-6">
-          <AdBanner />
-          <Outlet />
-          <AdBanner />
-        </div>
-      </main>
-    </div>
+    <AppShell
+      nav={nav}
+      tabs={tabs}
+      subtitle={role === 'AUDITOR' ? 'Admin portal · read only' : 'Admin portal'}
+      pill={() => (
+        <span className="hidden sm:inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-forest)] text-white font-mono text-[11px] tracking-wider" title={role === 'AUDITOR' ? 'Read only' : undefined}>
+          {roleLabel}{role === 'AUDITOR' ? ' · READ ONLY' : ''}
+        </span>
+      )}
+    />
   );
 };

@@ -9,19 +9,20 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className = '', variant = 'primary', size = 'md', isLoading = false, children, disabled, ...props }, ref) => {
     
-    const baseStyles = "inline-flex items-center justify-center font-medium rounded-lg transition-colors focus:outline-none focus:ring-2 focus:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
+    const baseStyles = "inline-flex items-center justify-center gap-1.5 font-semibold rounded-[var(--radius-button)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
     
     const variants = {
-      primary: "bg-[var(--color-primary-600)] text-white hover:bg-[var(--color-primary-700)] focus:ring-[var(--color-primary-500)]",
-      secondary: "bg-[var(--color-primary-100)] text-[var(--color-primary-900)] hover:bg-[var(--color-primary-200)] focus:ring-[var(--color-primary-500)]",
-      danger: "bg-red-600 text-white hover:bg-red-700 focus:ring-red-500",
-      ghost: "bg-transparent text-[var(--color-neutral-600)] hover:bg-[var(--color-neutral-100)] focus:ring-[var(--color-neutral-500)]"
+      primary: "bg-[var(--color-action)] text-white hover:bg-[var(--color-forest)] focus-visible:ring-[var(--color-action)]",
+      secondary: "bg-[var(--color-surface)] text-[var(--color-forest)] border border-[var(--color-border)] hover:bg-[var(--color-action-soft)] focus-visible:ring-[var(--color-action)]",
+      danger: "bg-[var(--color-danger)] text-white hover:bg-[var(--color-overdue)] focus-visible:ring-[var(--color-danger)]",
+      ghost: "bg-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-action-soft)] hover:text-[var(--color-forest)] focus-visible:ring-[var(--color-action)]"
     };
 
     const sizes = {
-      sm: "px-3 py-1.5 text-sm",
-      md: "px-4 py-2 text-base",
-      lg: "px-6 py-3 text-lg"
+      sm: "px-3 h-9 text-sm",
+      // 48 px: the token's button height, and a comfortable tap target on a phone.
+      md: "px-5 h-12 text-[15px]",
+      lg: "px-6 h-14 text-base"
     };
 
     return (

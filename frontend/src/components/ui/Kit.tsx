@@ -6,18 +6,18 @@ import { inputCls } from './styles';
 /** WB3: the small pieces every admin and community page repeats. */
 
 export const Panel: React.FC<{ title: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }> = ({ title, actions, children }) => (
-  <section className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-    <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] bg-[var(--color-neutral-50)] flex flex-wrap gap-3 justify-between items-center">
-      <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">{title}</h2>
+  <section className="bg-[var(--color-surface)] rounded-[var(--radius-card)] border border-[var(--color-border)] overflow-hidden">
+    <div className="px-4 sm:px-6 py-4 border-b border-[var(--color-border)] flex flex-wrap gap-3 justify-between items-center">
+      <h2 className="text-lg font-bold text-[var(--color-text)]">{title}</h2>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
-    <div className="p-6 space-y-4">{children}</div>
+    <div className="p-4 sm:p-6 space-y-4">{children}</div>
   </section>
 );
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (t: T) => void; tabs: ReadonlyArray<readonly [T, string]> }) {
   return (
-    <div className="flex flex-wrap p-1 bg-[var(--color-neutral-100)] rounded-lg w-fit gap-1" role="tablist">
+    <div className="flex flex-wrap p-1 bg-[var(--color-page)] border border-[var(--color-border)] rounded-[var(--radius-button)] w-fit gap-1" role="tablist">
       {tabs.map(([key, label]) => (
         <button
           key={key}
@@ -25,7 +25,7 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
           aria-selected={value === key}
           onClick={() => onChange(key)}
           className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
-            value === key ? 'bg-white text-[var(--color-primary-600)] shadow-sm' : 'text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)]'
+            value === key ? 'bg-[var(--color-surface)] text-[var(--color-forest)] font-semibold shadow-sm' : 'text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)]'
           }`}
         >
           {label}
@@ -37,13 +37,13 @@ export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; on
 
 export const Alert: React.FC<{ kind?: 'error' | 'success' | 'info' | 'warning'; children: React.ReactNode }> = ({ kind = 'error', children }) => {
   const cls = {
-    error: 'bg-red-50 text-red-800 border-red-200',
-    success: 'bg-green-50 text-green-800 border-green-200',
+    error: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)] border-[#F2C9C4]',
+    success: 'bg-[var(--color-action-soft)] text-[var(--color-forest)] border-[#B3D4C2]',
     info: 'bg-blue-50 text-blue-800 border-blue-200',
-    warning: 'bg-yellow-50 text-yellow-800 border-yellow-200',
+    warning: 'bg-[var(--color-warning-soft)] text-[#6B5A1E] border-[var(--color-warning)]',
   }[kind];
   return (
-    <div className={`p-3 text-sm rounded-lg border ${cls}`} role={kind === 'error' ? 'alert' : 'status'}>
+    <div className={`p-3 text-sm rounded-[var(--radius-input)] border ${cls}`} role={kind === 'error' ? 'alert' : 'status'}>
       {children}
     </div>
   );
@@ -56,7 +56,7 @@ export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => 
 export const Loading: React.FC = () => <Empty>Loading...</Empty>;
 
 export const Th: React.FC<{ children?: React.ReactNode; right?: boolean }> = ({ children, right }) => (
-  <th className={`pb-3 pr-3 font-medium ${right ? 'text-right' : ''}`}>{children}</th>
+  <th className={`pb-3 pr-3 font-mono text-[11px] font-medium uppercase tracking-wider ${right ? 'text-right' : ''}`}>{children}</th>
 );
 export const Td: React.FC<{ children?: React.ReactNode; right?: boolean; mono?: boolean; className?: string }> = ({ children, right, mono, className = '' }) => (
   <td className={`py-3 pr-3 ${right ? 'text-right' : ''} ${mono ? 'font-mono text-xs' : ''} ${className}`}>{children}</td>
@@ -75,9 +75,9 @@ export const Table: React.FC<{ head: React.ReactNode; children: React.ReactNode 
 
 export const Pill: React.FC<{ children: React.ReactNode; tone?: 'green' | 'yellow' | 'red' | 'grey' | 'blue' }> = ({ children, tone = 'grey' }) => {
   const cls = {
-    green: 'bg-green-100 text-green-700',
-    yellow: 'bg-yellow-100 text-yellow-700',
-    red: 'bg-red-100 text-red-700',
+    green: 'bg-[var(--color-action-soft)] text-[var(--color-forest)]',
+    yellow: 'bg-[var(--color-warning-soft)] text-[#6B5A1E]',
+    red: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]',
     grey: 'bg-[var(--color-neutral-100)] text-[var(--color-neutral-600)]',
     blue: 'bg-blue-100 text-blue-700',
   }[tone];

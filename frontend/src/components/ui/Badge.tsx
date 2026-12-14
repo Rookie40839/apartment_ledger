@@ -9,14 +9,11 @@ interface BadgeProps {
 export const Badge: React.FC<BadgeProps> = ({ children, variant = 'primary', className = '' }) => {
   const variants = {
     primary: 'bg-[var(--color-primary-100)] text-[var(--color-primary-800)]',
-    success: 'bg-[var(--color-accent-100)] text-[var(--color-accent-800)]',
-    warning: 'bg-yellow-100 text-yellow-800',
-    danger: 'bg-red-100 text-red-800',
+    success: 'bg-[var(--color-action-soft)] text-[var(--color-forest)]',
+    warning: 'bg-[var(--color-warning-soft)] text-[#6B5A1E]',
+    danger: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]',
     neutral: 'bg-[var(--color-neutral-100)] text-[var(--color-neutral-800)]'
   };
-
-  // Note: we might need to add --color-accent-100 and --color-accent-800 to our index.css
-  // For now using Tailwind's default emerald-100/emerald-800 equivalents if custom ones aren't defined.
 
   return (
     <span className={`inline-flex items-center px-2.5 py-0.5 rounded-full text-xs font-medium ${variants[variant]} ${className}`}>

@@ -7,6 +7,7 @@ import { useLoad } from '../hooks/useLoad';
 import api from '../services/api';
 import { apiMessage } from '../services/errors';
 import { webRouteFor } from '../services/notificationLinks';
+import { PushOptIn } from '../components/PushOptIn';
 
 /** WB3: every notification, a page at a time, with mark-read and mark-all-read. */
 
@@ -62,6 +63,8 @@ export const Notifications: React.FC = () => {
 
   const p = data.data;
   return (
+    <div className="space-y-4">
+    <PushOptIn />
     <Panel
       title="Notifications"
       actions={p && p.unreadCount > 0 ? <Button size="sm" variant="secondary" isLoading={busy} onClick={markAll}>Mark all as read ({p.unreadCount})</Button> : undefined}
@@ -74,7 +77,7 @@ export const Notifications: React.FC = () => {
               const read = n.read ?? n.isRead;
               return (
                 <li key={n.id}>
-                  <button onClick={() => open(n)} className={`w-full text-left py-3 px-2 rounded hover:bg-[var(--color-neutral-50)] ${read ? '' : 'bg-blue-50/50'}`}>
+                  <button onClick={() => open(n)} className={`w-full text-left py-3 px-2 rounded hover:bg-[var(--color-neutral-50)] ${read ? '' : 'bg-[var(--color-action-soft)]/60'}`}>
                     <div className="flex justify-between gap-3">
                       <p className={`text-sm ${read ? 'text-[var(--color-neutral-700)]' : 'font-semibold text-[var(--color-neutral-900)]'}`}>{n.title}</p>
                       {!read && <Pill tone="blue">New</Pill>}
@@ -96,5 +99,6 @@ export const Notifications: React.FC = () => {
         </>
       )}
     </Panel>
+    </div>
   );
 };

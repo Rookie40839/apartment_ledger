@@ -1,7 +1,7 @@
 # Android and web parity
 
 One row per feature. **Android** is the Flutter app in `mobile/`, **Web** is the React app in
-`frontend/`. Status as of 14 Dec 2026 (WB3). Legend: ✅ done, 🟡 partly, ❌ missing.
+`frontend/`. Status as of 15 Dec 2026 (WB4). Legend: ✅ done, 🟡 partly, ❌ missing.
 
 Sources: the gap table in *ApartmentLedger website plan for iOS and PC users*, the FT1 to FT6
 and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
@@ -78,8 +78,9 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Invites | ✅ | ✅ | |
 | Audit log | ✅ | ✅ | WB3: module, action and date filters, paged 50 at a time |
 | Notifications list | ✅ | ✅ | WB3: paged list, mark one or all read, links open the matching web page |
-| Push notifications | ✅ FCM | ❌ | WB4 (web push, iPhone after Add to Home Screen) |
-| House ads (DS2) | ✅ | 🟡 | Web shows a placeholder strip. WB4 |
-| Canva look (DS1 to DS4) | ✅ | ❌ | WB4 |
-| Installable app (PWA) | n/a | ❌ | WB4 |
+| Push notifications | ✅ FCM | 🟡 | WB4: FCM web push built (permission only after a tap, token to /devices as platform web, iPhone only from the Home Screen app). Not tried end to end: needs the Firebase web app settings and VAPID key (DP0), so retest on staging in DP2 (15 Dec 2026) |
+| House ads (DS2) | ✅ | ✅ | WB4: GET /ads on the same screens as Android; none on payment, receipt, sign-in, registration or account pages |
+| Canva look (DS1 to DS4) | ✅ | ✅ | WB4: theme generated from docs/design/tokens.json; sidebar on wide screens, menu and tab bar on phones |
+| Installable app (PWA) | n/a | ✅ | WB4: manifest, icons, service worker (shell only, never /api), new-version bar, iPhone Add to Home Screen hint |
+| Public site (privacy, terms, refund, delete account) | n/a | ✅ | WB4: static pages in site/, served at <domain> by DP1 |
 | Content Security Policy | n/a | ✅ | WB2: meta tag in the built index.html; `deploy/csp.caddy` for the Caddy header (DP1 imports it) |

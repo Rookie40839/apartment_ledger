@@ -29,6 +29,9 @@ export function cspDirectives({ firebaseAuthDomain, forMeta = false } = {}) {
       'https://identitytoolkit.googleapis.com',
       'https://securetoken.googleapis.com',
       'https://www.google.com/recaptcha/',
+      // WB4 web push: Firebase installations and the FCM token registration
+      'https://firebaseinstallations.googleapis.com',
+      'https://fcmregistrations.googleapis.com',
       // Presigned uploads of documents and complaint photos go straight to S3 (Mumbai)
       'https://*.s3.ap-south-1.amazonaws.com',
       'https://s3.ap-south-1.amazonaws.com',

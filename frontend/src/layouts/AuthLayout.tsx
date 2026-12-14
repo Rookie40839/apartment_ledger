@@ -1,32 +1,35 @@
 import React from 'react';
 import { Outlet } from 'react-router-dom';
+import { PwaBanners } from '../components/PwaBanners';
 
-export const AuthLayout: React.FC = () => {
-  return (
-    <div className="min-h-screen bg-gradient-to-br from-[var(--color-primary-50)] via-white to-[var(--color-neutral-50)] flex items-center justify-center p-4">
-      {/* Background Decorative Elements */}
-      <div className="absolute top-0 left-0 w-full h-full overflow-hidden pointer-events-none">
-        <div className="absolute -top-24 -left-24 w-96 h-96 rounded-full bg-[var(--color-primary-200)] opacity-20 blur-3xl"></div>
-        <div className="absolute top-1/2 right-0 w-64 h-64 rounded-full bg-[var(--color-accent-400)] opacity-10 blur-3xl"></div>
+/**
+ * WB4: the Canva sign-in look. A forest hero with the name and the line from the Android app, then
+ * the form on a white card. Side by side on wide screens, stacked on phones.
+ */
+export const AuthLayout: React.FC = () => (
+  <div className="min-h-screen bg-[var(--color-page)] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
+    <section
+      className="relative overflow-hidden bg-[var(--color-forest)] text-white px-6 pt-[calc(env(safe-area-inset-top)+2rem)] pb-10 lg:pb-0 lg:flex lg:flex-col lg:justify-center lg:px-14 rounded-b-[28px] lg:rounded-none"
+      aria-label="ApartmentLedger"
+    >
+      {/* Layered ledger cards, the Canva hero motif */}
+      <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-10 w-72 h-52 rotate-[-14deg]">
+        <div className="absolute inset-0 rounded-[28px] border border-white/15 bg-white/[0.04]" />
+        <div className="absolute inset-0 translate-x-5 translate-y-5 rounded-[28px] border border-white/12 bg-white/[0.04]" />
+        <div className="absolute inset-0 translate-x-10 translate-y-10 rounded-[28px] border border-white/10 bg-white/[0.03]" />
       </div>
+      <span className="relative inline-grid place-items-center w-11 h-11 rounded-[12px] bg-white/12 border border-white/20 font-bold">AL</span>
+      <h1 className="relative mt-5 text-[32px] lg:text-[44px] font-bold tracking-tight leading-tight">ApartmentLedger</h1>
+      <p className="relative mt-2 max-w-sm text-white/75 text-[15px] lg:text-lg">Society accounts, dues and community, in one ledger.</p>
+    </section>
 
-      <div className="w-full max-w-md relative z-10">
-        {/* Logo Area */}
-        <div className="text-center mb-8">
-          <div className="inline-flex items-center justify-center w-16 h-16 rounded-2xl bg-gradient-to-tr from-[var(--color-primary-600)] to-[var(--color-primary-400)] shadow-lg shadow-[var(--color-primary-300)] mb-4">
-            <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" className="w-8 h-8 text-white">
-              <path fillRule="evenodd" d="M3 6a3 3 0 013-3h12a3 3 0 013 3v12a3 3 0 01-3 3H6a3 3 0 01-3-3V6zm14.25 6a.75.75 0 01-.75.75h-2.25v2.25a.75.75 0 01-1.5 0v-2.25H10.5v2.25a.75.75 0 01-1.5 0v-2.25H6.75a.75.75 0 010-1.5h2.25V9.75a.75.75 0 011.5 0v2.25h2.25V9.75a.75.75 0 011.5 0v2.25h2.25a.75.75 0 01.75.75z" clipRule="evenodd" />
-            </svg>
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight text-[var(--color-neutral-900)]">ApartmentLedger</h1>
-          <p className="text-[var(--color-neutral-500)] mt-2 font-medium">Accounting-First Society Management</p>
-        </div>
-
-        {/* Form Container */}
-        <div className="bg-white/80 backdrop-blur-xl border border-white/40 shadow-2xl rounded-3xl p-8">
+    <main className="px-4 py-8 lg:py-16 flex justify-center lg:items-center">
+      <div className="w-full max-w-md">
+        <PwaBanners />
+        <div className="bg-[var(--color-surface)] border border-[var(--color-border)] rounded-[var(--radius-dialog)] p-6 sm:p-8">
           <Outlet />
         </div>
       </div>
-    </div>
-  );
-};
+    </main>
+  </div>
+);

@@ -25,17 +25,18 @@ export const Modal: React.FC<ModalProps> = ({ isOpen, onClose, title, children }
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
       {/* Backdrop */}
       <div 
-        className="fixed inset-0 bg-black/40 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-[var(--color-ink)]/50 transition-opacity"
         onClick={onClose}
       ></div>
 
       {/* Modal Panel */}
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-md p-6 animate-in fade-in zoom-in-95 duration-200">
+      <div role="dialog" aria-modal="true" aria-label={title} className="relative bg-[var(--color-surface)] rounded-[var(--radius-dialog)] shadow-2xl w-full max-w-md max-h-[90vh] overflow-y-auto p-6">
         {title && (
           <div className="flex justify-between items-center mb-4">
-            <h3 className="text-xl font-semibold text-[var(--color-neutral-900)]">{title}</h3>
-            <button 
+            <h3 className="text-xl font-bold text-[var(--color-text)]">{title}</h3>
+            <button
               onClick={onClose}
+              aria-label="Close"
               className="text-[var(--color-neutral-400)] hover:text-[var(--color-neutral-600)] transition-colors"
             >
               <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">

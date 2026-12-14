@@ -1,0 +1,44 @@
+/* Public site (WB4). Colours from docs/design/tokens.json; system fonts so the site loads nothing else. */
+:root { --forest:#1F473A; --forest-dark:#14382C; --action:#1B8562; --action-soft:#E3EFE8; --page:#EDF2EE; --surface:#fff;
+  --border:#DFE5E1; --text:#1A2622; --muted:#626C66; --warning-soft:#FFF4DA; --warning:#D9C27A; }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin:0; font-family: Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color:var(--text); background:var(--page); line-height:1.6; }
+a { color: var(--action); }
+a:focus-visible, button:focus-visible { outline: 2px solid var(--action); outline-offset: 2px; }
+.wrap { max-width: 64rem; margin: 0 auto; padding: 0 1.25rem; }
+header.top { background: var(--surface); border-bottom: 1px solid var(--border); position: sticky; top: 0; z-index: 5; }
+header.top .wrap { display:flex; align-items:center; gap:1rem; min-height:4rem; flex-wrap:wrap; }
+.brand { display:flex; align-items:center; gap:.6rem; font-weight:700; font-size:1.05rem; color:var(--text); text-decoration:none; }
+.brand .mark { width:2.25rem; height:2.25rem; border-radius:10px; background:var(--forest); color:#fff; display:grid; place-items:center; font-size:.85rem; }
+nav.main { margin-left:auto; display:flex; gap:.25rem; flex-wrap:wrap; }
+nav.main a { color:var(--muted); text-decoration:none; padding:.4rem .7rem; border-radius:10px; font-size:.95rem; }
+nav.main a:hover, nav.main a[aria-current=page] { color:var(--forest); background:var(--action-soft); }
+.btn { display:inline-flex; align-items:center; justify-content:center; height:3rem; padding:0 1.25rem; border-radius:12px; font-weight:600; text-decoration:none; }
+.btn.primary { background:var(--action); color:#fff; } .btn.primary:hover { background:var(--forest); }
+.btn.ghost { background:rgba(255,255,255,.12); color:#fff; border:1px solid rgba(255,255,255,.25); }
+.hero { background: var(--forest); color:#fff; overflow:hidden; position:relative; }
+.hero .wrap { padding-top:4rem; padding-bottom:4rem; position:relative; }
+.hero h1 { font-size: clamp(2rem, 5vw, 3.25rem); line-height:1.1; margin:.5rem 0 1rem; letter-spacing:-.02em; max-width: 18ch; }
+.hero p { color: rgba(255,255,255,.8); font-size:1.15rem; max-width: 36rem; margin:0 0 2rem; }
+.hero .actions { display:flex; gap:.75rem; flex-wrap:wrap; }
+.hero .cards { position:absolute; right:-6rem; top:-3rem; width:26rem; height:18rem; transform:rotate(-14deg); pointer-events:none; }
+.hero .cards span { position:absolute; inset:0; border:1px solid rgba(255,255,255,.14); border-radius:28px; background:rgba(255,255,255,.04); }
+.hero .cards span:nth-child(2) { transform:translate(1.5rem,1.5rem); } .hero .cards span:nth-child(3) { transform:translate(3rem,3rem); }
+.eyebrow { font-family: "JetBrains Mono", ui-monospace, Consolas, monospace; font-size:.72rem; letter-spacing:.14em; text-transform:uppercase; color:var(--muted); }
+.hero .eyebrow { color: rgba(255,255,255,.7); }
+main { padding: 3rem 0 4rem; }
+section + section { margin-top: 3rem; }
+h2 { font-size:1.5rem; letter-spacing:-.01em; margin: 0 0 1rem; }
+.grid { display:grid; gap:1rem; grid-template-columns: repeat(auto-fit, minmax(15rem, 1fr)); }
+.card { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding:1.25rem 1.25rem 1rem; }
+.card h3 { margin:.25rem 0 .4rem; font-size:1.05rem; }
+.card p, .card ul { margin:0 0 .5rem; color:var(--muted); }
+.doc { background:var(--surface); border:1px solid var(--border); border-radius:16px; padding: 1.5rem clamp(1.25rem, 4vw, 2.5rem); max-width: 46rem; }
+.doc h1 { font-size: 1.75rem; margin: 0 0 .5rem; letter-spacing:-.01em; }
+.doc h2 { font-size: 1.15rem; margin: 1.75rem 0 .5rem; }
+.note { background:var(--warning-soft); border:1px solid var(--warning); border-radius:10px; padding:.6rem .9rem; font-size:.92rem; }
+footer { border-top:1px solid var(--border); background:var(--surface); color:var(--muted); font-size:.9rem; }
+footer .wrap { padding-top:1.5rem; padding-bottom:2rem; display:flex; flex-wrap:wrap; gap:.5rem 1.25rem; align-items:center; }
+footer a { color: var(--muted); }
+@media (max-width: 40rem) { nav.main { margin-left:0; width:100%; padding-bottom:.5rem; } .hero .cards { display:none; } }
