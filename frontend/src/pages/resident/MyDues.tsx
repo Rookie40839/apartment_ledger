@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 import { useRazorpay } from 'react-razorpay';
 
 export const MyDues: React.FC = () => {
@@ -13,14 +14,10 @@ export const MyDues: React.FC = () => {
   useEffect(() => {
     const fetchMyBills = async () => {
       try {
-        const url = flatId ? `/api/v1/resident/accounting/bills/flat/${flatId}` : '/api/v1/resident/accounting/bills/flat';
-        const response = await fetch(url, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        if (!response.ok) throw new Error('Failed to fetch your bills');
-        const data = await response.json();
+        const url = flatId ? `/resident/accounting/bills/flat/${flatId}` : '/resident/accounting/bills/flat';
+        const data = (await api.get(url).catch(() => {
+          throw new Error('Failed to fetch your bills');
+        })).data;
         setBills(data);
       } catch (err: any) {
         setError(err.message);
@@ -52,23 +49,14 @@ export const MyDues: React.FC = () => {
 
     try {
       // 1. Create order on backend
-      const orderResponse = await fetch('/api/v1/resident/accounting/payments/create-order', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          billId: pendingBill.id,
-          amount: pendingBill.totalPaise - pendingBill.amountPaidPaise
-        })
+      const orderResponse = await api.post('/resident/accounting/payments/create-order', {
+        billId: pendingBill.id,
+        amount: pendingBill.totalPaise - pendingBill.amountPaidPaise
+      }).catch(() => {
+        throw new Error('Failed to initialize payment');
       });
 
-      if (!orderResponse.ok) {
-        throw new Error('Failed to initialize payment');
-      }
-
-      const orderData = await orderResponse.json();
+      const orderData = orderResponse.data;
 
       // 2. Open Razorpay Checkout
       const options = {

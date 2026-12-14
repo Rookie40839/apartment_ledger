@@ -1,10 +1,9 @@
 import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 import { Megaphone, Users, MessageCircle } from 'lucide-react';
 
 export const ResidentCommunity: React.FC = () => {
   const [activeTab, setActiveTab] = useState('notices');
-  const { token } = useAuth();
   
   // Notice Board state
   const [notices, setNotices] = useState<any[]>([]);
@@ -24,24 +23,24 @@ export const ResidentCommunity: React.FC = () => {
   const fetchNotices = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/community/notices', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setNotices(await res.json());
+      const res = await api.get('/community/notices');
+      setNotices(res.data);
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
   const fetchDiscussions = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/community/discussions', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setDiscussions(await res.json());
+      const res = await api.get('/community/discussions');
+      setDiscussions(res.data);
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 
   const fetchMeetings = async () => {
     setLoading(true);
     try {
-      const res = await fetch('/api/v1/community/meetings', { headers: { 'Authorization': `Bearer ${token}` } });
-      if (res.ok) setMeetings(await res.json());
+      const res = await api.get('/community/meetings');
+      setMeetings(res.data);
     } catch (e) { console.error(e); } finally { setLoading(false); }
   };
 

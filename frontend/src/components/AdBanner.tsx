@@ -1,8 +1,8 @@
 import React from 'react';
+import { useAuth } from '../contexts/AuthContext';
 
 export const AdBanner: React.FC = () => {
-  // Read role from local storage to check if auditor. In a real app, might come from context.
-  const role = localStorage.getItem('role');
+  const { role } = useAuth();
   
   if (role === 'AUDITOR') {
     return null; // Auditors don't see ads

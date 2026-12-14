@@ -1,8 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 
 export const SocietyLedger: React.FC = () => {
-  const { societyId, token } = useAuth();
+  const { societyId } = useAuth();
   const [trialBalance, setTrialBalance] = useState<any>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -10,13 +11,9 @@ export const SocietyLedger: React.FC = () => {
   useEffect(() => {
     const fetchTrialBalance = async () => {
       try {
-        const response = await fetch(`/api/v1/admin/accounting/ledger/trial-balance`, {
-          headers: {
-            'Authorization': `Bearer ${token}`
-          }
-        });
-        if (!response.ok) throw new Error('Failed to fetch trial balance');
-        const data = await response.json();
+        const data = (await api.get('/admin/accounting/ledger/trial-balance').catch(() => {
+          throw new Error('Failed to fetch trial balance');
+        })).data;
         setTrialBalance(data);
       } catch (err: any) {
         setError(err.message);

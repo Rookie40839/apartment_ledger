@@ -1,5 +1,13 @@
-import React, { createContext, useContext, useState, useEffect } from 'react';
-import api from '../services/api';
+import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import axios from 'axios';
+import {
+  getAccessToken,
+  LEGACY_STORAGE_KEYS,
+  refreshSession,
+  setAccessToken,
+  setOnSessionExpired,
+  type TokenResponse,
+} from '../services/api';
 
 interface AuthState {
   isAuthenticated: boolean;
@@ -12,97 +20,108 @@ interface AuthState {
 }
 
 interface AuthContextType extends AuthState {
-  login: (tokens: { accessToken: string, refreshToken: string, role: string, userType: string, societyId: string, flatId?: string }) => void;
+  login: (tokens: TokenResponse) => void;
   logout: () => void;
 }
+
+const signedOut: AuthState = {
+  isAuthenticated: false,
+  role: null,
+  userType: null,
+  societyId: null,
+  flatId: null,
+  token: null,
+  loading: false,
+};
+
+/** The flat_id claim of a resident's access token, if any. */
+const flatIdOf = (jwt: string): string | null => {
+  try {
+    const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
+    const claims = JSON.parse(atob(payload)) as { flat_id?: string };
+    return claims.flat_id ?? null;
+  } catch {
+    return null;
+  }
+};
+
+const stateFrom = (t: TokenResponse): AuthState => ({
+  isAuthenticated: true,
+  role: t.role,
+  userType: t.userType,
+  societyId: t.societyId,
+  flatId: flatIdOf(t.accessToken),
+  token: t.accessToken,
+  loading: false,
+});
+
+/**
+ * Logout needs a valid access token. Plain axios (not the api client) so a failed call cannot
+ * sign the user back in through the retry path; on 401 it renews once and tries again.
+ */
+const serverLogout = async () => {
+  const call = (token: string | null) =>
+    axios.post('/api/v1/auth/logout', {}, {
+      headers: { 'X-Client': 'web', ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    });
+  try {
+    await call(getAccessToken());
+  } catch (e) {
+    if (axios.isAxiosError(e) && e.response?.status === 401) {
+      try {
+        const t = await refreshSession();
+        await call(t.accessToken);
+      } catch {
+        // No session left to end.
+      }
+    }
+  }
+};
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
 export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [authState, setAuthState] = useState<AuthState>({
-    isAuthenticated: false,
-    role: null,
-    userType: null,
-    societyId: null,
-    flatId: null,
-    token: null,
-    loading: true,
-  });
+  const [authState, setAuthState] = useState<AuthState>({ ...signedOut, loading: true });
 
-  useEffect(() => {
-    const token = localStorage.getItem('accessToken');
-    const role = localStorage.getItem('role');
-    const userType = localStorage.getItem('userType');
-    const societyId = localStorage.getItem('societyId');
-    const flatId = localStorage.getItem('flatId');
-    
-    if (token) {
-      setAuthState({
-        isAuthenticated: true,
-        role,
-        userType,
-        societyId,
-        flatId,
-        token,
-        loading: false,
-      });
-    } else {
-      setAuthState(prev => ({ ...prev, loading: false }));
-    }
+  const clear = useCallback(() => {
+    setAccessToken(null);
+    setAuthState(signedOut);
   }, []);
 
-  const login = (tokens: { accessToken: string, refreshToken: string, role: string, userType: string, societyId: string, flatId?: string }) => {
-    localStorage.setItem('accessToken', tokens.accessToken);
-    localStorage.setItem('refreshToken', tokens.refreshToken);
-    localStorage.setItem('role', tokens.role);
-    localStorage.setItem('userType', tokens.userType);
-    localStorage.setItem('societyId', tokens.societyId);
-    if (tokens.flatId) {
-      localStorage.setItem('flatId', tokens.flatId);
-    }
+  useEffect(() => {
+    // WB1: tokens are never kept in browser storage any more; drop what older builds left behind.
+    LEGACY_STORAGE_KEYS.forEach((k) => localStorage.removeItem(k));
+    setOnSessionExpired(clear);
 
-    setAuthState({
-      isAuthenticated: true,
-      role: tokens.role,
-      userType: tokens.userType,
-      societyId: tokens.societyId,
-      flatId: tokens.flatId || null,
-      token: tokens.accessToken,
-      loading: false,
-    });
+    // A page load has no access token: ask for one with the refresh cookie, if there is one.
+    let cancelled = false;
+    refreshSession()
+      .then((t) => {
+        if (!cancelled) setAuthState(stateFrom(t));
+      })
+      .catch(() => {
+        if (!cancelled) setAuthState(signedOut);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [clear]);
+
+  const login = (tokens: TokenResponse) => {
+    setAccessToken(tokens.accessToken);
+    setAuthState(stateFrom(tokens));
   };
 
   const logout = () => {
-    const refreshToken = localStorage.getItem('refreshToken');
-    if (refreshToken) {
-      // Best effort logout API call
-      api.post('/auth/logout', { refreshToken }).catch(() => {});
-    }
-    localStorage.removeItem('accessToken');
-    localStorage.removeItem('refreshToken');
-    localStorage.removeItem('role');
-    localStorage.removeItem('userType');
-    localStorage.removeItem('societyId');
-    localStorage.removeItem('flatId');
-    
-    setAuthState({
-      isAuthenticated: false,
-      role: null,
-      userType: null,
-      societyId: null,
-      flatId: null,
-      token: null,
-      loading: false,
-    });
+    setAuthState(signedOut);
+    // The server reads the refresh token from the cookie, revokes it and clears the cookie.
+    serverLogout().finally(() => setAccessToken(null));
   };
 
-  return (
-    <AuthContext.Provider value={{ ...authState, login, logout }}>
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={{ ...authState, login, logout }}>{children}</AuthContext.Provider>;
 };
 
+// eslint-disable-next-line react-refresh/only-export-components
 export const useAuth = () => {
   const context = useContext(AuthContext);
   if (context === undefined) {

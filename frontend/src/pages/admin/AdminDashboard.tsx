@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import axios from 'axios';
+import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import {
@@ -44,9 +44,7 @@ export const AdminDashboard: React.FC = () => {
   useEffect(() => {
     const fetchDashboardData = async () => {
       try {
-        const response = await axios.get('/api/v1/dashboard/admin', {
-          headers: { Authorization: `Bearer ${token}` }
-        });
+        const response = await api.get('/dashboard/admin');
         setData(response.data);
       } catch (err) {
         console.error('Failed to fetch dashboard data', err);

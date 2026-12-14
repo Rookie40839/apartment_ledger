@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 
 export const GenerateBills: React.FC = () => {
-  const { societyId, token } = useAuth();
+  const { societyId } = useAuth();
   const [billingMonth, setBillingMonth] = useState('');
   const [description, setDescription] = useState('Monthly Maintenance Bill');
   const [loading, setLoading] = useState(false);
@@ -16,24 +17,15 @@ export const GenerateBills: React.FC = () => {
     setError('');
 
     try {
-      const response = await fetch('/api/v1/admin/accounting/bills/generate', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          societyId,
-          billingMonth: `${billingMonth}-01`,
-          description
-        })
+      const response = await api.post('/admin/accounting/bills/generate', {
+        societyId,
+        billingMonth: `${billingMonth}-01`,
+        description
+      }).catch(() => {
+        throw new Error('Failed to generate bills');
       });
 
-      if (!response.ok) {
-        throw new Error('Failed to generate bills');
-      }
-
-      const data = await response.json();
+      const data = response.data;
       setMessage(`Successfully generated ${data.created} bills (${data.skippedExisting} skipped) for ${billingMonth}.`);
     } catch (err: any) {
       setError(err.message || 'An error occurred while generating bills.');

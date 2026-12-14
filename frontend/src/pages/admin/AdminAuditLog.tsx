@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 import { Search, Filter, ShieldAlert } from 'lucide-react';
 
 export const AdminAuditLog: React.FC = () => {
@@ -12,13 +13,9 @@ export const AdminAuditLog: React.FC = () => {
     const fetchLogs = async () => {
       setLoading(true);
       try {
-        const url = societyId ? `/api/v1/admin/audit/${societyId}` : '/api/v1/admin/audit';
-        const res = await fetch(url, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          setLogs(await res.json());
-        }
+        const url = societyId ? `/admin/audit/${societyId}` : '/admin/audit';
+        const res = await api.get(url);
+        setLogs(res.data);
       } catch (e) {
         console.error(e);
       } finally {

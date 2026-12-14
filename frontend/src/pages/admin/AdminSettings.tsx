@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
+import api from '../../services/api';
 
 export const AdminSettings: React.FC = () => {
   const { token, societyId: authSocietyId } = useAuth();
@@ -20,12 +21,10 @@ export const AdminSettings: React.FC = () => {
       setSocietyId(authSocietyId || '');
 
       try {
-        const url = authSocietyId ? `/api/v1/admin/settings/billing/${authSocietyId}` : '/api/v1/admin/settings/billing';
-        const res = await fetch(url, {
-          headers: { 'Authorization': `Bearer ${token}` }
-        });
-        if (res.ok) {
-          const data = await res.json();
+        const url = authSocietyId ? `/admin/settings/billing/${authSocietyId}` : '/admin/settings/billing';
+        const res = await api.get(url);
+        {
+          const data = res.data;
           setConfig({
             defaultMaintenancePaise: data.defaultMaintenancePaise || 0,
             dueDayOfMonth: data.dueDayOfMonth || 10,
@@ -44,20 +43,11 @@ export const AdminSettings: React.FC = () => {
     setLoading(true);
     setSuccess('');
     try {
-      const res = await fetch('/api/v1/admin/settings/billing', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'Authorization': `Bearer ${token}`
-        },
-        body: JSON.stringify({
-          societyId,
-          ...config
-        })
+      await api.post('/admin/settings/billing', {
+        societyId,
+        ...config
       });
-      if (res.ok) {
-        setSuccess('Settings saved successfully!');
-      }
+      setSuccess('Settings saved successfully!');
     } catch (e) {
       console.error(e);
     } finally {
