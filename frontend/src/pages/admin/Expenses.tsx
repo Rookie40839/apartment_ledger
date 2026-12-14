@@ -4,14 +4,15 @@ import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
+import { canWriteAccounts } from '../../services/permissions';
+import { toPaise } from '../../services/money';
+import { Budgets, OverBudgetBanner, RecurringExpenses, type BudgetCategory } from './ExpensePlanning';
 
-interface ExpenseCategory {
-  id: string;
-  name: string;
-}
+type ExpenseCategory = BudgetCategory;
 
 export const Expenses: React.FC = () => {
-  const { societyId } = useAuth();
+  const { societyId, role } = useAuth();
+  const write = canWriteAccounts(role);
   const [expenses, setExpenses] = useState<any[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
   const [loading, setLoading] = useState(true);
@@ -72,11 +73,17 @@ export const Expenses: React.FC = () => {
         setSubmitting(false);
         return;
       }
+      const amountPaise = toPaise(formData.amount);
+      if (amountPaise === null || amountPaise <= 0) {
+        alert('Enter an amount in rupees, like 1500 or 1500.50');
+        setSubmitting(false);
+        return;
+      }
       const payload = {
         societyId,
         categoryId: formData.categoryId,
         expenseDate: formData.expenseDate,
-        amountPaise: Math.round(parseFloat(formData.amount) * 100),
+        amountPaise,
         vendor: formData.vendor,
         description: formData.description,
         invoiceFileName: formData.invoiceFileName
@@ -87,6 +94,7 @@ export const Expenses: React.FC = () => {
       });
       
       await fetchExpenses();
+      await fetchCategories();
       setIsModalOpen(false);
       setFormData({ ...formData, amount: '', vendor: '', description: '', invoiceFileName: '' });
     } catch (err: any) {
@@ -97,10 +105,12 @@ export const Expenses: React.FC = () => {
   };
 
   return (
+    <div className="space-y-6">
+    <OverBudgetBanner categories={categories} />
     <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
       <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
         <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Society Expenses</h2>
-        <Button onClick={() => setIsModalOpen(true)}>Add Expense</Button>
+        {write && <Button onClick={() => setIsModalOpen(true)}>Add Expense</Button>}
       </div>
 
       <div className="p-6">
@@ -177,8 +187,8 @@ export const Expenses: React.FC = () => {
           <div>
             <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Amount (₹)</label>
             <Input
-              type="number"
-              step="0.01"
+              type="text"
+              inputMode="decimal"
               required
               placeholder="e.g. 1500.00"
               value={formData.amount}
@@ -219,6 +229,9 @@ export const Expenses: React.FC = () => {
           </div>
         </form>
       </Modal>
+    </div>
+    {categories.length > 0 && <Budgets categories={categories} write={write} onSaved={fetchCategories} />}
+    <RecurringExpenses categories={categories} write={write} />
     </div>
   );
 };

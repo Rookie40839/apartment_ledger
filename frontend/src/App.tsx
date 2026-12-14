@@ -1,6 +1,7 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Landing } from './pages/Landing';
-import { ProtectedRoute } from './components/ProtectedRoute';
+import { ProtectedRoute, RoleGate } from './components/ProtectedRoute';
+import { canManageCommunity, canWriteAccounts, isPlatformAdmin } from './services/permissions';
 import { AuthLayout } from './layouts/AuthLayout';
 import { AdminLayout } from './layouts/AdminLayout';
 import { ResidentLayout } from './layouts/ResidentLayout';
@@ -24,11 +25,14 @@ import { AccountingReports } from './pages/admin/AccountingReports';
 import { AdminHelpdesk } from './pages/admin/AdminHelpdesk';
 import { AdminDocuments } from './pages/admin/AdminDocuments';
 import { ResidentComplaints } from './pages/resident/ResidentComplaints';
-import { ResidentCommunity } from './pages/resident/ResidentCommunity';
 import { ResidentDocuments } from './pages/resident/ResidentDocuments';
 
 import { AdminDashboard } from './pages/admin/AdminDashboard';
-import { AdminCommunity } from './pages/admin/AdminCommunity';
+import { Community } from './pages/Community';
+import { Notifications } from './pages/Notifications';
+import { MoneyDesk } from './pages/admin/MoneyDesk';
+import { Approvals } from './pages/admin/Approvals';
+import { PlatformSocieties } from './pages/admin/PlatformSocieties';
 import { AdminSettings } from './pages/admin/AdminSettings';
 import { AdminAuditLog } from './pages/admin/AdminAuditLog';
 import { ResidentDashboard } from './pages/resident/ResidentDashboard';
@@ -51,21 +55,31 @@ function App() {
         <Route element={<ProtectedRoute allowedRoles={['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR']} />}>
           <Route element={<AdminLayout />}>
             <Route path="/admin/dashboard" element={<AdminDashboard />} />
-            <Route path="/admin/flats" element={<FlatManagement />} />
-            <Route path="/admin/invites" element={<InviteManagement />} />
-            <Route path="/admin/billing/generate" element={<GenerateBills />} />
+            <Route element={<RoleGate allow={(role) => canManageCommunity(role)} />}>
+              <Route path="/admin/flats" element={<FlatManagement />} />
+              <Route path="/admin/invites" element={<InviteManagement />} />
+              <Route path="/admin/approvals" element={<Approvals />} />
+              <Route path="/admin/documents" element={<AdminDocuments />} />
+            </Route>
+            <Route element={<RoleGate allow={(role) => canWriteAccounts(role)} />}>
+              <Route path="/admin/billing/generate" element={<GenerateBills />} />
+              <Route path="/admin/accounting/payments/record" element={<RecordPayment />} />
+            </Route>
+            <Route element={<RoleGate allow={(_role, roles) => isPlatformAdmin(roles)} />}>
+              <Route path="/admin/platform" element={<PlatformSocieties />} />
+            </Route>
             <Route path="/admin/billing/manage" element={<ManageBills />} />
             <Route path="/admin/ledger" element={<SocietyLedger />} />
             <Route path="/admin/accounting/expenses" element={<Expenses />} />
-            <Route path="/admin/accounting/payments/record" element={<RecordPayment />} />
             <Route path="/admin/accounting/reports" element={<AccountingReports />} />
-            <Route path="/admin/community" element={<AdminCommunity />} />
+            <Route path="/admin/community" element={<Community />} />
             <Route path="/admin/settings" element={<AdminSettings />} />
             <Route path="/admin/audit" element={<AdminAuditLog />} />
             <Route path="/admin/helpdesk" element={<AdminHelpdesk />} />
             <Route path="/admin/helpdesk/:complaintId" element={<AdminHelpdesk />} />
-            <Route path="/admin/documents" element={<AdminDocuments />} />
             <Route path="/admin/profile" element={<Profile />} />
+            <Route path="/admin/accounting/adjustments" element={<MoneyDesk />} />
+            <Route path="/admin/notifications" element={<Notifications />} />
           </Route>
         </Route>
 
@@ -78,7 +92,9 @@ function App() {
             <Route path="/resident/profile" element={<Profile />} />
             <Route path="/resident/documents" element={<ResidentDocuments />} />
             <Route path="/resident/complaints" element={<ResidentComplaints />} />
-            <Route path="/resident/community" element={<ResidentCommunity />} />
+            <Route path="/resident/complaints/:complaintId" element={<ResidentComplaints />} />
+            <Route path="/resident/community" element={<Community />} />
+            <Route path="/resident/notifications" element={<Notifications />} />
           </Route>
         </Route>
 

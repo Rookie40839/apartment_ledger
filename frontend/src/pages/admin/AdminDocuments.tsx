@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
+import { useAuth } from '../../contexts/AuthContext';
+import { canManageCommunity } from '../../services/permissions';
 import { uploadFileToS3 } from '../../services/s3Service';
 
 interface Document {
@@ -12,6 +14,8 @@ interface Document {
 }
 
 export const AdminDocuments = () => {
+  const { role } = useAuth();
+  const canUpload = canManageCommunity(role);
   const [documents, setDocuments] = useState<Document[]>([]);
   const [loading, setLoading] = useState(true);
   
@@ -77,7 +81,7 @@ export const AdminDocuments = () => {
         </div>
       </div>
 
-      <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] p-6 mb-8">
+      {canUpload && <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] p-6 mb-8">
         <h2 className="text-lg font-medium text-[var(--color-neutral-900)] mb-4">Upload Document</h2>
         <form onSubmit={handleUpload} className="flex gap-4 items-end">
           <div className="flex-1">
@@ -120,7 +124,7 @@ export const AdminDocuments = () => {
             {uploading ? 'Uploading...' : 'Upload'}
           </button>
         </form>
-      </div>
+      </div>}
 
       <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
         <div className="overflow-x-auto">

@@ -1,9 +1,16 @@
 import React, { useState, useEffect } from 'react';
+import { Button } from '../../components/ui/Button';
+import { ReasonDialog } from '../../components/ui/Kit';
 import { useAuth } from '../../contexts/AuthContext';
+import { orThrowMessage } from '../../hooks/useLoad';
 import api from '../../services/api';
+import { canWriteAccounts } from '../../services/permissions';
 
 export const ManageBills: React.FC = () => {
-  const { societyId } = useAuth();
+  const { societyId, role } = useAuth();
+  const write = canWriteAccounts(role);
+  const [action, setAction] = useState<{ kind: 'void' | 'waive'; bill: any } | null>(null);
+  const [notice, setNotice] = useState('');
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -40,6 +47,24 @@ export const ManageBills: React.FC = () => {
           </div>
         )}
 
+        {notice && (
+          <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg" role="status">{notice}</div>
+        )}
+        <ReasonDialog
+          open={!!action}
+          title={action?.kind === 'void' ? `Void bill for ${action?.bill.aptCode}` : `Waive late fee for ${action?.bill.aptCode}`}
+          confirmText={action?.kind === 'void' ? 'Void bill' : 'Waive late fee'}
+          danger={action?.kind === 'void'}
+          onClose={() => setAction(null)}
+          onConfirm={async (reason) => {
+            const id = action!.bill.id;
+            const path = action!.kind === 'void' ? 'void' : 'waive-late-fee';
+            await orThrowMessage(api.post(`/admin/accounting/bills/${id}/${path}`, null, { params: { reason } }));
+            setNotice(action!.kind === 'void' ? 'Bill voided.' : 'Late fee waived.');
+            await fetchBills();
+          }}
+        />
+
         {loading ? (
           <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
         ) : bills.length === 0 ? (
@@ -54,6 +79,7 @@ export const ManageBills: React.FC = () => {
                   <th className="pb-3 font-medium">Total</th>
                   <th className="pb-3 font-medium">Paid</th>
                   <th className="pb-3 font-medium">Status</th>
+                  {write && <th className="pb-3 font-medium" />}
                 </tr>
               </thead>
               <tbody className="text-sm">
@@ -72,6 +98,16 @@ export const ManageBills: React.FC = () => {
                         {bill.status}
                       </span>
                     </td>
+                    {write && (
+                      <td className="py-3 text-right whitespace-nowrap space-x-2">
+                        {(bill.lateFeePaise ?? 0) > 0 && bill.status !== 'VOID' && (
+                          <Button size="sm" variant="secondary" onClick={() => setAction({ kind: 'waive', bill })}>Waive late fee</Button>
+                        )}
+                        {bill.status !== 'VOID' && bill.status !== 'PAID' && (
+                          <Button size="sm" variant="danger" onClick={() => setAction({ kind: 'void', bill })}>Void</Button>
+                        )}
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>

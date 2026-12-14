@@ -1,110 +1,142 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import React, { useState } from 'react';
+import { ShieldAlert } from 'lucide-react';
+import { Button } from '../../components/ui/Button';
+import { Alert, Empty, Field, Loading, Panel, Pill, Table, Td, Th } from '../../components/ui/Kit';
+import { inputCls } from '../../components/ui/styles';
+import { useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
-import { Search, Filter, ShieldAlert } from 'lucide-react';
+
+/**
+ * WB3 (FT3 parity): the society's audit log with the same module and date filters as Android.
+ * Read-only for every role; the society comes from the JWT (GET /admin/audit).
+ */
+
+interface AuditRow {
+  id: string;
+  actorId?: string | null;
+  actorType?: string | null;
+  actorRole?: string | null;
+  module?: string | null;
+  action?: string | null;
+  recordType?: string | null;
+  recordId?: string | null;
+  aptCode?: string | null;
+  oldValue?: string | null;
+  newValue?: string | null;
+  isEnhanced?: boolean;
+  enhanced?: boolean;
+  createdAt: string;
+}
+
+/** The modules the server's @Auditable actions record (same list as mobile's audit_log_screen.dart). */
+const MODULES: ReadonlyArray<readonly [string, string]> = [
+  ['', 'All modules'],
+  ['ACCOUNTING', 'Accounting'],
+  ['COMMUNITY', 'Community'],
+  ['HELPDESK', 'Helpdesk'],
+  ['DOCUMENTS', 'Documents'],
+  ['AUTH', 'Sign-in'],
+  ['ACCOUNT', 'Account'],
+  ['PLATFORM', 'Platform'],
+];
+
+const PAGE_SIZE = 50;
+const empty = { module: '', action: '', from: '', to: '' };
 
 export const AdminAuditLog: React.FC = () => {
-  const { token, societyId } = useAuth();
-  const [logs, setLogs] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [searchTerm, setSearchTerm] = useState('');
+  const [draft, setDraft] = useState(empty);
+  const [filter, setFilter] = useState(empty);
+  const [page, setPage] = useState(0);
+  const [formError, setFormError] = useState('');
 
-  useEffect(() => {
-    const fetchLogs = async () => {
-      setLoading(true);
-      try {
-        const url = societyId ? `/admin/audit/${societyId}` : '/admin/audit';
-        const res = await api.get(url);
-        setLogs(res.data);
-      } catch (e) {
-        console.error(e);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchLogs();
-  }, [token]);
+  const logs = useLoad(async () => {
+    const params: Record<string, string | number> = { page, size: PAGE_SIZE };
+    if (filter.module) params.module = filter.module;
+    if (filter.action.trim()) params.action = filter.action.trim();
+    if (filter.from) params.from = filter.from;
+    if (filter.to) params.to = filter.to;
+    const res = await api.get<AuditRow[]>('/admin/audit', { params });
+    // X-Total-Count is readable when the app and API share an origin (production); otherwise null.
+    const total = Number(res.headers['x-total-count']);
+    return { rows: res.data, total: Number.isFinite(total) && res.headers['x-total-count'] != null ? total : null };
+  }, [filter, page]);
 
-  const filteredLogs = logs.filter(log => 
-    log.module?.toLowerCase().includes(searchTerm.toLowerCase()) || 
-    log.action?.toLowerCase().includes(searchTerm.toLowerCase()) ||
-    log.actorType?.toLowerCase().includes(searchTerm.toLowerCase())
-  );
+  const apply = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (draft.from && draft.to && draft.from > draft.to) {
+      setFormError('The "from" date must not be after the "to" date.');
+      return;
+    }
+    setFormError('');
+    setPage(0);
+    setFilter(draft);
+  };
+  const clear = () => {
+    setDraft(empty);
+    setFilter(empty);
+    setPage(0);
+    setFormError('');
+  };
+
+  const rows = logs.data?.rows ?? [];
+  const total = logs.data?.total ?? null;
+  const hasNext = total !== null ? (page + 1) * PAGE_SIZE < total : rows.length === PAGE_SIZE;
+  const filtered = filter.module || filter.action || filter.from || filter.to;
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] bg-[var(--color-neutral-50)] flex justify-between items-center">
-        <div className="flex items-center gap-2">
-            <ShieldAlert className="text-[var(--color-primary-600)]" size={24} />
-            <h2 className="text-xl font-semibold text-[var(--color-neutral-900)]">Audit Logs</h2>
-        </div>
+    <Panel title={<span className="flex items-center gap-2"><ShieldAlert className="text-[var(--color-primary-600)]" size={22} /> Audit log</span>} actions={<Pill tone="blue">Read only</Pill>}>
+      <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
+        <Field label="Module">
+          <select className={inputCls} value={draft.module} onChange={(e) => setDraft({ ...draft, module: e.target.value })}>
+            {MODULES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+          </select>
+        </Field>
+        <Field label="Action">
+          <input className={inputCls} value={draft.action} onChange={(e) => setDraft({ ...draft, action: e.target.value })} placeholder="e.g. VOID_BILL" />
+        </Field>
+        <Field label="From"><input type="date" className={inputCls} value={draft.from} onChange={(e) => setDraft({ ...draft, from: e.target.value })} /></Field>
+        <Field label="To"><input type="date" className={inputCls} value={draft.to} onChange={(e) => setDraft({ ...draft, to: e.target.value })} /></Field>
         <div className="flex gap-2">
-            <div className="relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" size={18} />
-              <input 
-                type="text" 
-                placeholder="Search logs..." 
-                value={searchTerm}
-                onChange={e => setSearchTerm(e.target.value)}
-                className="pl-9 pr-4 py-2 border rounded-lg focus:ring focus:ring-blue-200 focus:border-blue-500 outline-none text-sm"
-              />
-            </div>
-            <button className="flex items-center gap-2 px-3 py-2 border rounded-lg hover:bg-gray-50 text-sm">
-                <Filter size={16} /> Filter
-            </button>
+          <Button type="submit">Apply</Button>
+          {filtered && <Button type="button" variant="secondary" onClick={clear}>Clear</Button>}
+        </div>
+      </form>
+      {formError && <Alert>{formError}</Alert>}
+      {logs.error && <Alert>{logs.error}</Alert>}
+      {logs.loading ? <Loading /> : rows.length === 0 ? <Empty>{filtered ? 'No entries match these filters.' : 'No audit entries yet.'}</Empty> : (
+        <Table head={<><Th>Time</Th><Th>Actor</Th><Th>Module</Th><Th>Action</Th><Th>Details</Th></>}>
+          {rows.map((log) => (
+            <tr key={log.id}>
+              <Td className="whitespace-nowrap">{new Date(log.createdAt).toLocaleString('en-IN')}</Td>
+              <Td>
+                <span className="font-medium">{log.actorRole || log.actorType || '-'}</span>
+                {log.actorId && <span className="block text-xs text-[var(--color-neutral-500)]">{log.actorId.slice(0, 8)}</span>}
+              </Td>
+              <Td><Pill tone="blue">{log.module ?? '-'}</Pill></Td>
+              <Td className="font-medium">{log.action}</Td>
+              <Td className="max-w-xs">
+                {log.isEnhanced || log.enhanced ? (
+                  <span className="text-xs block">
+                    {log.newValue && <span className="text-green-700 block truncate">New: {log.newValue}</span>}
+                    {log.oldValue && <span className="text-red-600 block truncate">Old: {log.oldValue}</span>}
+                  </span>
+                ) : (
+                  <span className="text-xs">{log.recordType ?? ''}{log.aptCode ? ` · ${log.aptCode}` : ''}</span>
+                )}
+              </Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+      <div className="flex items-center justify-between text-sm">
+        <span className="text-[var(--color-neutral-500)]">
+          Page {page + 1}{total !== null && ` of ${Math.max(1, Math.ceil(total / PAGE_SIZE))} (${total} entries)`}
+        </span>
+        <div className="flex gap-2">
+          <Button variant="secondary" size="sm" disabled={page === 0 || logs.loading} onClick={() => setPage(page - 1)}>Previous</Button>
+          <Button variant="secondary" size="sm" disabled={!hasNext || logs.loading} onClick={() => setPage(page + 1)}>Next</Button>
         </div>
       </div>
-
-      <div className="overflow-x-auto">
-        <table className="w-full">
-          <thead className="bg-[var(--color-neutral-50)] text-[var(--color-neutral-500)] text-xs uppercase tracking-wider">
-            <tr>
-              <th className="px-6 py-3 text-left font-medium">Timestamp</th>
-              <th className="px-6 py-3 text-left font-medium">Actor</th>
-              <th className="px-6 py-3 text-left font-medium">Module</th>
-              <th className="px-6 py-3 text-left font-medium">Action</th>
-              <th className="px-6 py-3 text-left font-medium">Details</th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--color-neutral-200)]">
-            {loading ? (
-              <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">Loading audit logs...</td></tr>
-            ) : filteredLogs.length === 0 ? (
-              <tr><td colSpan={5} className="px-6 py-8 text-center text-gray-500">No logs found.</td></tr>
-            ) : (
-              filteredLogs.map((log) => (
-                <tr key={log.id} className="hover:bg-gray-50">
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-gray-600">
-                    {new Date(log.createdAt).toLocaleString()}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <span className="text-sm font-medium">{log.actorRole || log.actorType}</span>
-                    <p className="text-xs text-gray-500">{log.actorId}</p>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm">
-                    <span className="px-2 py-1 bg-blue-100 text-blue-800 rounded-full text-xs font-medium">
-                        {log.module}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-800">
-                    {log.action}
-                  </td>
-                  <td className="px-6 py-4 text-sm text-gray-600 max-w-xs truncate">
-                    {log.isEnhanced ? (
-                        <div className="text-xs">
-                            <span className="text-green-600 block truncate">New: {log.newValue}</span>
-                            <span className="text-red-500 block truncate">Old: {log.oldValue}</span>
-                        </div>
-                    ) : (
-                        <span>Target: {log.recordType} ({log.recordId})</span>
-                    )}
-                  </td>
-                </tr>
-              ))
-            )}
-          </tbody>
-        </table>
-      </div>
-    </div>
+    </Panel>
   );
 };

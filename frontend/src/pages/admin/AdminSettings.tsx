@@ -1,9 +1,11 @@
 import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
+import { canWriteAccounts } from '../../services/permissions';
 
 export const AdminSettings: React.FC = () => {
-  const { token, societyId: authSocietyId } = useAuth();
+  const { token, societyId: authSocietyId, role } = useAuth();
+  const write = canWriteAccounts(role);
   const [societyId, setSocietyId] = useState<string>('');
 
   const [loading, setLoading] = useState(false);
@@ -66,7 +68,8 @@ export const AdminSettings: React.FC = () => {
 
         <h3 className="text-lg font-medium text-gray-800 mb-4 border-b pb-2">Billing Configuration</h3>
 
-        <div className="space-y-4">
+        {!write && <p className="mb-4 text-sm text-[var(--color-neutral-600)]">Read only: your role can see these settings but not change them.</p>}
+        <fieldset disabled={!write} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Default Maintenance Fee (₹)</label>
             <input
@@ -115,7 +118,7 @@ export const AdminSettings: React.FC = () => {
             </div>
           </div>
 
-          <div className="pt-4 border-t mt-6">
+          {write && <div className="pt-4 border-t mt-6">
             <button
               onClick={handleSave}
               disabled={loading}
@@ -123,8 +126,8 @@ export const AdminSettings: React.FC = () => {
             >
               {loading ? 'Saving...' : 'Save Settings'}
             </button>
-          </div>
-        </div>
+          </div>}
+        </fieldset>
       </div>
     </div>
   );

@@ -28,3 +28,12 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
 
   return <Outlet />;
 };
+
+/**
+ * WB3: inside the admin area, a page some staff roles may not use (see services/permissions.ts).
+ * Typing its URL sends them to the dashboard instead of a page whose buttons the server refuses.
+ */
+export const RoleGate: React.FC<{ allow: (role: string | null, roles: string[]) => boolean }> = ({ allow }) => {
+  const { role, roles } = useAuth();
+  return allow(role, roles) ? <Outlet /> : <Navigate to="/admin/dashboard" replace />;
+};

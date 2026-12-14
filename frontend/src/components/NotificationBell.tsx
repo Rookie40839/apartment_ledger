@@ -1,6 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
+import { webRouteFor } from '../services/notificationLinks';
 
 interface NotificationItem {
   id: string;
@@ -22,6 +24,8 @@ export const NotificationBell: React.FC = () => {
   const [error, setError] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
+  const { role, userType } = useAuth();
+  const resident = userType === 'RESIDENT' || role === 'RESIDENT';
 
   const fetchUnread = async () => {
     setLoading(true);
@@ -60,9 +64,7 @@ export const NotificationBell: React.FC = () => {
       // Non-fatal — the notification stays in the list if marking-read fails.
     }
     setOpen(false);
-    if (n.link) {
-      navigate(n.link);
-    }
+    navigate(webRouteFor(n.link, resident));
   };
 
   return (
@@ -84,8 +86,14 @@ export const NotificationBell: React.FC = () => {
 
       {open && (
         <div className="absolute right-0 mt-2 w-80 bg-white border border-[var(--color-neutral-200)] rounded-lg shadow-lg z-50 max-h-96 overflow-y-auto">
-          <div className="px-4 py-3 border-b border-[var(--color-neutral-200)] font-semibold text-sm text-[var(--color-neutral-900)]">
-            Notifications
+          <div className="px-4 py-3 border-b border-[var(--color-neutral-200)] flex justify-between items-center">
+            <span className="font-semibold text-sm text-[var(--color-neutral-900)]">Notifications</span>
+            <button
+              className="text-xs text-[var(--color-primary-600)] hover:underline"
+              onClick={() => { setOpen(false); navigate(resident ? '/resident/notifications' : '/admin/notifications'); }}
+            >
+              See all
+            </button>
           </div>
           {loading ? (
             <div className="p-4 text-sm text-[var(--color-neutral-500)] text-center">Loading...</div>

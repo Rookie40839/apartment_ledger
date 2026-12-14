@@ -17,7 +17,8 @@ export function cspDirectives({ firebaseAuthDomain, forMeta = false } = {}) {
     'script-src': ["'self'", 'https://checkout.razorpay.com', 'https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'],
     // React style attributes, Razorpay and reCAPTCHA set inline styles.
     'style-src': ["'self'", "'unsafe-inline'"],
-    'img-src': ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', 'https://www.gstatic.com/recaptcha/'],
+    // WB3: complaint photos are shown from short-lived signed S3 links.
+    'img-src': ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', 'https://www.gstatic.com/recaptcha/', 'https://*.s3.ap-south-1.amazonaws.com', 'https://s3.ap-south-1.amazonaws.com'],
     'font-src': ["'self'", 'data:'],
     'connect-src': [
       "'self'",

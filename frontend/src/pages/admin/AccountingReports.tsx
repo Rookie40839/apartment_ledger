@@ -1,152 +1,272 @@
-import React, { useState, useEffect } from 'react';
-import { useAuth } from '../../contexts/AuthContext';
+import React, { useMemo, useState } from 'react';
+import { Button } from '../../components/ui/Button';
+import { Alert, Empty, Field, Loading, Panel, Table, Tabs, Td, Th } from '../../components/ui/Kit';
+import { inputCls } from '../../components/ui/styles';
+import { useFlatOptions } from '../../hooks/useFlatOptions';
+import { useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
+import type { LedgerEntry } from '../../services/dues';
+import { rupees } from '../../services/dues';
+import { apiMessage } from '../../services/errors';
+import { downloadFile } from '../../services/files';
+import { firstOfMonthIso, todayIso } from '../../services/money';
+
+/** FT4 reports with filters and XLSX/PDF downloads, the flat ledger and the trial balance. */
+
+type Tab = 'collections' | 'defaulters' | 'pnl' | 'balance' | 'expenses' | 'trial' | 'flat';
+const tabs = [
+  ['collections', 'Collections'],
+  ['defaulters', 'Defaulters'],
+  ['pnl', 'Income & expenditure'],
+  ['balance', 'Balance sheet'],
+  ['expenses', 'Expenses'],
+  ['trial', 'Trial balance'],
+  ['flat', 'Flat ledger'],
+] as const;
+
+const base = '/admin/accounting';
+
+const accountLabel = (k: string) => k.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+
+const Downloads: React.FC<{ path: string; name: string; params?: Record<string, string | undefined>; onError: (m: string) => void; xlsxPath?: string }> = ({
+  path,
+  name,
+  params,
+  onError,
+  xlsxPath,
+}) => {
+  const [busy, setBusy] = useState<'' | 'xlsx' | 'pdf'>('');
+  const get = async (kind: 'xlsx' | 'pdf') => {
+    setBusy(kind);
+    try {
+      await downloadFile(kind === 'xlsx' ? (xlsxPath ?? `${path}/export`) : `${path}/pdf`, `${name}.${kind}`, params);
+    } catch (e) {
+      onError(apiMessage(e, 'Could not download the file.'));
+    } finally {
+      setBusy('');
+    }
+  };
+  return (
+    <div className="flex gap-2">
+      <Button size="sm" variant="secondary" isLoading={busy === 'xlsx'} onClick={() => get('xlsx')}>Download XLSX</Button>
+      {!xlsxPath && <Button size="sm" variant="secondary" isLoading={busy === 'pdf'} onClick={() => get('pdf')}>Download PDF</Button>}
+    </div>
+  );
+};
+
+const BreakdownTable: React.FC<{ rows: Record<string, number>; total: number; totalLabel: string }> = ({ rows, total, totalLabel }) => (
+  <Table head={<><Th>Account</Th><Th right>Amount</Th></>}>
+    {Object.entries(rows).map(([k, v]) => (
+      <tr key={k}><Td>{accountLabel(k)}</Td><Td right>{rupees(v)}</Td></tr>
+    ))}
+    <tr className="font-semibold"><Td>{totalLabel}</Td><Td right>{rupees(total)}</Td></tr>
+  </Table>
+);
 
 export const AccountingReports: React.FC = () => {
-  const { societyId } = useAuth();
-  
-  const [trialBalance, setTrialBalance] = useState<any>(null);
-  const [defaulters, setDefaulters] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<Tab>('collections');
   const [error, setError] = useState('');
+  const [block, setBlock] = useState('');
+  const [flatId, setFlatId] = useState('');
+  const [from, setFrom] = useState(firstOfMonthIso(new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1)));
+  const [to, setTo] = useState(todayIso());
+  const [categoryId, setCategoryId] = useState('');
 
-  useEffect(() => {
-    const fetchReports = async () => {
-      try {
-        // Fetch Trial Balance
-        const tbData = (await api.get('/admin/accounting/ledger/trial-balance').catch(() => {
-          throw new Error('Failed to fetch Trial Balance');
-        })).data;
+  const { flats } = useFlatOptions();
+  const categories = useLoad(async () => (await api.get<{ id: string; name: string }[]>(`${base}/expenses/categories`)).data);
+  const blocks = useMemo(() => [...new Set(flats.map((f) => f.block).filter(Boolean))].sort(), [flats]);
 
-        // Fetch Defaulters
-        const defData = (await api.get('/admin/accounting/reports/defaulters').catch(() => {
-          throw new Error('Failed to fetch Defaulters Report');
-        })).data;
+  const flatFilter = { block: block || undefined, flatId: flatId || undefined };
+  const range = { from, to };
 
-        setTrialBalance(tbData);
-        setDefaulters(defData);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
-
-    if (societyId) {
-      fetchReports();
+  const report = useLoad(async () => {
+    setError('');
+    switch (tab) {
+      case 'collections':
+        return (await api.get(`${base}/reports/collections`, { params: flatFilter })).data;
+      case 'defaulters':
+        return (await api.get(`${base}/reports/defaulters`, { params: flatFilter })).data;
+      case 'pnl':
+        return (await api.get(`${base}/reports/pnl`, { params: range })).data;
+      case 'balance':
+        return (await api.get(`${base}/reports/balance-sheet`)).data;
+      case 'expenses':
+        return (await api.get(`${base}/reports/expenses`, { params: { ...range, categoryId: categoryId || undefined } })).data;
+      case 'trial':
+        return (await api.get(`${base}/ledger/trial-balance`)).data;
+      case 'flat':
+        return flatId ? (await api.get<LedgerEntry[]>(`${base}/ledger/flat/${flatId}`)).data : null;
     }
-  }, [societyId]);
+  }, [tab, block, flatId, from, to, categoryId]);
 
-  if (loading) {
-    return <div className="text-center text-[var(--color-neutral-500)] py-8">Loading Reports...</div>;
-  }
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  const d = report.data as any;
 
-  if (error) {
-    return (
-      <div className="p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
-        {error}
-      </div>
-    );
-  }
+  const flatFilters = (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Field label="Block">
+        <select className={inputCls} value={block} onChange={(e) => setBlock(e.target.value)}>
+          <option value="">All blocks</option>
+          {blocks.map((b) => <option key={b} value={b}>{b}</option>)}
+        </select>
+      </Field>
+      <Field label="Flat">
+        <select className={inputCls} value={flatId} onChange={(e) => setFlatId(e.target.value)}>
+          <option value="">All flats</option>
+          {flats.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}
+        </select>
+      </Field>
+    </div>
+  );
+  const rangeFilters = (extra?: React.ReactNode) => (
+    <div className="grid gap-3 sm:grid-cols-3">
+      <Field label="From"><input type="date" className={inputCls} value={from} max={to} onChange={(e) => setFrom(e.target.value)} /></Field>
+      <Field label="To"><input type="date" className={inputCls} value={to} min={from} onChange={(e) => setTo(e.target.value)} /></Field>
+      {extra}
+    </div>
+  );
+
+  const body = () => {
+    if (report.loading) return <Loading />;
+    if (report.error) return <Alert>{report.error}</Alert>;
+    switch (tab) {
+      case 'collections':
+        return (
+          <>
+            {flatFilters}
+            <Downloads path={`${base}/reports/collections`} name="collections" params={flatFilter} onError={setError} />
+            {!d?.length ? <Empty>No collections yet.</Empty> : (
+              <Table head={<><Th>Flat</Th><Th right>Collected</Th><Th right>Payments</Th><Th>Last payment</Th></>}>
+                {d.map((r: { flatId: string; flatCode: string; totalCollectedPaise: number; paymentsCount: number; lastPaymentDate?: string }) => (
+                  <tr key={r.flatId}><Td>{r.flatCode}</Td><Td right>{rupees(r.totalCollectedPaise)}</Td><Td right>{r.paymentsCount}</Td><Td>{r.lastPaymentDate ?? '-'}</Td></tr>
+                ))}
+              </Table>
+            )}
+          </>
+        );
+      case 'defaulters':
+        return (
+          <>
+            {flatFilters}
+            <Downloads path={`${base}/reports/defaulters`} name="defaulters" params={flatFilter} onError={setError} />
+            {!d?.length ? <Empty>No flat has unpaid bills.</Empty> : (
+              <Table head={<><Th>Flat</Th><Th right>Total due</Th><Th right>Unpaid bills</Th></>}>
+                {d.map((r: { flatId: string; flatCode: string; totalDuePaise: number; unpaidBillsCount: number }) => (
+                  <tr key={r.flatId}><Td>{r.flatCode}</Td><Td right className="text-red-700 font-medium">{rupees(r.totalDuePaise)}</Td><Td right>{r.unpaidBillsCount}</Td></tr>
+                ))}
+              </Table>
+            )}
+          </>
+        );
+      case 'pnl':
+        return (
+          <>
+            {rangeFilters()}
+            <Downloads path={`${base}/reports/pnl`} name="income_and_expenditure" params={range} onError={setError} />
+            {d && (
+              <div className="grid gap-6 md:grid-cols-2">
+                <div><h3 className="font-semibold mb-2">Income</h3><BreakdownTable rows={d.incomeBreakdownPaise ?? {}} total={d.totalIncomePaise} totalLabel="Total income" /></div>
+                <div><h3 className="font-semibold mb-2">Expenditure</h3><BreakdownTable rows={d.expenseBreakdownPaise ?? {}} total={d.totalExpensePaise} totalLabel="Total expenditure" /></div>
+                <p className={`md:col-span-2 text-lg font-semibold ${d.netSurplusPaise < 0 ? 'text-red-700' : 'text-green-700'}`}>
+                  {d.netSurplusPaise < 0 ? 'Deficit' : 'Surplus'}: {rupees(Math.abs(d.netSurplusPaise))}
+                </p>
+              </div>
+            )}
+          </>
+        );
+      case 'balance':
+        return (
+          <>
+            <Downloads path={`${base}/reports/balance-sheet`} name="balance_sheet" onError={setError} />
+            {d && (
+              <>
+                {!(d.balanced ?? d.isBalanced) && <Alert kind="warning">The balance sheet does not balance. Check the trial balance.</Alert>}
+                <div className="grid gap-6 md:grid-cols-2">
+                  <div><h3 className="font-semibold mb-2">Assets</h3><BreakdownTable rows={d.assetsPaise ?? {}} total={d.totalAssetsPaise} totalLabel="Total assets" /></div>
+                  <div><h3 className="font-semibold mb-2">Liabilities and equity</h3><BreakdownTable rows={d.liabilitiesAndEquityPaise ?? {}} total={d.totalLiabilitiesAndEquityPaise} totalLabel="Total" /></div>
+                </div>
+              </>
+            )}
+          </>
+        );
+      case 'expenses':
+        return (
+          <>
+            {rangeFilters(
+              <Field label="Category">
+                <select className={inputCls} value={categoryId} onChange={(e) => setCategoryId(e.target.value)}>
+                  <option value="">All categories</option>
+                  {(categories.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </Field>,
+            )}
+            <Downloads path={`${base}/reports/expenses`} name="expenses" params={{ ...range, categoryId: categoryId || undefined }} onError={setError} />
+            {d && (d.categories?.length ? (
+              <div className="space-y-6">
+                <p className="font-semibold">{d.expenseCount} expenses, {rupees(d.totalPaise)}</p>
+                {d.categories.map((c: { categoryId: string; categoryName: string; totalPaise: number; items: { id: string; expenseDate: string; vendor?: string; description?: string; amountPaise: number }[] }) => (
+                  <div key={c.categoryId}>
+                    <h3 className="font-semibold mb-2">{c.categoryName}: {rupees(c.totalPaise)}</h3>
+                    <Table head={<><Th>Date</Th><Th>Vendor</Th><Th>Description</Th><Th right>Amount</Th></>}>
+                      {c.items.map((i) => (
+                        <tr key={i.id}><Td>{i.expenseDate}</Td><Td>{i.vendor ?? '-'}</Td><Td>{i.description ?? '-'}</Td><Td right>{rupees(i.amountPaise)}</Td></tr>
+                      ))}
+                    </Table>
+                  </div>
+                ))}
+              </div>
+            ) : <Empty>No expenses in this period.</Empty>)}
+          </>
+        );
+      case 'trial':
+        return (
+          <>
+            <Downloads path={`${base}/ledger`} xlsxPath={`${base}/ledger/export`} name="ledger" onError={setError} />
+            {d && (
+              <>
+                {d.totalDebits !== d.totalCredits && <Alert kind="warning">Debits and credits do not match.</Alert>}
+                <Table head={<><Th>Account</Th><Th right>Balance</Th></>}>
+                  {Object.entries((d.accountBalancesPaise ?? {}) as Record<string, number>).map(([k, v]) => (
+                    <tr key={k}><Td>{accountLabel(k)}</Td><Td right>{rupees(v)}</Td></tr>
+                  ))}
+                  <tr className="font-semibold"><Td>Total debits / credits</Td><Td right>{rupees(d.totalDebits)} / {rupees(d.totalCredits)}</Td></tr>
+                </Table>
+              </>
+            )}
+          </>
+        );
+      case 'flat':
+        return (
+          <>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <Field label="Flat">
+                <select className={inputCls} value={flatId} onChange={(e) => setFlatId(e.target.value)}>
+                  <option value="">Choose a flat</option>
+                  {flats.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}
+                </select>
+              </Field>
+            </div>
+            {!flatId ? <Empty>Choose a flat to see its ledger.</Empty> : !d?.length ? <Empty>No entries for this flat.</Empty> : (
+              <Table head={<><Th>Date</Th><Th>Description</Th><Th right>Charged</Th><Th right>Paid</Th><Th right>Balance</Th></>}>
+                {(d as LedgerEntry[]).map((e, i) => (
+                  <tr key={i}>
+                    <Td>{new Date(e.date).toLocaleDateString('en-IN')}</Td><Td>{e.description}</Td>
+                    <Td right>{e.debitPaise ? rupees(e.debitPaise) : ''}</Td><Td right>{e.creditPaise ? rupees(e.creditPaise) : ''}</Td>
+                    <Td right className="font-medium">{rupees(e.runningBalancePaise)}</Td>
+                  </tr>
+                ))}
+              </Table>
+            )}
+          </>
+        );
+    }
+  };
 
   return (
-    <div className="space-y-6">
-      
-      {/* Trial Balance Section */}
-      <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
-          <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Trial Balance</h2>
-          <span className={`px-3 py-1 rounded-full text-xs font-semibold ${trialBalance?.balanced ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'}`}>
-            {trialBalance?.balanced ? 'BALANCED' : 'IMBALANCED'}
-          </span>
-        </div>
-        <div className="p-6">
-          <div className="grid grid-cols-2 gap-8">
-            <div>
-              <h3 className="font-semibold text-[var(--color-neutral-700)] mb-3 border-b pb-2">Debits</h3>
-              <ul className="space-y-2 text-sm">
-                {Object.entries(trialBalance?.debitBalances || {}).map(([acc, amt]: any) => (
-                  <li key={acc} className="flex justify-between">
-                    <span>{acc}</span>
-                    <span className="font-medium">₹{(amt / 100).toFixed(2)}</span>
-                  </li>
-                ))}
-                <li className="flex justify-between font-bold pt-2 border-t mt-2">
-                  <span>Total Debit</span>
-                  <span>₹{(trialBalance?.totalDebitPaise / 100).toFixed(2)}</span>
-                </li>
-              </ul>
-            </div>
-            
-            <div>
-              <h3 className="font-semibold text-[var(--color-neutral-700)] mb-3 border-b pb-2">Credits</h3>
-              <ul className="space-y-2 text-sm">
-                {Object.entries(trialBalance?.creditBalances || {}).map(([acc, amt]: any) => (
-                  <li key={acc} className="flex justify-between">
-                    <span>{acc}</span>
-                    <span className="font-medium">₹{(amt / 100).toFixed(2)}</span>
-                  </li>
-                ))}
-                <li className="flex justify-between font-bold pt-2 border-t mt-2">
-                  <span>Total Credit</span>
-                  <span>₹{(trialBalance?.totalCreditPaise / 100).toFixed(2)}</span>
-                </li>
-              </ul>
-            </div>
-          </div>
-          
-          {!trialBalance?.balanced && (
-            <div className="mt-6 p-4 bg-red-50 text-red-700 rounded border border-red-200 font-medium text-center">
-              WARNING: Difference of ₹{(trialBalance?.differencePaise / 100).toFixed(2)} detected. Ledger is imbalanced!
-            </div>
-          )}
-        </div>
-      </div>
-
-      {/* Defaulters Report Section */}
-      <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-        <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
-          <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Defaulters Report</h2>
-          <span className="text-sm text-[var(--color-neutral-600)]">{defaulters.length} Unpaid Bills</span>
-        </div>
-        <div className="p-6">
-          {defaulters.length === 0 ? (
-            <div className="text-center text-[var(--color-neutral-500)] py-4">No defaulters found! Excellent collection rate.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
-                    <th className="pb-3 font-medium">Apt Code</th>
-                    <th className="pb-3 font-medium">Billing Month</th>
-                    <th className="pb-3 font-medium">Amount Due</th>
-                    <th className="pb-3 font-medium">Due Date</th>
-                    <th className="pb-3 font-medium">Status</th>
-                  </tr>
-                </thead>
-                <tbody className="text-sm">
-                  {defaulters.map((def, idx) => (
-                    <tr key={idx} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)]">
-                      <td className="py-3 font-medium text-[var(--color-neutral-900)]">{def.aptCode}</td>
-                      <td className="py-3 text-[var(--color-neutral-600)]">{def.billingMonth}</td>
-                      <td className="py-3 font-bold text-red-600">₹{(def.amountDuePaise / 100).toFixed(2)}</td>
-                      <td className="py-3 text-[var(--color-neutral-600)]">{new Date(def.dueDate).toLocaleDateString()}</td>
-                      <td className="py-3">
-                        <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                          def.status === 'OVERDUE' ? 'bg-red-100 text-red-700' : 'bg-yellow-100 text-yellow-700'
-                        }`}>
-                          {def.status}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      </div>
-      
-    </div>
+    <Panel title="Reports">
+      <Tabs value={tab} onChange={(t) => { setTab(t); setError(''); }} tabs={tabs} />
+      {error && <Alert>{error}</Alert>}
+      {body()}
+    </Panel>
   );
 };

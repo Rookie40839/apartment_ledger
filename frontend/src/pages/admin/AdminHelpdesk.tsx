@@ -1,147 +1,192 @@
-import { useState, useEffect } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { ComplaintDetail, StatusPill, type Complaint } from '../../components/helpdesk/ComplaintDetail';
+import { Button } from '../../components/ui/Button';
+import { Alert, Empty, Field, Loading, Panel, Pill, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
+import { inputCls } from '../../components/ui/styles';
+import { useAuth } from '../../contexts/AuthContext';
+import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
+import { canWorkHelpdesk, nextStatuses, statusNeedsNote } from '../../services/permissions';
 
-interface Complaint {
+/** WB3: helpdesk for staff. Detail with timeline and photos; admins assign and move status (FX7). */
+
+const base = '/admin/helpdesk';
+
+interface Assignee {
   id: string;
-  ticketId: string;
-  residentId: string;
-  aptCode: string;
-  categoryId: string;
-  title: string;
-  description: string;
-  status: string;
-  assignedTo: string | null;
-  createdAt: string;
+  fullName: string;
+  role: string;
 }
 
-export const AdminHelpdesk = () => {
-  const [complaints, setComplaints] = useState<Complaint[]>([]);
-  const [loading, setLoading] = useState(true);
-  // Notifications link to /admin/helpdesk/:complaintId. Show that complaint, or the list if it is gone.
-  const { complaintId } = useParams<{ complaintId?: string }>();
-  const navigate = useNavigate();
+interface Analytics {
+  totalComplaints: number;
+  openComplaints: number;
+  resolvedComplaints: number;
+  closedComplaints: number;
+  averageResolutionTimeHours?: number | null;
+}
 
-  const fetchComplaints = async () => {
+const resolutionLabel = (h?: number | null) => (h == null ? '-' : h >= 24 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} hours`);
+
+const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
+  <div className="rounded-lg border border-[var(--color-neutral-200)] p-3">
+    <p className="text-xs text-[var(--color-neutral-500)]">{label}</p>
+    <p className="text-xl font-semibold text-[var(--color-neutral-900)]">{value}</p>
+  </div>
+);
+
+const Detail: React.FC<{ complaint: Complaint; admin: boolean; assignees: Assignee[]; onChanged: () => Promise<void> }> = ({ complaint, admin, assignees, onChanged }) => {
+  const [move, setMove] = useState<{ status: string; label: string } | null>(null);
+  const [busy, setBusy] = useState('');
+  const [error, setError] = useState('');
+  const [reloadKey, setReloadKey] = useState(0);
+
+  const changeStatus = async (status: string, note: string | null) => {
+    await api.post(`${base}/complaints/${complaint.id}/status`, { status, note });
+    await onChanged();
+    setReloadKey((k) => k + 1);
+  };
+
+  const quickMove = async (status: string) => {
+    setBusy(status);
+    setError('');
     try {
-      const response = await api.get('/admin/helpdesk/complaints');
-      setComplaints(response.data);
-    } catch (error) {
-      console.error('Failed to fetch complaints', error);
+      await changeStatus(status, null);
+    } catch (e) {
+      setError(apiMessage(e, 'Could not change the status.'));
     } finally {
-      setLoading(false);
+      setBusy('');
     }
   };
 
-  useEffect(() => {
-    fetchComplaints();
-  }, []);
-
-  useEffect(() => {
-    if (loading || !complaintId) return;
-    if (complaints.some((c) => c.id === complaintId)) {
-      document.getElementById(`complaint-${complaintId}`)?.scrollIntoView({ block: 'center' });
-    } else {
-      navigate('/admin/helpdesk', { replace: true });
-    }
-  }, [loading, complaintId, complaints, navigate]);
-
-  // Server rules (ComplaintService.ALLOWED_TRANSITIONS): OPEN -> IN_PROGRESS -> RESOLVED -> CLOSED,
-  // and OPEN -> CLOSED only with a reason. A closed complaint is reopened by its resident only.
-  const updateStatus = async (id: string, status: string, from: string) => {
-    let note = `Status updated to ${status}`;
-    if (from === 'OPEN' && status === 'CLOSED') {
-      const reason = window.prompt('Why are you closing a complaint nobody worked on?')?.trim();
-      if (!reason) return;
-      note = reason;
-    }
+  const assign = async (adminId: string) => {
+    setBusy('assign');
+    setError('');
     try {
-      await api.post(`/admin/helpdesk/complaints/${id}/status`, {
-        status,
-        note
-      });
-      fetchComplaints();
-    } catch (error) {
-      console.error('Failed to update status', error);
+      await api.post(`${base}/complaints/${complaint.id}/assign`, { adminId: adminId || null });
+      await onChanged();
+      setReloadKey((k) => k + 1);
+    } catch (e) {
+      setError(apiMessage(e, 'Could not assign the complaint.'));
+    } finally {
+      setBusy('');
     }
   };
 
-  if (loading) return <div>Loading...</div>;
-
-  return (
-    <div className="space-y-6 max-w-6xl mx-auto p-4 sm:p-6 lg:p-8">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-3xl font-extrabold text-[var(--color-neutral-900)] tracking-tight">Helpdesk</h1>
-          <p className="mt-2 text-sm text-[var(--color-neutral-600)]">Manage resident complaints</p>
-        </div>
-      </div>
-
-      <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="min-w-full divide-y divide-[var(--color-neutral-200)]">
-            <thead className="bg-[var(--color-neutral-50)]">
-              <tr>
-                <th className="px-6 py-3 text-left text-xs font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Ticket</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Apt</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Title</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Status</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Date</th>
-                <th className="px-6 py-3 text-left text-xs font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Action</th>
-              </tr>
-            </thead>
-            <tbody className="bg-white divide-y divide-[var(--color-neutral-200)]">
-              {complaints.map((c) => (
-                <tr key={c.id} id={`complaint-${c.id}`} className={c.id === complaintId ? 'bg-yellow-50' : undefined}>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium text-[var(--color-neutral-900)]">{c.ticketId}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--color-neutral-500)]">{c.aptCode}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--color-neutral-900)]">{c.title}</td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--color-neutral-500)]">
-                    <span className={`px-2 inline-flex text-xs leading-5 font-semibold rounded-full ${
-                      c.status === 'OPEN' ? 'bg-red-100 text-red-800' :
-                      c.status === 'RESOLVED' ? 'bg-green-100 text-green-800' :
-                      'bg-gray-100 text-gray-800'
-                    }`}>
-                      {c.status}
-                    </span>
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm text-[var(--color-neutral-500)]">
-                    {new Date(c.createdAt).toLocaleDateString()}
-                  </td>
-                  <td className="px-6 py-4 whitespace-nowrap text-sm font-medium">
-                    {c.status !== 'CLOSED' && (
-                      <div className="flex gap-2">
-                        {c.status === 'OPEN' && (
-                          <button onClick={() => updateStatus(c.id, 'IN_PROGRESS', c.status)} className="text-blue-600 hover:text-blue-900">
-                            Start
-                          </button>
-                        )}
-                        {c.status === 'IN_PROGRESS' && (
-                          <button onClick={() => updateStatus(c.id, 'RESOLVED', c.status)} className="text-green-600 hover:text-green-900">
-                            Resolve
-                          </button>
-                        )}
-                        {(c.status === 'OPEN' || c.status === 'RESOLVED') && (
-                          <button onClick={() => updateStatus(c.id, 'CLOSED', c.status)} className="text-gray-600 hover:text-gray-900">
-                            Close
-                          </button>
-                        )}
-                      </div>
-                    )}
-                  </td>
-                </tr>
-              ))}
-              {complaints.length === 0 && (
-                <tr>
-                  <td colSpan={6} className="px-6 py-4 text-center text-sm text-gray-500">
-                    No complaints found.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
+  const actions = admin ? (
+    <div className="space-y-3 rounded-lg bg-[var(--color-neutral-50)] p-4">
+      {error && <Alert>{error}</Alert>}
+      <div className="flex flex-wrap items-end gap-3">
+        <Field label="Assigned to">
+          <select className={inputCls} value={complaint.assignedTo ?? ''} disabled={busy === 'assign'} onChange={(e) => assign(e.target.value)}>
+            <option value="">Nobody</option>
+            {assignees.map((a) => <option key={a.id} value={a.id}>{a.fullName} ({a.role.toLowerCase().replace('_', ' ')})</option>)}
+          </select>
+        </Field>
+        {nextStatuses(complaint.status).map(([status, label]) => (
+          <Button
+            key={status}
+            size="sm"
+            variant={status === 'CLOSED' ? 'danger' : status === 'OPEN' ? 'secondary' : 'primary'}
+            isLoading={busy === status}
+            disabled={!!busy}
+            onClick={() => (statusNeedsNote(complaint.status, status) ? setMove({ status, label }) : quickMove(status))}
+          >
+            {label}
+          </Button>
+        ))}
+        {complaint.status === 'CLOSED' && <p className="text-sm text-[var(--color-neutral-500)]">Closed. Only the resident can reopen it, within 7 days.</p>}
       </div>
     </div>
+  ) : (
+    <Pill tone="blue">Read only</Pill>
+  );
+
+  return (
+    <>
+      <ComplaintDetail base={base} complaint={complaint} canComment={admin} actions={actions} reloadKey={reloadKey} />
+      <ReasonDialog
+        open={!!move}
+        title={move?.label ?? ''}
+        label={move?.status === 'RESOLVED' ? 'What was done' : 'Why close it without working on it'}
+        confirmText={move?.label ?? 'Save'}
+        danger={move?.status === 'CLOSED'}
+        onClose={() => setMove(null)}
+        onConfirm={(note) => orThrowMessage(changeStatus(move!.status, note))}
+      />
+    </>
+  );
+};
+
+export const AdminHelpdesk: React.FC = () => {
+  const { role } = useAuth();
+  const admin = canWorkHelpdesk(role);
+  const { complaintId } = useParams<{ complaintId?: string }>();
+  const navigate = useNavigate();
+  const [filter, setFilter] = useState('ACTIVE');
+
+  const list = useLoad(async () => (await api.get<Complaint[]>(`${base}/complaints`)).data);
+  const analytics = useLoad(async () => (await api.get<Analytics>(`${base}/analytics`)).data);
+  const assignees = useLoad(async () => (admin ? (await api.get<Assignee[]>(`${base}/assignees`)).data : []), [admin]);
+
+  const refresh = async () => {
+    await Promise.all([list.reload(), analytics.reload()]);
+  };
+
+  const selected = complaintId ? list.data?.find((c) => c.id === complaintId) : undefined;
+  const nameOf = (id?: string | null) => (id ? assignees.data?.find((a) => a.id === id)?.fullName ?? 'Someone' : '-');
+  const shown = (list.data ?? []).filter((c) => (filter === 'ALL' ? true : filter === 'ACTIVE' ? c.status === 'OPEN' || c.status === 'IN_PROGRESS' : c.status === filter));
+
+  if (complaintId) {
+    return (
+      <Panel title="Complaint" actions={<Link className="text-sm text-[var(--color-primary-600)]" to="/admin/helpdesk">Back to all complaints</Link>}>
+        {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !selected ? (
+          <Alert kind="warning">This complaint is no longer available.</Alert>
+        ) : (
+          <Detail complaint={selected} admin={admin} assignees={assignees.data ?? []} onChanged={refresh} />
+        )}
+      </Panel>
+    );
+  }
+
+  const a = analytics.data;
+  return (
+    <Panel title="Helpdesk">
+      {a && (
+        <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
+          <Stat label="Total" value={a.totalComplaints} />
+          <Stat label="Open" value={a.openComplaints} />
+          <Stat label="Resolved" value={a.resolvedComplaints} />
+          <Stat label="Closed" value={a.closedComplaints} />
+          <Stat label="Average time to resolve" value={resolutionLabel(a.averageResolutionTimeHours)} />
+        </div>
+      )}
+      <div className="max-w-xs">
+        <Field label="Show">
+          <select className={inputCls} value={filter} onChange={(e) => setFilter(e.target.value)}>
+            <option value="ACTIVE">Open and in progress</option>
+            <option value="RESOLVED">Resolved</option>
+            <option value="CLOSED">Closed</option>
+            <option value="ALL">All</option>
+          </select>
+        </Field>
+      </div>
+      {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !shown.length ? <Empty>No complaints here.</Empty> : (
+        <Table head={<><Th>Ticket</Th><Th>Flat</Th><Th>Title</Th><Th>Status</Th><Th>Assigned to</Th><Th>Raised</Th></>}>
+          {shown.map((c) => (
+            <tr key={c.id} className="cursor-pointer hover:bg-[var(--color-neutral-50)]" onClick={() => navigate(`/admin/helpdesk/${c.id}`)}>
+              <Td mono>{c.ticketId ?? c.id.slice(0, 8)}</Td>
+              <Td>{c.aptCode ?? '-'}</Td>
+              <Td><Link to={`/admin/helpdesk/${c.id}`} className="text-[var(--color-primary-600)] hover:underline" onClick={(e) => e.stopPropagation()}>{c.title}</Link></Td>
+              <Td><StatusPill status={c.status} /></Td>
+              <Td>{nameOf(c.assignedTo)}</Td>
+              <Td>{new Date(c.createdAt).toLocaleDateString('en-IN')}</Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Panel>
   );
 };

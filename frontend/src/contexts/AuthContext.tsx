@@ -15,6 +15,8 @@ interface AuthState {
   userType: string | null;
   societyId: string | null;
   flatId: string | null;
+  /** Every role in the access token, e.g. ["SUPER_ADMIN", "PLATFORM_ADMIN"]. */
+  roles: string[];
   token: string | null;
   loading: boolean;
   /** Shown on the login page after a sign-out that has something to say (for example an account deletion). */
@@ -32,30 +34,39 @@ const signedOut: AuthState = {
   userType: null,
   societyId: null,
   flatId: null,
+  roles: [],
   token: null,
   loading: false,
 };
 
-/** The flat_id claim of a resident's access token, if any. */
-const flatIdOf = (jwt: string): string | null => {
+interface Claims {
+  flat_id?: string;
+  roles?: string[];
+}
+
+/** The access token's claims we use for display only (the server checks the token itself). */
+const claimsOf = (jwt: string): Claims => {
   try {
     const payload = jwt.split('.')[1].replace(/-/g, '+').replace(/_/g, '/');
-    const claims = JSON.parse(atob(payload)) as { flat_id?: string };
-    return claims.flat_id ?? null;
+    return JSON.parse(atob(payload)) as Claims;
   } catch {
-    return null;
+    return {};
   }
 };
 
-const stateFrom = (t: TokenResponse): AuthState => ({
+const stateFrom = (t: TokenResponse): AuthState => {
+  const claims = claimsOf(t.accessToken);
+  return {
   isAuthenticated: true,
   role: t.role,
   userType: t.userType,
   societyId: t.societyId,
-  flatId: flatIdOf(t.accessToken),
+  flatId: claims.flat_id ?? null,
+  roles: Array.isArray(claims.roles) ? claims.roles : [t.role],
   token: t.accessToken,
   loading: false,
-});
+  };
+};
 
 /**
  * Logout needs a valid access token. Plain axios (not the api client) so a failed call cannot

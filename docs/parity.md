@@ -1,7 +1,7 @@
 # Android and web parity
 
 One row per feature. **Android** is the Flutter app in `mobile/`, **Web** is the React app in
-`frontend/`. Status as of 14 Dec 2026 (WB2). Legend: ✅ done, 🟡 partly, ❌ missing.
+`frontend/`. Status as of 14 Dec 2026 (WB3). Legend: ✅ done, 🟡 partly, ❌ missing.
 
 Sources: the gap table in *ApartmentLedger website plan for iOS and PC users*, the FT1 to FT6
 and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
@@ -27,8 +27,8 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Email verification code (FX4) | ✅ | ✅ | WB2, all three registration forms |
 | SMS phone check (Firebase) | ✅ | 🟡 | WB2: Firebase JS SDK, invisible reCAPTCHA, shown when /app/config says so. Not tried against a real Firebase project yet (needs the VITE_FIREBASE_* settings) |
 | "Waiting for approval" screen (FT5) | ✅ | ✅ | WB2: /account-status on ACCOUNT_PENDING_APPROVAL or ACCOUNT_REJECTED |
-| Approvals queue for admins (FT5) | ✅ | ❌ | WB3 |
-| Platform page for pending societies (FT5) | ❌ | ❌ | Backend endpoints exist; no client yet. WB3 (web) |
+| Approvals queue for admins (FT5) | ✅ | ✅ | WB3: /admin/approvals, approve or reject with a reason (max 500), distance and accuracy shown. Admins only |
+| Platform page for pending societies (FT5) | ❌ | ✅ | WB3: /admin/platform, only for PLATFORM_ADMIN tokens; approve, or reject with a reason. Android has none (not in any prompt) |
 
 ## Resident money
 
@@ -46,20 +46,20 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Feature | Android | Web | Notes |
 | --- | --- | --- | --- |
 | Generate bills | ✅ | ✅ | |
-| Bills list, void, waive late fee | ✅ | 🟡 | Web lists bills only. WB3 |
+| Bills list, void, waive late fee | ✅ | ✅ | WB3: Void and Waive late fee with a required reason, same rules as the server |
 | Record offline payment | ✅ | ✅ | |
-| Flagged payments review | ✅ | ❌ | WB3 |
-| Credit and refunds | ✅ | ❌ | WB3 |
-| Special charges (FT2) | ✅ | ❌ | WB3 |
-| Expenses | ✅ | ✅ | |
-| Recurring expenses | ✅ | ❌ | WB3 |
-| Expense budgets and over-budget banner (FT2, DS4) | ✅ | ❌ | WB3 |
-| Manual journal | ✅ | ❌ | WB3 |
+| Flagged payments review | ✅ | ✅ | WB3: Payments & Adjustments > Flagged, confirm or reject with a note |
+| Credit and refunds | ✅ | ✅ | WB3: Payments & Adjustments > Credit; refund capped at the flat's credit, note required |
+| Special charges (FT2) | ✅ | ✅ | WB3: Payments & Adjustments > Special charge |
+| Expenses | ✅ | ✅ | WB3: amounts parsed to paise without floats |
+| Recurring expenses | ✅ | ✅ | WB3: list and add (monthly, day 1 to 28, same cron as Android) on the Expenses page. Pausing is not offered: the server has no endpoint for it |
+| Expense budgets and over-budget banner (FT2, DS4) | ✅ | ✅ | WB3: Monthly budgets panel with usage bars and the over-budget banner on the Expenses page |
+| Manual journal | ✅ | ✅ | WB3: Payments & Adjustments > Journal; a flat is required for receivable and advance accounts |
 | Trial balance | ✅ | ✅ | |
-| Flat ledger | ✅ | ❌ | WB3 |
-| Collections, defaulters, P&L, balance sheet, expense reports | ✅ | 🟡 | Web has defaulters only. WB3 |
-| Report downloads, XLSX and PDF (FT4) | ✅ | ❌ | WB3 |
-| Late-fee waiver log (DS4) | ✅ | ❌ | WB3 |
+| Flat ledger | ✅ | ✅ | WB3: Reports > Flat ledger, with XLSX download |
+| Collections, defaulters, P&L, balance sheet, expense reports | ✅ | ✅ | WB3: Reports tabs with block, flat, date and category filters |
+| Report downloads, XLSX and PDF (FT4) | ✅ | ✅ | WB3: 11 downloads tried locally, all non-empty |
+| Late-fee waiver log (DS4) | ✅ | ✅ | WB3: Payments & Adjustments > Waivers |
 | Billing settings | ✅ | ✅ | |
 
 ## Operations
@@ -67,17 +67,17 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Feature | Android | Web | Notes |
 | --- | --- | --- | --- |
 | Helpdesk: list, create, status | ✅ | ✅ | |
-| Helpdesk: photos, detail with timeline, reopen within 7 days | ✅ | ❌ | WB3 |
-| Helpdesk: assignment (admins) and status rules (FX7) | ✅ | ❌ | WB3 |
-| Helpdesk analytics (DS4) | ✅ | ❌ | WB3 |
+| Helpdesk: photos, detail with timeline, reopen within 7 days | ✅ | 🟡 | WB3: detail, timeline and reopen done and tried. Photo upload (presigned PUT, up to 3, 5 MB) is built but only reached the presign step locally, because local runs have no S3. Test against the staging bucket in DP2 (14 Dec 2026) |
+| Helpdesk: assignment (admins) and status rules (FX7) | ✅ | ✅ | WB3: only the FX7 moves are offered; a note is required for Resolved and for Open to Closed |
+| Helpdesk analytics (DS4) | ✅ | ✅ | WB3: counts and average resolution time above the list |
 | Notices, meetings, discussions | ✅ | ✅ | |
-| Notice expiry and meeting minutes (FT3) | ✅ | ❌ | WB3 |
-| Polls, one vote per flat (admins create, FT3) | ✅ | ❌ | WB3 |
-| Documents | ✅ | ✅ | Re-test against current size limits in WB3 |
+| Notice expiry and meeting minutes (FT3) | ✅ | 🟡 | WB3: notice expiry, meeting RSVP and minutes download done. Minutes upload (PDF, 10 MB) is built but needs S3, so it is untested until staging (DP2, 14 Dec 2026) |
+| Polls, one vote per flat (admins create, FT3) | ✅ | ✅ | WB3: admins create and close; residents vote once per flat, results after voting or closing |
+| Documents | ✅ | 🟡 | WB3: list and download for admins (the server allows only SUPER_ADMIN and ADMIN, so the page is now hidden from accountants and auditors). Upload against the size limits needs S3: test in DP2 (14 Dec 2026) |
 | Flats and residents | ✅ | ✅ | |
 | Invites | ✅ | ✅ | |
-| Audit log | ✅ | ✅ | Module and date filters (FT3) on Android only. WB3 |
-| Notifications list | ✅ | ❌ | Web has the unread bell only. WB3 |
+| Audit log | ✅ | ✅ | WB3: module, action and date filters, paged 50 at a time |
+| Notifications list | ✅ | ✅ | WB3: paged list, mark one or all read, links open the matching web page |
 | Push notifications | ✅ FCM | ❌ | WB4 (web push, iPhone after Add to Home Screen) |
 | House ads (DS2) | ✅ | 🟡 | Web shows a placeholder strip. WB4 |
 | Canva look (DS1 to DS4) | ✅ | ❌ | WB4 |
