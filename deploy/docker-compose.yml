@@ -1,0 +1,95 @@
+# DP1: the stack on one server. Started by deploy/start.sh, which first writes the env files
+# below from SSM Parameter Store into a root-only tmpfs folder (AL_ENV_DIR). Nothing secret is
+# in this file or in the repository.
+#
+#   staging: docker compose --profile staging-db up -d   (Postgres in a container)
+#   prod:    docker compose up -d                        (Postgres is RDS)
+#
+# Images are pinned by digest; to update one, `docker buildx imagetools inspect <tag>`.
+name: apartmentledger
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "5"
+
+services:
+  caddy:
+    # caddy:2-alpine
+    image: caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    env_file:
+      - ${AL_ENV_DIR:-/run/apartmentledger}/caddy.env
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./csp.caddy:/etc/caddy/csp.caddy:ro
+      - ${AL_RELEASE_DIR:-/opt/apartmentledger/current}/web:/srv/app:ro
+      - ${AL_RELEASE_DIR:-/opt/apartmentledger/current}/site:/srv/site:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - backend
+    logging: *logging
+
+  backend:
+    image: ${BACKEND_IMAGE:?set BACKEND_IMAGE to the image to run, e.g. ghcr.io/owner/apartment-ledger-backend:<sha>}
+    restart: unless-stopped
+    # No published port: only Caddy reaches it, on the Compose network.
+    expose:
+      - "8080"
+    env_file:
+      - ${AL_ENV_DIR:-/run/apartmentledger}/app.env
+    environment:
+      REDIS_HOST: redis
+      REDIS_PORT: "6379"
+    # Graceful shutdown is 30 s in application.yml; give it a little more.
+    stop_grace_period: 40s
+    depends_on:
+      redis:
+        condition: service_healthy
+      postgres:
+        condition: service_healthy
+        required: false
+    logging: *logging
+
+  redis:
+    # redis:7-alpine
+    image: redis:7-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: unless-stopped
+    # Rate limits and one-time codes only: nothing worth keeping across a restart.
+    command: ["sh", "-c", "exec redis-server --requirepass \"$$REDIS_PASSWORD\" --appendonly no --save ''"]
+    env_file:
+      - ${AL_ENV_DIR:-/run/apartmentledger}/redis.env
+    healthcheck:
+      test: ["CMD-SHELL", "REDISCLI_AUTH=\"$$REDIS_PASSWORD\" redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    logging: *logging
+
+  postgres:
+    # Staging only. Production uses RDS (infra/modules/database).
+    profiles: ["staging-db"]
+    # postgres:16-alpine
+    image: postgres:16-alpine@sha256:38fc304aa5b136f221507ef048367b45c83eb46f171b72bb944de128966a79d6
+    restart: unless-stopped
+    env_file:
+      - ${AL_ENV_DIR:-/run/apartmentledger}/db.env
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U \"$$POSTGRES_USER\" -d \"$$POSTGRES_DB\""]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+    logging: *logging
+
+volumes:
+  caddy_data:
+  caddy_config:
+  pgdata:

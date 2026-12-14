@@ -1,0 +1,6 @@
+# Copy to backend.hcl (git-ignored). The bucket comes from infra/bootstrap.
+bucket       = "al-terraform-state-<account id>"
+key          = "prod/terraform.tfstate"
+region       = "ap-south-1"
+encrypt      = true
+use_lockfile = true

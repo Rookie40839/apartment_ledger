@@ -1,0 +1,18 @@
+# DP1: start the stack on boot (installed by the instance's user data). The env file below holds
+# only ENV_NAME=staging or prod, which is not a secret.
+[Unit]
+Description=ApartmentLedger stack
+After=docker.service network-online.target
+Wants=network-online.target
+Requires=docker.service
+ConditionPathExists=/opt/apartmentledger/current/deploy/start.sh
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+EnvironmentFile=/etc/apartmentledger.env
+ExecStart=/opt/apartmentledger/current/deploy/start.sh ${ENV_NAME}
+TimeoutStartSec=600
+
+[Install]
+WantedBy=multi-user.target

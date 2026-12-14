@@ -1,0 +1,51 @@
+#!/bin/bash
+# DP1: first boot of the app server (Amazon Linux 2023, arm64). Installs Docker, the Compose
+# plugin (pinned, checksum verified), the CloudWatch agent and the boot unit. The app itself
+# arrives with the first deploy (.github/workflows/deploy.yml).
+set -euxo pipefail
+
+dnf -y install docker amazon-cloudwatch-agent python3
+systemctl enable --now docker
+
+install -d /usr/libexec/docker/cli-plugins
+curl -fsSL -o /tmp/docker-compose "https://github.com/docker/compose/releases/download/${compose_version}/docker-compose-linux-aarch64"
+echo "${compose_sha256_aarch64}  /tmp/docker-compose" | sha256sum -c -
+install -m 755 /tmp/docker-compose /usr/libexec/docker/cli-plugins/docker-compose
+rm -f /tmp/docker-compose
+
+# 1 GB of swap so a memory spike slows the 2 GB server down instead of killing the JVM.
+if [ ! -f /swapfile ]; then
+  dd if=/dev/zero of=/swapfile bs=1M count=1024
+  chmod 600 /swapfile
+  mkswap /swapfile
+  echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+fi
+swapon -a
+
+# Which environment this server is (not a secret).
+echo "ENV_NAME=${env}" > /etc/apartmentledger.env
+echo "AWS_REGION=${region}" >> /etc/apartmentledger.env
+install -d -m 755 /opt/apartmentledger/releases
+
+cat > /etc/systemd/system/apartmentledger.service <<'UNIT'
+${service_unit}
+UNIT
+systemctl daemon-reload
+systemctl enable apartmentledger.service
+
+# Memory and disk use for the DP3 alarms (namespace ApartmentLedger).
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CW'
+{
+  "agent": { "metrics_collection_interval": 60 },
+  "metrics": {
+    "namespace": "ApartmentLedger",
+    "append_dimensions": { "InstanceId": "$${aws:InstanceId}" },
+    "metrics_collected": {
+      "mem": { "measurement": ["mem_used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "ignore_file_system_types": ["tmpfs", "devtmpfs", "overlay"] }
+    }
+  }
+}
+CW
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json

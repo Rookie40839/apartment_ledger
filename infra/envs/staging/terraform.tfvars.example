@@ -1,0 +1,5 @@
+# Copy to terraform.tfvars (git-ignored) and fill in.
+app_host             = "app.al-staging.duckdns.org"
+ses_sender_addresses = ["you@example.com"]
+budget_amount_usd    = 0 # your monthly amount (DP0)
+budget_emails        = ["you@example.com"]

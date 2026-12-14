@@ -1,0 +1,162 @@
+# DP1: deploy one environment by hand (Actions > deploy > Run workflow).
+#
+# Builds the backend image for arm64 (the Graviton server) and pushes it to GHCR, builds the web
+# app, uploads the release bundle (deploy files, web app, public site) to the environment's S3
+# bucket, then runs deploy/start.sh on the server through SSM Run Command and waits for
+# https://<api host>/actuator/health/readiness to report UP (fails after 3 minutes).
+#
+# AWS access is GitHub OIDC: no AWS keys are stored in GitHub. Each GitHub environment
+# (staging, prod) needs these variables, from `terraform output` in infra/envs/<env>:
+#   AWS_DEPLOY_ROLE_ARN  deploy_role_arn
+#   INSTANCE_ID          instance_id
+#   RELEASE_BUCKET       bucket_name
+#   API_HOST             api.<domain> (or the staging name)
+# and, for the web build, the public VITE_FIREBASE_* identifiers (optional).
+name: deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      env:
+        description: Environment
+        type: choice
+        options: [staging, prod]
+        required: true
+
+concurrency:
+  group: deploy-${{ inputs.env }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  deploy:
+    # Native arm64 runner: the image runs on Graviton, and Maven under emulation is very slow.
+    runs-on: ubuntu-24.04-arm
+    environment: ${{ inputs.env }}
+    timeout-minutes: 40
+    permissions:
+      contents: read
+      packages: write # push the image to GHCR
+      id-token: write # GitHub OIDC for AWS
+    env:
+      AWS_REGION: ap-south-1
+      ENV_NAME: ${{ inputs.env }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Image name
+        id: img
+        run: |
+          repo="${GITHUB_REPOSITORY,,}"
+          echo "ref=ghcr.io/${repo%%/*}/apartment-ledger-backend:${GITHUB_SHA}" >> "$GITHUB_OUTPUT"
+
+      - uses: docker/setup-buildx-action@v3
+
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push the backend image
+        uses: docker/build-push-action@v6
+        with:
+          context: backend
+          platforms: linux/arm64
+          push: true
+          tags: ${{ steps.img.outputs.ref }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build the web app
+        working-directory: frontend
+        env:
+          VITE_FIREBASE_API_KEY: ${{ vars.VITE_FIREBASE_API_KEY }}
+          VITE_FIREBASE_AUTH_DOMAIN: ${{ vars.VITE_FIREBASE_AUTH_DOMAIN }}
+          VITE_FIREBASE_PROJECT_ID: ${{ vars.VITE_FIREBASE_PROJECT_ID }}
+          VITE_FIREBASE_APP_ID: ${{ vars.VITE_FIREBASE_APP_ID }}
+          VITE_FIREBASE_MESSAGING_SENDER_ID: ${{ vars.VITE_FIREBASE_MESSAGING_SENDER_ID }}
+          VITE_FIREBASE_VAPID_KEY: ${{ vars.VITE_FIREBASE_VAPID_KEY }}
+        run: |
+          npm ci
+          npm test
+          npm run build
+
+      - name: Package the release
+        run: |
+          mkdir -p release
+          tar -czf release/deploy.tgz deploy
+          tar -czf release/web.tgz -C frontend/dist .
+          tar -czf release/site.tgz -C site .
+          ls -l release
+
+      - uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: ${{ vars.AWS_DEPLOY_ROLE_ARN }}
+          aws-region: ap-south-1
+
+      - name: Upload the release to S3
+        env:
+          BUCKET: ${{ vars.RELEASE_BUCKET }}
+        run: aws s3 cp release/ "s3://${BUCKET}/releases/${GITHUB_SHA}/" --recursive --only-show-errors
+
+      - name: Start it on the server (SSM Run Command)
+        env:
+          BUCKET: ${{ vars.RELEASE_BUCKET }}
+          INSTANCE_ID: ${{ vars.INSTANCE_ID }}
+          IMAGE: ${{ steps.img.outputs.ref }}
+        run: |
+          # Only non-secret values go into the command: the server reads its secrets from SSM itself.
+          read -r -d '' SCRIPT <<EOS || true
+          set -euo pipefail
+          R=/opt/apartmentledger/releases/${GITHUB_SHA}
+          mkdir -p "\$R/web" "\$R/site"
+          aws s3 cp "s3://${BUCKET}/releases/${GITHUB_SHA}/" "\$R/" --recursive --only-show-errors
+          tar -xzf "\$R/deploy.tgz" -C "\$R"
+          tar -xzf "\$R/web.tgz" -C "\$R/web"
+          tar -xzf "\$R/site.tgz" -C "\$R/site"
+          chmod 755 "\$R/deploy/start.sh"
+          ln -sfn "\$R" /opt/apartmentledger/current
+          /opt/apartmentledger/current/deploy/start.sh ${ENV_NAME} ${IMAGE}
+          ls -1dt /opt/apartmentledger/releases/* | tail -n +6 | xargs -r rm -rf
+          EOS
+          params=$(jq -n --arg s "$SCRIPT" '{commands: ($s | split("\n"))}')
+          cmd_id=$(aws ssm send-command \
+            --instance-ids "$INSTANCE_ID" \
+            --document-name AWS-RunShellScript \
+            --comment "deploy ${ENV_NAME} ${GITHUB_SHA::7}" \
+            --timeout-seconds 600 \
+            --parameters "$params" \
+            --query Command.CommandId --output text)
+          echo "SSM command $cmd_id"
+          status=Pending
+          for _ in $(seq 1 60); do
+            status=$(aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" --query Status --output text 2>/dev/null || echo Pending)
+            case "$status" in Pending|InProgress|Delayed) sleep 10 ;; *) break ;; esac
+          done
+          aws ssm get-command-invocation --command-id "$cmd_id" --instance-id "$INSTANCE_ID" \
+            --query '[StandardOutputContent, StandardErrorContent]' --output text || true
+          echo "status: $status"
+          [ "$status" = "Success" ]
+
+      - name: Wait for readiness (3 minutes)
+        env:
+          API_HOST: ${{ vars.API_HOST }}
+        run: |
+          for i in $(seq 1 36); do
+            if curl -fsS --max-time 5 "https://${API_HOST}/actuator/health/readiness" | grep -q '"status":"UP"'; then
+              echo "UP after about $((i * 5)) s"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "readiness did not report UP within 3 minutes" >&2
+          exit 1
