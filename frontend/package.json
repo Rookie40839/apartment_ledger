@@ -8,10 +8,13 @@
     "build": "tsc -b && vite build",
     "lint": "oxlint",
     "preview": "vite preview",
-    "gen:api": "node scripts/gen-api.mjs"
+    "gen:api": "node scripts/gen-api.mjs",
+    "test": "node --test \"src/**/*.test.ts\"",
+    "gen:csp": "node scripts/gen-csp.mjs"
   },
   "dependencies": {
     "axios": "^1.19.0",
+    "firebase": "^12.19.0",
     "lucide-react": "^1.33.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",

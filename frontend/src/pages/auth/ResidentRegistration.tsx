@@ -4,7 +4,11 @@ import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
 import { GPSCapture } from '../../components/GPSCapture';
+import { EmailVerifyBox, PhoneVerifyBox, type Verified } from '../../components/VerifyBoxes';
+import { useAppConfig } from '../../hooks/useAppConfig';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
+import { normalizeEmail, toE164 } from '../../services/validation';
 
 export const ResidentRegistration: React.FC = () => {
   const navigate = useNavigate();
@@ -25,6 +29,13 @@ export const ResidentRegistration: React.FC = () => {
   const [moveInDate, setMoveInDate] = useState('');
   const [password, setPassword] = useState('');
   const [gps, setGps] = useState<{lat: number, lng: number, acc: number} | null>(null);
+  // FX4: the email is proved with an emailed code; the mobile by SMS when the server requires it.
+  const [emailProof, setEmailProof] = useState<Verified | null>(null);
+  const [mobileProof, setMobileProof] = useState<Verified | null>(null);
+  const config = useAppConfig();
+  const smsRequired = config?.smsVerificationRequired ?? false;
+  const emailOk = emailProof?.value === normalizeEmail(email);
+  const mobileOk = !smsRequired || mobileProof?.value === toE164(mobile);
 
   useEffect(() => {
     if (!token) {
@@ -34,6 +45,14 @@ export const ResidentRegistration: React.FC = () => {
 
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailOk) {
+      setError('Verify your email address first.');
+      return;
+    }
+    if (!mobileOk) {
+      setError('Verify your mobile number first.');
+      return;
+    }
     setError('');
     setStep(2);
   };
@@ -58,19 +77,15 @@ export const ResidentRegistration: React.FC = () => {
         password,
         lat: gps.lat,
         lng: gps.lng,
-        locationAccuracyM: Math.round(gps.acc)
+        locationAccuracyM: Math.round(gps.acc),
+        emailVerificationToken: emailProof?.token,
+        mobileVerificationToken: smsRequired ? mobileProof?.token : undefined,
       });
       setLocationMatch(response.data.locationMatch);
       setPending(response.data.status === 'PENDING_APPROVAL');
       setStep(3);
-    } catch (err: any) {
-      const data = err.response?.data;
-      if (data?.errors) {
-        const errorMessages = Object.entries(data.errors).map(([field, msg]) => `${field}: ${msg}`).join(', ');
-        setError(`Validation failed: ${errorMessages}`);
-      } else {
-        setError(data?.message || 'Registration failed');
-      }
+    } catch (err) {
+      setError(apiMessage(err, 'Registration failed.'));
     } finally {
       setLoading(false);
     }
@@ -109,8 +124,14 @@ export const ResidentRegistration: React.FC = () => {
       {step === 1 && (
         <form onSubmit={handleNext} className="space-y-4">
           <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
-          <Input label="Email Address" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
-          <Input label="Mobile Number" value={mobile} onChange={e => setMobile(e.target.value)} required />
+          <div>
+            <Input label="Email Address" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
+            <EmailVerifyBox email={email} onChange={setEmailProof} />
+          </div>
+          <div>
+            <Input label="Mobile Number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />
+            {smsRequired && <PhoneVerifyBox mobile={mobile} onChange={setMobileProof} />}
+          </div>
           
           <div>
             <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Ownership Type</label>

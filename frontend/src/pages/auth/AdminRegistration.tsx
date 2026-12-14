@@ -3,7 +3,11 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
+import { EmailVerifyBox, PhoneVerifyBox, type Verified } from '../../components/VerifyBoxes';
+import { useAppConfig } from '../../hooks/useAppConfig';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
+import { normalizeEmail, toE164 } from '../../services/validation';
 
 export const AdminRegistration: React.FC = () => {
   const navigate = useNavigate();
@@ -17,6 +21,12 @@ export const AdminRegistration: React.FC = () => {
   const [email, setEmail] = useState('');
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
+  const [emailProof, setEmailProof] = useState<Verified | null>(null);
+  const [mobileProof, setMobileProof] = useState<Verified | null>(null);
+  const config = useAppConfig();
+  const smsRequired = config?.smsVerificationRequired ?? false;
+  const emailOk = emailProof?.value === normalizeEmail(email);
+  const mobileOk = !smsRequired || mobileProof?.value === toE164(mobile);
 
   // Ideally, we'd validate the token immediately on load via an API call, 
   // but for Phase 1 we'll validate on submit or mock it.
@@ -28,6 +38,14 @@ export const AdminRegistration: React.FC = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (!emailOk) {
+      setError('Verify your email address first.');
+      return;
+    }
+    if (!mobileOk) {
+      setError('Verify your mobile number first.');
+      return;
+    }
     setError('');
     setLoading(true);
 
@@ -37,21 +55,18 @@ export const AdminRegistration: React.FC = () => {
         fullName,
         email,
         mobile,
-        password
+        password,
+        emailVerificationToken: emailProof?.token,
+        mobileVerificationToken: smsRequired ? mobileProof?.token : undefined,
       });
       // FT5: without a location the account waits for a society admin to approve it.
-      const pending = response.data?.status === 'PENDING_APPROVAL';
-      navigate('/login', { state: { message: pending
-        ? 'Your account is waiting for approval because the location check did not pass. We will email you when it is approved; you can sign in after that.'
-        : 'Registration successful! Please login.' } });
-    } catch (err: any) {
-      const data = err.response?.data;
-      if (data?.errors) {
-        const errorMessages = Object.entries(data.errors).map(([field, msg]) => `${field}: ${msg}`).join(', ');
-        setError(`Validation failed: ${errorMessages}`);
+      if (response.data?.status === 'PENDING_APPROVAL') {
+        navigate('/account-status?code=ACCOUNT_PENDING_APPROVAL');
       } else {
-        setError(data?.message || 'Registration failed');
+        navigate('/login', { state: { message: 'Registration successful! Please login.' } });
       }
+    } catch (err) {
+      setError(apiMessage(err, 'Registration failed.'));
     } finally {
       setLoading(false);
     }
@@ -80,8 +95,14 @@ export const AdminRegistration: React.FC = () => {
 
       <form onSubmit={handleRegister} className="space-y-4">
         <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
-        <Input label="Email Address" type="email" value={email} onChange={e => setEmail(e.target.value)} required />
-        <Input label="Mobile Number" value={mobile} onChange={e => setMobile(e.target.value)} required />
+        <div>
+          <Input label="Email Address" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
+          <EmailVerifyBox email={email} onChange={setEmailProof} />
+        </div>
+        <div>
+          <Input label="Mobile Number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />
+          {smsRequired && <PhoneVerifyBox mobile={mobile} onChange={setMobileProof} />}
+        </div>
         <PasswordInput label="Password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
 
         <Button type="submit" className="w-full mt-4" isLoading={loading}>

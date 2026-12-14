@@ -17,11 +17,13 @@ interface AuthState {
   flatId: string | null;
   token: string | null;
   loading: boolean;
+  /** Shown on the login page after a sign-out that has something to say (for example an account deletion). */
+  signOutMessage?: string;
 }
 
 interface AuthContextType extends AuthState {
   login: (tokens: TokenResponse) => void;
-  logout: () => void;
+  logout: (message?: string) => void;
 }
 
 const signedOut: AuthState = {
@@ -112,8 +114,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setAuthState(stateFrom(tokens));
   };
 
-  const logout = () => {
-    setAuthState(signedOut);
+  const logout = (message?: string) => {
+    setAuthState({ ...signedOut, signOutMessage: message });
     // The server reads the refresh token from the cookie, revokes it and clears the cookie.
     serverLogout().finally(() => setAccessToken(null));
   };

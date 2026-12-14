@@ -8,6 +8,10 @@ import { Login } from './pages/auth/Login';
 import { SocietyRegistration } from './pages/auth/SocietyRegistration';
 import { AdminRegistration } from './pages/auth/AdminRegistration';
 import { ResidentRegistration } from './pages/auth/ResidentRegistration';
+import { ForgotPassword } from './pages/auth/ForgotPassword';
+import { AccountStatus } from './pages/auth/AccountStatus';
+import { Profile } from './pages/Profile';
+import { BillDetail } from './pages/resident/BillDetail';
 import { FlatManagement } from './pages/admin/FlatManagement';
 import { InviteManagement } from './pages/admin/InviteManagement';
 import { GenerateBills } from './pages/admin/GenerateBills';
@@ -39,6 +43,8 @@ function App() {
           <Route path="/register" element={<SocietyRegistration />} />
           <Route path="/register/admin" element={<AdminRegistration />} />
           <Route path="/register/resident" element={<ResidentRegistration />} />
+          <Route path="/forgot-password" element={<ForgotPassword />} />
+          <Route path="/account-status" element={<AccountStatus />} />
         </Route>
 
         {/* Admin Protected Routes */}
@@ -59,6 +65,7 @@ function App() {
             <Route path="/admin/helpdesk" element={<AdminHelpdesk />} />
             <Route path="/admin/helpdesk/:complaintId" element={<AdminHelpdesk />} />
             <Route path="/admin/documents" element={<AdminDocuments />} />
+            <Route path="/admin/profile" element={<Profile />} />
           </Route>
         </Route>
 
@@ -67,6 +74,8 @@ function App() {
           <Route element={<ResidentLayout />}>
             <Route path="/dashboard" element={<ResidentDashboard />} />
             <Route path="/resident/dues" element={<MyDues />} />
+            <Route path="/resident/dues/:billId" element={<BillDetail />} />
+            <Route path="/resident/profile" element={<Profile />} />
             <Route path="/resident/documents" element={<ResidentDocuments />} />
             <Route path="/resident/complaints" element={<ResidentComplaints />} />
             <Route path="/resident/community" element={<ResidentCommunity />} />

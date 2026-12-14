@@ -35,12 +35,18 @@ export const OTPInput: React.FC<OTPInputProps> = ({ length = 6, onComplete, isLo
     }
   };
 
+  // Fire once per completed code. Callers pass a new onComplete on every render, so it must not
+  // re-trigger this (it used to, sending the same code again after each re-render).
+  const onCompleteRef = useRef(onComplete);
+  useEffect(() => {
+    onCompleteRef.current = onComplete;
+  }, [onComplete]);
   useEffect(() => {
     const enteredOtp = otp.join('');
     if (enteredOtp.length === length) {
-      onComplete(enteredOtp);
+      onCompleteRef.current(enteredOtp);
     }
-  }, [otp, length, onComplete]);
+  }, [otp, length]);
 
   return (
     <div className="flex justify-between gap-2">
@@ -51,6 +57,9 @@ export const OTPInput: React.FC<OTPInputProps> = ({ length = 6, onComplete, isLo
               isLoading ? 'opacity-50 cursor-not-allowed' : 'bg-white'
             }`}
             type="text"
+            inputMode="numeric"
+            autoComplete={index === 0 ? 'one-time-code' : 'off'}
+            aria-label={`Digit ${index + 1}`}
             name="otp"
             maxLength={1}
             key={index}

@@ -1,10 +1,13 @@
 import React, { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
 import { GPSCapture } from '../../components/GPSCapture';
+import { EmailVerifyBox, type Verified } from '../../components/VerifyBoxes';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
+import { normalizeEmail } from '../../services/validation';
 
 export const SocietyRegistration: React.FC = () => {
   const navigate = useNavigate();
@@ -26,6 +29,8 @@ export const SocietyRegistration: React.FC = () => {
   const [adminEmail, setAdminEmail] = useState('');
   const [adminMobile, setAdminMobile] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
+  // FX4: the society register request carries only an email proof (no SMS step).
+  const [emailProof, setEmailProof] = useState<Verified | null>(null);
 
   const handleNext = (e: React.FormEvent) => {
     e.preventDefault();
@@ -39,6 +44,10 @@ export const SocietyRegistration: React.FC = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
+    if (emailProof?.value !== normalizeEmail(adminEmail)) {
+      setError('Verify your email address first.');
+      return;
+    }
     setError('');
     setLoading(true);
 
@@ -56,21 +65,17 @@ export const SocietyRegistration: React.FC = () => {
         adminName,
         adminEmail,
         adminMobile,
-        adminPassword
+        adminPassword,
+        emailVerificationToken: emailProof.token,
       });
       // FT5: a society without an accurate location waits for a platform admin to approve it.
-      const pending = response.data?.status === 'PENDING_APPROVAL';
-      navigate('/login', { state: { message: pending
-        ? 'Your society is waiting for approval because its location was missing or not accurate enough. We will email you when it is approved.'
-        : 'Registration successful! Please login with your admin account.' } });
-    } catch (err: any) {
-      const data = err.response?.data;
-      if (data?.errors) {
-        const errorMessages = Object.entries(data.errors).map(([field, msg]) => `${field}: ${msg}`).join(', ');
-        setError(`Validation failed: ${errorMessages}`);
+      if (response.data?.status === 'PENDING_APPROVAL') {
+        navigate('/account-status?code=ACCOUNT_PENDING_APPROVAL');
       } else {
-        setError(data?.message || 'Failed to register society');
+        navigate('/login', { state: { message: 'Registration successful! Please login with your admin account.' } });
       }
+    } catch (err) {
+      setError(apiMessage(err, 'Failed to register society.'));
     } finally {
       setLoading(false);
     }
@@ -126,7 +131,7 @@ export const SocietyRegistration: React.FC = () => {
           </div>
 
           <div className="pt-4 flex justify-between items-center">
-            <a href="/login" className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">Back to login</a>
+            <Link to="/login" className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">Back to login</Link>
             <Button type="submit">Continue to Step 2</Button>
           </div>
         </form>
@@ -135,7 +140,10 @@ export const SocietyRegistration: React.FC = () => {
       {step === 2 && (
         <form onSubmit={handleRegister} className="space-y-4">
           <Input label="Super Admin Full Name" value={adminName} onChange={e => setAdminName(e.target.value)} required />
-          <Input label="Email Address" type="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} required />
+          <div>
+            <Input label="Email Address" type="email" autoComplete="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} required />
+            <EmailVerifyBox email={adminEmail} onChange={setEmailProof} />
+          </div>
           <Input label="Mobile Number" value={adminMobile} onChange={e => setAdminMobile(e.target.value)} required />
           <PasswordInput label="Password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required minLength={8} />
 

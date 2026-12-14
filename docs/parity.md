@@ -1,7 +1,7 @@
 # Android and web parity
 
 One row per feature. **Android** is the Flutter app in `mobile/`, **Web** is the React app in
-`frontend/`. Status as of 13 Dec 2026 (WB1). Legend: ✅ done, 🟡 partly, ❌ missing.
+`frontend/`. Status as of 14 Dec 2026 (WB2). Legend: ✅ done, 🟡 partly, ❌ missing.
 
 Sources: the gap table in *ApartmentLedger website plan for iOS and PC users*, the FT1 to FT6
 and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
@@ -13,20 +13,20 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Token refresh on every call | ✅ | ✅ | WB1: every web call goes through the axios client; 0 raw `fetch(` left |
 | Refresh token storage | ✅ secure storage | ✅ HttpOnly cookie | WB1: `X-Client: web` gets an HttpOnly, Secure, SameSite=Strict cookie; access token in memory only |
 | Password login | ✅ | ✅ | |
-| Email code (OTP) login | ✅ | ❌ | Web tab is a stub. WB2 |
-| Forgot password | ✅ | ❌ | WB2 |
-| Change password | ✅ | ❌ | WB2 (Profile page) |
-| Profile (GET /auth/me) | ✅ | ❌ | FT6 on Android. WB2 |
-| Delete account | ✅ | 🟡 | Web has the static `public/delete-account.html` only. WB2 |
+| Email code (OTP) login | ✅ | ✅ | WB2: /auth/otp/send + /auth/otp/login |
+| Forgot password | ✅ | ✅ | WB2: RESET_PASSWORD code + /auth/password/reset |
+| Change password | ✅ | ✅ | WB2, Profile page. New refresh token only in the cookie |
+| Profile (GET /auth/me) | ✅ | ✅ | WB2, for residents and admins |
+| Delete account | ✅ | ✅ | WB2, Profile page; the static `public/delete-account.html` stays for the Play listing |
 
 ## Registration and approval
 
 | Feature | Android | Web | Notes |
 | --- | --- | --- | --- |
 | Society, admin and resident registration with GPS | ✅ | ✅ | |
-| Email verification code (FX4) | ✅ | ❌ | WB2 |
-| SMS phone check (Firebase) | ✅ | ❌ | WB2, Firebase JS SDK with reCAPTCHA |
-| "Waiting for approval" screen (FT5) | ✅ | ❌ | WB2 |
+| Email verification code (FX4) | ✅ | ✅ | WB2, all three registration forms |
+| SMS phone check (Firebase) | ✅ | 🟡 | WB2: Firebase JS SDK, invisible reCAPTCHA, shown when /app/config says so. Not tried against a real Firebase project yet (needs the VITE_FIREBASE_* settings) |
+| "Waiting for approval" screen (FT5) | ✅ | ✅ | WB2: /account-status on ACCOUNT_PENDING_APPROVAL or ACCOUNT_REJECTED |
 | Approvals queue for admins (FT5) | ✅ | ❌ | WB3 |
 | Platform page for pending societies (FT5) | ❌ | ❌ | Backend endpoints exist; no client yet. WB3 (web) |
 
@@ -35,11 +35,11 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Feature | Android | Web | Notes |
 | --- | --- | --- | --- |
 | Dues list | ✅ | ✅ | |
-| Bill detail | ✅ | ❌ | WB2 |
-| Razorpay checkout | ✅ | 🟡 | Web opens checkout but does not poll the bill until the webhook confirms. WB2 |
-| Payment history and receipt PDF | ✅ | ❌ | WB2 |
-| Resident credit (advance) | ✅ | ❌ | WB2 |
-| Own ledger and ledger PDF (FT4) | ✅ | ❌ | WB2 |
+| Bill detail | ✅ | ✅ | WB2 |
+| Razorpay checkout | ✅ | ✅ | WB2: polls the bill every 3 s for 60 s until the webhook marks it paid; never marks paid itself |
+| Payment history and receipt PDF | ✅ | ✅ | WB2 |
+| Resident credit (advance) | ✅ | ✅ | WB2 |
+| Own ledger and ledger PDF (FT4) | ✅ | ✅ | WB2 |
 
 ## Admin money
 
@@ -82,3 +82,4 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | House ads (DS2) | ✅ | 🟡 | Web shows a placeholder strip. WB4 |
 | Canva look (DS1 to DS4) | ✅ | ❌ | WB4 |
 | Installable app (PWA) | n/a | ❌ | WB4 |
+| Content Security Policy | n/a | ✅ | WB2: meta tag in the built index.html; `deploy/csp.caddy` for the Caddy header (DP1 imports it) |
