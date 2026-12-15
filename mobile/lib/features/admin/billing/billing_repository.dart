@@ -14,6 +14,43 @@ class GenerateResult {
   final int skippedExisting;
 }
 
+/// A payment a resident submitted with its UTR (B2). Nothing is in the books until it is confirmed.
+class SubmittedPayment {
+  const SubmittedPayment({
+    required this.id,
+    required this.amountPaise,
+    this.aptCode,
+    this.residentName,
+    this.billingMonth,
+    this.paymentMethod,
+    this.utr,
+    this.paymentDate,
+    this.notes,
+  });
+
+  final String id;
+  final int amountPaise;
+  final String? aptCode;
+  final String? residentName;
+  final String? billingMonth;
+  final String? paymentMethod;
+  final String? utr;
+  final String? paymentDate;
+  final String? notes;
+
+  factory SubmittedPayment.fromJson(Map<String, dynamic> j) => SubmittedPayment(
+        id: jsonStr(j, 'id'),
+        amountPaise: jsonInt(j, 'amountPaise'),
+        aptCode: jsonStrOrNull(j, 'aptCode'),
+        residentName: jsonStrOrNull(j, 'residentName'),
+        billingMonth: jsonStrOrNull(j, 'billingMonth'),
+        paymentMethod: jsonStrOrNull(j, 'paymentMethod'),
+        utr: jsonStrOrNull(j, 'utr'),
+        paymentDate: jsonStrOrNull(j, 'paymentDate'),
+        notes: jsonStrOrNull(j, 'notes'),
+      );
+}
+
 abstract class BillingRepository {
   Future<List<Bill>> bills();
   Future<List<Payment>> payments();
@@ -33,10 +70,13 @@ abstract class BillingRepository {
   /// Offline payments the server held back as possible duplicates.
   Future<List<Payment>> flaggedPayments();
 
-  /// Applies a flagged payment like a normal offline payment.
+  /// Payments residents submitted with a UTR, oldest first.
+  Future<List<SubmittedPayment>> submittedPayments();
+
+  /// Applies a submitted or flagged payment like a normal offline payment.
   Future<void> confirmPayment(String paymentId);
 
-  /// Marks a flagged payment FAILED. [note] is required.
+  /// Marks a submitted or flagged payment FAILED. [note] is required.
   Future<void> rejectPayment(String paymentId, String note);
 }
 
@@ -108,6 +148,9 @@ class DioBillingRepository implements BillingRepository {
   Future<List<Payment>> flaggedPayments() => _list('/payments/flagged', Payment.fromJson);
 
   @override
+  Future<List<SubmittedPayment>> submittedPayments() => _list('/payments/submitted', SubmittedPayment.fromJson);
+
+  @override
   Future<void> confirmPayment(String id) => _run(() => _dio.post<void>('$_base/payments/$id/confirm'));
 
   @override
@@ -131,5 +174,7 @@ final adminBillsProvider =
     FutureProvider.autoDispose<List<Bill>>((ref) => ref.watch(billingRepositoryProvider).bills());
 final flaggedPaymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).flaggedPayments());
+final submittedPaymentsProvider =
+    FutureProvider.autoDispose<List<SubmittedPayment>>((ref) => ref.watch(billingRepositoryProvider).submittedPayments());
 final adminPaymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).payments());

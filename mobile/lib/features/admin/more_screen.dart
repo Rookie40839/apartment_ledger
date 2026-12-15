@@ -58,6 +58,12 @@ class MoreScreen extends ConsumerWidget {
           onTap: () => context.go('/admin/more/settings'),
         ),
         ListTile(
+          leading: const Icon(Icons.qr_code_2),
+          title: const Text('Payment details'),
+          subtitle: Text((role?.canEditPaymentDetails ?? false) ? 'UPI ID, bank account and QR residents pay' : 'View only'),
+          onTap: () => context.go('/admin/more/payment-details'),
+        ),
+        ListTile(
           leading: const Icon(Icons.history),
           title: const Text('Audit log'),
           subtitle: const Text('Who changed what, and when'),

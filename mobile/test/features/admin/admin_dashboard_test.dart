@@ -1,6 +1,7 @@
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/admin/admin_dashboard_repository.dart';
 import 'package:apartment_ledger/features/admin/admin_dashboard_screen.dart';
+import 'package:apartment_ledger/features/admin/settings/settings_repository.dart';
 import 'package:apartment_ledger/shared/amount_text.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -40,22 +41,35 @@ final _full = AdminDashboard.fromJson({
   'billsNotGenerated': 2,
   'unassignedComplaints': 1,
   'flaggedPayments': 0,
+  'submittedPayments': 3,
 });
 
-Future<void> _open(WidgetTester tester, AdminDashboard d, AppRole role) async {
+class _Settings extends Fake implements SettingsRepository {
+  _Settings(this.configured);
+  final bool configured;
+  @override
+  Future<PaymentDetails> paymentDetails() async => PaymentDetails(configured: configured);
+}
+
+Future<void> _open(WidgetTester tester, AdminDashboard d, AppRole role, {bool canBePaid = true}) async {
   tester.view.physicalSize = const Size(900, 3200);
   tester.view.devicePixelRatio = 1;
   addTearDown(tester.view.reset);
   final router = GoRouter(initialLocation: '/admin', routes: [
     GoRoute(path: '/admin', builder: (_, __) => const AdminDashboardScreen(), routes: [
       GoRoute(path: 'more', builder: (_, __) => const Text('TOOLS LIST')),
+      GoRoute(path: 'more/payment-details', builder: (_, __) => const Text('PAYMENT DETAILS')),
       GoRoute(path: 'more/approvals', builder: (_, __) => const Text('APPROVALS')),
     ]),
-    GoRoute(path: '/admin/billing', builder: (_, __) => const Text('BILLING')),
+    GoRoute(path: '/admin/billing', builder: (_, s) => Text('BILLING ${s.uri.query}')),
   ]);
   addTearDown(router.dispose);
   await tester.pumpWidget(ProviderScope(
-    overrides: [adminDashboardRepositoryProvider.overrideWithValue(_Repo(d)), sessionOverride(role)],
+    overrides: [
+      adminDashboardRepositoryProvider.overrideWithValue(_Repo(d)),
+      settingsRepositoryProvider.overrideWithValue(_Settings(canBePaid)),
+      sessionOverride(role),
+    ],
     child: MaterialApp.router(routerConfig: router),
   ));
   await tester.pumpAndSettle();
@@ -70,7 +84,8 @@ void main() {
       expect(_full.collectionTrend.first.month, DateTime(2026, 7));
       expect(_full.ageing.total, 62000000);
       expect(_full.monthlyBudgetPaise, 30000000);
-      expect(_full.pendingActionCount, 2 + 1 + 0 + 1);
+      expect(_full.submittedPayments, 3);
+      expect(_full.pendingActionCount, 2 + 1 + 3 + 0 + 1);
     });
 
     test('an older server leaves them empty, and no budget stays null', () {
@@ -138,6 +153,28 @@ void main() {
       expect(find.text('TOOLS LIST'), findsOneWidget);
     });
   }
+
+  testWidgets('payments to confirm open the Payments tab of Billing', (tester) async {
+    await _open(tester, _full, AppRole.accountant);
+    await tester.tap(find.text('Payments to confirm (3)'));
+    await tester.pumpAndSettle();
+    expect(find.text('BILLING tab=payments'), findsOneWidget);
+  });
+
+  testWidgets('without payment details an admin is warned and can add them; an accountant is told who can', (tester) async {
+    await _open(tester, _empty, AppRole.admin);
+    expect(find.text('Residents cannot pay yet'), findsNothing);
+
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _empty, AppRole.accountant, canBePaid: false);
+    expect(find.textContaining('Ask a society admin'), findsOneWidget);
+
+    await tester.pumpWidget(const SizedBox());
+    await _open(tester, _empty, AppRole.admin, canBePaid: false);
+    await tester.tap(find.text('Residents cannot pay yet'));
+    await tester.pumpAndSettle();
+    expect(find.text('PAYMENT DETAILS'), findsOneWidget);
+  });
 
   testWidgets('an auditor sees pending approvals but cannot open them', (tester) async {
     await _open(tester, _full, AppRole.auditor);

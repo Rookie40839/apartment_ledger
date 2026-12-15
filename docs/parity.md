@@ -48,8 +48,8 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | Generate bills | ✅ | ✅ | |
 | Bills list, void, waive late fee | ✅ | ✅ | WB3: Void and Waive late fee with a required reason, same rules as the server |
 | Record offline payment | ✅ | ✅ | |
-| Payments to confirm (submitted UTRs) | ❌ | ✅ | W2: Payments & Adjustments > To confirm; the app gets it in M2 |
-| Society payment details (UPI ID, bank account, QR) | ❌ | ✅ | W2: Settings > Payment details; the app gets it in M2 |
+| Payments to confirm (submitted UTRs) | ✅ | ✅ | W2: Payments & Adjustments > To confirm; M2: Billing > Payments |
+| Society payment details (UPI ID, bank account, QR) | ✅ | ✅ | W2: Settings > Payment details; M2: More > Payment details |
 | Flagged payments review | ✅ | ✅ | WB3: Payments & Adjustments > Flagged, confirm or reject with a note |
 | Credit and refunds | ✅ | ✅ | WB3: Payments & Adjustments > Credit; refund capped at the flat's credit, note required |
 | Special charges (FT2) | ✅ | ✅ | WB3: Payments & Adjustments > Special charge |

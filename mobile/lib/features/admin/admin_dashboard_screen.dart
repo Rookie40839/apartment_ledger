@@ -17,6 +17,7 @@ import '../../shared/stat_tile.dart';
 import '../auth/session_provider.dart';
 import '../notifications/notifications_repository.dart';
 import 'admin_dashboard_repository.dart';
+import 'settings/settings_repository.dart';
 
 /// DS4 (ADM-01): collection hero, stat tiles, pending actions, collection trend, ageing donut,
 /// expenses against budget, and quick actions limited to what the role may do. Every figure
@@ -27,6 +28,7 @@ class AdminDashboardScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(sessionProvider).valueOrNull?.role;
+    final cannotBePaid = ref.watch(societyCanBePaidProvider).valueOrNull == false;
     return Scaffold(
       body: AsyncBody<AdminDashboard>(
         value: ref.watch(adminDashboardProvider),
@@ -35,6 +37,7 @@ class AdminDashboardScreen extends ConsumerWidget {
           onRefresh: () async {
             ref.invalidate(adminDashboardProvider);
             ref.invalidate(unreadCountProvider);
+            ref.invalidate(societyCanBePaidProvider);
             await ref.read(adminDashboardProvider.future);
           },
           child: ListView(
@@ -43,6 +46,15 @@ class AdminDashboardScreen extends ConsumerWidget {
             children: [
               const AdStrip(placement: AdPlacement.top, screen: 'HOME'),
               const SizedBox(height: 6),
+              if (cannotBePaid)
+                NavCard(
+                  icon: Icons.warning_amber_outlined,
+                  title: 'Residents cannot pay yet',
+                  subtitle: (role?.canEditPaymentDetails ?? false)
+                      ? 'No UPI ID or bank account is saved. Add one'
+                      : 'No UPI ID or bank account is saved. Ask a society admin to add one',
+                  onTap: (role?.canEditPaymentDetails ?? false) ? () => context.go('/admin/more/payment-details') : null,
+                ),
               _CollectionHero(d: d),
               const SizedBox(height: 12),
               _StatGrid(d: d),
@@ -191,6 +203,13 @@ class _PendingActions extends StatelessWidget {
           title: n(d.unassignedComplaints, 'unassigned complaint', 'unassigned complaints'),
           subtitle: 'Open or in progress with nobody assigned',
           onTap: () => context.go('/admin/helpdesk'),
+        ),
+      if (d.submittedPayments > 0)
+        NavCard(
+          icon: Icons.fact_check_outlined,
+          title: 'Payments to confirm (${d.submittedPayments})',
+          subtitle: 'Residents paid and entered the UTR',
+          onTap: () => context.go('/admin/billing?tab=payments'),
         ),
       if (d.flaggedPayments > 0)
         NavCard(

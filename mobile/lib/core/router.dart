@@ -20,6 +20,7 @@ import '../features/admin/people/residents_tab.dart';
 import '../features/admin/people/invites_screen.dart';
 import '../features/admin/settings/audit_log_screen.dart';
 import '../features/admin/settings/billing_settings_screen.dart';
+import '../features/admin/settings/payment_details_screen.dart';
 import '../features/account/change_password_screen.dart';
 import '../features/account/delete_account_screen.dart';
 import '../features/account/profile_screen.dart';
@@ -165,6 +166,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                     GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
                     GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
                     GoRoute(path: 'settings', builder: (_, __) => const BillingSettingsScreen()),
+                    GoRoute(path: 'payment-details', builder: (_, __) => const PaymentDetailsScreen()),
                     GoRoute(path: 'audit', builder: (_, __) => const AuditLogScreen()),
                     GoRoute(path: 'approvals', builder: (_, __) => const ApprovalsScreen()),
                   ],
@@ -176,7 +178,11 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/admin/residents', builder: (_, __) => const ResidentsTab()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/billing', builder: (_, __) => const BillingScreen()),
+            // ?tab=payments opens the Payments tab, where submitted payments wait.
+            GoRoute(
+              path: '/admin/billing',
+              builder: (_, s) => BillingScreen(showPayments: s.uri.queryParameters['tab'] == 'payments'),
+            ),
           ]),
           StatefulShellBranch(routes: [
             GoRoute(path: '/admin/ledger', builder: (_, __) => const LedgerHubScreen()),

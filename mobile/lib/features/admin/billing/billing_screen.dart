@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -9,6 +10,8 @@ import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_repository.dart';
 import '../../resident/dues/dues_screen.dart' show DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
+import '../../resident/dues/utr_payment.dart' show maxPaymentNote;
+import '../admin_dashboard_repository.dart';
 import 'billing_repository.dart';
 import 'generate_bills_screen.dart';
 import 'record_payment_screen.dart';
@@ -20,16 +23,23 @@ void _refreshAll(WidgetRef ref) {
   ref.invalidate(adminBillsProvider);
   ref.invalidate(adminPaymentsProvider);
   ref.invalidate(flaggedPaymentsProvider);
+  ref.invalidate(submittedPaymentsProvider);
+  ref.invalidate(adminDashboardProvider); // its counts of payments to confirm and review
 }
 
 class BillingScreen extends ConsumerWidget {
-  const BillingScreen({super.key});
+  const BillingScreen({super.key, this.showPayments = false});
+
+  /// Start on the Payments tab.
+  final bool showPayments;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final canWrite = ref.watch(sessionProvider).valueOrNull?.role.canWrite ?? false;
     return DefaultTabController(
+      key: ValueKey(showPayments), // a link to the other tab also works once this screen is open
       length: 2,
+      initialIndex: showPayments ? 1 : 0,
       child: Scaffold(
         // DS4 (ADM-04): the shell's top bar carries the title; this bar holds only the tabs.
         appBar: AppBar(
@@ -210,15 +220,18 @@ class _PaymentsTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final flagged = ref.watch(flaggedPaymentsProvider).valueOrNull ?? const <Payment>[];
+    final submittedValue = ref.watch(submittedPaymentsProvider);
+    final submitted = submittedValue.valueOrNull ?? const <SubmittedPayment>[];
     return AsyncBody<List<Payment>>(
       value: ref.watch(adminPaymentsProvider),
       onRetry: () => ref.invalidate(adminPaymentsProvider),
       data: (all) {
-        // Flagged ones appear once, in the review section, not again in the list below.
-        final list = [for (final p in all) if (p.status != 'FLAGGED') p];
+        // Submitted and flagged ones appear once, in their own sections, not again in the list below.
+        final list = [for (final p in all) if (p.status != 'FLAGGED' && p.status != 'SUBMITTED') p];
         return RefreshIndicator(
           onRefresh: () async {
             ref.invalidate(flaggedPaymentsProvider);
+            ref.invalidate(submittedPaymentsProvider);
             ref.invalidate(adminPaymentsProvider);
             await ref.read(adminPaymentsProvider.future);
           },
@@ -226,6 +239,27 @@ class _PaymentsTab extends ConsumerWidget {
             physics: const AlwaysScrollableScrollPhysics(),
             padding: const EdgeInsets.all(16),
             children: [
+              // Said out loud: these rows are left out of the list below, so a failure must not hide them.
+              if (submittedValue.hasError)
+                Card(
+                  child: ListTile(
+                    title: const Text('Could not load the payments to confirm.'),
+                    trailing: TextButton(
+                      onPressed: () => ref.invalidate(submittedPaymentsProvider),
+                      child: const Text('Try again'),
+                    ),
+                  ),
+                ),
+              if (submitted.isNotEmpty) ...[
+                Text('To confirm (${submitted.length})', style: Theme.of(context).textTheme.titleMedium),
+                const Padding(
+                  padding: EdgeInsets.only(top: 4, bottom: 8),
+                  child: Text('Residents paid and entered these UTRs. Find each one in your bank or UPI statement '
+                      'before confirming.'),
+                ),
+                for (final p in submitted) SubmittedPaymentTile(payment: p, canWrite: canWrite),
+                const Divider(height: 32),
+              ],
               if (flagged.isNotEmpty) ...[
                 Text('Needs review (${flagged.length})', style: Theme.of(context).textTheme.titleMedium),
                 const Padding(
@@ -248,19 +282,97 @@ class _PaymentsTab extends ConsumerWidget {
   }
 }
 
-/// One payment awaiting review, with Confirm and Reject for roles that can write.
-class FlaggedPaymentTile extends ConsumerWidget {
+/// A payment a resident submitted with a UTR. Long-press the UTR to copy it.
+class SubmittedPaymentTile extends StatelessWidget {
+  const SubmittedPaymentTile({super.key, required this.payment, required this.canWrite});
+  final SubmittedPayment payment;
+  final bool canWrite;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = payment;
+    final utr = p.utr;
+    return _ReviewTile(
+      paymentId: p.id,
+      aptCode: p.aptCode,
+      amountPaise: p.amountPaise,
+      status: 'SUBMITTED',
+      canWrite: canWrite,
+      details: [
+        Text([
+          if (p.residentName != null) p.residentName!,
+          if (p.billingMonth != null) '${monthLabel(p.billingMonth!)} bill',
+        ].join(' · ')),
+        Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod?.replaceAll('_', ' ') ?? '-'}'),
+        if (utr != null)
+          InkWell(
+            onLongPress: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              await Clipboard.setData(ClipboardData(text: utr));
+              messenger.showSnackBar(const SnackBar(content: Text('UTR copied.')));
+            },
+            child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('UTR $utr')),
+          ),
+        if (p.notes != null && p.notes!.isNotEmpty) Text('Note: ${p.notes}'),
+      ],
+    );
+  }
+}
+
+/// A recorded payment the server held back as a possible duplicate.
+class FlaggedPaymentTile extends StatelessWidget {
   const FlaggedPaymentTile({super.key, required this.payment, required this.canWrite});
   final Payment payment;
   final bool canWrite;
 
-  Future<void> _confirm(BuildContext context, WidgetRef ref) async {
+  @override
+  Widget build(BuildContext context) {
     final p = payment;
+    return _ReviewTile(
+      paymentId: p.id,
+      aptCode: p.aptCode,
+      amountPaise: p.amountPaise,
+      status: 'FLAGGED',
+      canWrite: canWrite,
+      details: [
+        Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'
+            '${p.referenceId != null ? ' · Ref ${p.referenceId}' : ''}'),
+      ],
+    );
+  }
+}
+
+/// One payment waiting for the committee, with Confirm and Reject for roles that can write.
+class _ReviewTile extends ConsumerWidget {
+  const _ReviewTile({
+    required this.paymentId,
+    required this.aptCode,
+    required this.amountPaise,
+    required this.status,
+    required this.details,
+    required this.canWrite,
+  });
+
+  final String paymentId;
+  final String? aptCode;
+  final int amountPaise;
+  final String status;
+  final List<Widget> details;
+  final bool canWrite;
+
+  /// Reloads after a failure too: on a 409 someone else already handled this payment.
+  Future<void> _run(BuildContext context, WidgetRef ref, Future<void> Function(BillingRepository) action) async {
+    final repo = ref.read(billingRepositoryProvider);
+    await runWithToast(context, () => action(repo));
+    if (context.mounted) _refreshAll(ref);
+  }
+
+  Future<void> _confirm(BuildContext context, WidgetRef ref) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Confirm this payment?'),
-        content: Text('${formatPaise(p.amountPaise)} from ${p.aptCode ?? 'the flat'} will be applied to the bill '
+        content: Text('${formatPaise(amountPaise)} from ${aptCode ?? 'the flat'} will be applied to the bill '
             'and recorded in the books.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
@@ -269,33 +381,32 @@ class FlaggedPaymentTile extends ConsumerWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    if (await runWithToast(context, () => ref.read(billingRepositoryProvider).confirmPayment(p.id))) {
-      _refreshAll(ref);
-    }
+    await _run(context, ref, (repo) => repo.confirmPayment(paymentId));
   }
 
   Future<void> _reject(BuildContext context, WidgetRef ref) async {
     final v = await promptFields(context, title: 'Reject this payment?', labels: const ['Why (required)'], confirm: 'Reject');
     if (v == null || !context.mounted) return;
-    if (v[0].isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A note is required.')));
+    final problem = v[0].isEmpty
+        ? 'A note is required.'
+        : v[0].length > maxPaymentNote
+            ? 'Keep the note to $maxPaymentNote characters.'
+            : null;
+    if (problem != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(problem)));
       return;
     }
-    if (await runWithToast(context, () => ref.read(billingRepositoryProvider).rejectPayment(payment.id, v[0]))) {
-      _refreshAll(ref);
-    }
+    await _run(context, ref, (repo) => repo.rejectPayment(paymentId, v[0]));
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final p = payment;
     return Card(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(16, 12, 8, 4),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text('${p.aptCode ?? 'Flat'} · ${formatPaise(p.amountPaise)}', style: Theme.of(context).textTheme.titleMedium),
-          Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'
-              '${p.referenceId != null ? ' · Ref ${p.referenceId}' : ''}'),
+          Text('${aptCode ?? 'Flat'} · ${formatPaise(amountPaise)}', style: Theme.of(context).textTheme.titleMedium),
+          ...details,
           if (canWrite)
             Row(mainAxisAlignment: MainAxisAlignment.end, children: [
               TextButton(onPressed: () => _reject(context, ref), child: const Text('Reject')),
@@ -303,7 +414,7 @@ class FlaggedPaymentTile extends ConsumerWidget {
               FilledButton.tonal(onPressed: () => _confirm(context, ref), child: const Text('Confirm')),
             ])
           else
-            const Padding(padding: EdgeInsets.only(bottom: 8), child: StatusChip('FLAGGED')),
+            Padding(padding: const EdgeInsets.only(bottom: 8), child: StatusChip(status)),
         ]),
       ),
     );
