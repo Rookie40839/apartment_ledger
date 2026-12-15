@@ -3,16 +3,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/file_download.dart';
-import '../../../core/money.dart';
 import '../../../core/theme.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
 import '../../../shared/eyebrow_label.dart';
 import '../../../shared/page_header.dart';
-import '../dashboard_repository.dart';
 import 'dues_repository.dart';
 import 'dues_screen.dart';
-import 'payment_controller.dart';
+import 'pay_to_society_card.dart';
+import 'submit_payment_screen.dart';
+import 'utr_payment.dart';
 
 class BillDetailScreen extends ConsumerWidget {
   const BillDetailScreen({super.key, required this.billId});
@@ -20,17 +20,6 @@ class BillDetailScreen extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    ref.listen<PaymentState>(paymentControllerProvider, (prev, next) {
-      if (next.phase == PaymentPhase.paid && next.billId == billId) {
-        ref.invalidate(billsProvider);
-        ref.invalidate(paymentsProvider);
-        ref.invalidate(ledgerProvider);
-        ref.invalidate(residentDashboardProvider);
-        ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment received. Thank you!')));
-        ref.read(paymentControllerProvider.notifier).reset();
-      }
-    });
-
     final bills = ref.watch(billsProvider);
     return Scaffold(
       appBar: AppBar(title: const Text('Bill')),
@@ -53,25 +42,33 @@ class _Detail extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final pay = ref.watch(paymentControllerProvider);
-    final mine = pay.billId == bill.id;
-    final phase = mine ? pay.phase : PaymentPhase.idle;
-    // One payment at a time across the whole app.
-    final busy = pay.phase == PaymentPhase.creatingOrder ||
-        pay.phase == PaymentPhase.checkout ||
-        pay.phase == PaymentPhase.pending;
-
     final payments = ref.watch(paymentsProvider).valueOrNull
             ?.where((p) => p.billId == bill.id).toList() ??
         const <Payment>[];
 
-    // DS3 (RES-03): no ads on this screen (DS2), and no "pay part of the amount" toggle:
-    // the server creates orders for the outstanding amount only.
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
+    final details = bill.isPayable ? ref.watch(paymentDetailsProvider(bill.id)) : null;
+    final waiting = payments.where((p) => p.isWaiting).length;
+    final d = details?.valueOrNull;
+    final onSubmit = d != null && d.configured && d.payablePaise > 0 && waiting < maxPendingPerBill
+        ? () => _submit(context, d.payablePaise)
+        : null;
+
+    // DS3 (RES-03): no ads on this screen (DS2).
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(paymentsProvider);
+        ref.invalidate(paymentDetailsProvider(bill.id));
+        ref.invalidate(billsProvider);
+        await ref.read(billsProvider.future);
+      },
+      child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+          children: [
       PageHeader(
         title: bill.isPayable ? 'Make payment' : 'Bill',
         subtitle: bill.isPayable
-            ? 'Secure payment through our partner. Your bill updates once the payment clears.'
+            ? 'Pay your society directly, then enter the UTR. Your bill updates once the committee confirms it.'
             : null,
       ),
       Card(
@@ -96,53 +93,38 @@ class _Detail extends ConsumerWidget {
           ]),
         ),
       ),
-      if (bill.isPayable) ...[
+      if (details != null) ...[
         const SizedBox(height: 12),
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              EyebrowLabel('Payment method'),
-              SizedBox(height: 8),
-              Row(children: [
-                Icon(Icons.verified_user_outlined, size: 18, color: AppColors.action),
-                SizedBox(width: 8),
-                Text('Online · Razorpay', style: TextStyle(fontWeight: FontWeight.w600)),
-              ]),
-            ]),
-          ),
-        ),
-      ],
-      const SizedBox(height: 16),
-      if (phase == PaymentPhase.pending) ...[
-        const Card(
-          child: Padding(
-            padding: EdgeInsets.all(16),
-            child: Text('Your payment went through at the bank. We are waiting for confirmation, '
-                'which usually takes a few seconds. Your bill will update by itself.'),
-          ),
-        ),
-        const SizedBox(height: 8),
-        OutlinedButton(
-          onPressed: () => ref.read(paymentControllerProvider.notifier).refresh(),
-          child: const Text('Refresh'),
-        ),
-      ] else if (bill.isPayable) ...[
-        if (phase == PaymentPhase.failed) ErrorBanner(pay.error ?? 'The payment did not go through.'),
-        FilledButton(
-          onPressed: busy ? null : () => ref.read(paymentControllerProvider.notifier).pay(bill.id),
-          child: Text(phase == PaymentPhase.creatingOrder || phase == PaymentPhase.checkout
-              ? 'Opening payment…'
-              : 'Pay ${formatPaise(bill.outstandingPaise)}'),
+        details.when(
+          skipLoadingOnRefresh: true,
+          data: (d) => PayToSocietyCard(details: d, waitingCount: waiting, onSubmit: onSubmit),
+          loading: () => const Center(child: Padding(padding: EdgeInsets.all(16), child: CircularProgressIndicator())),
+          error: (e, _) => Column(children: [
+            ErrorBanner(e is ApiError ? e.message : 'Could not load the payment details.'),
+            OutlinedButton(
+              onPressed: () => ref.invalidate(paymentDetailsProvider(bill.id)),
+              child: const Text('Try again'),
+            ),
+          ]),
         ),
       ],
       if (payments.isNotEmpty) ...[
         const SizedBox(height: 24),
         Text('Payments', style: Theme.of(context).textTheme.titleMedium),
         const SizedBox(height: 8),
-        for (final p in payments) _PaymentTile(p),
+        for (final p in payments) _PaymentTile(p, onSubmitAgain: p.submittedAt == null ? null : onSubmit),
       ],
-    ]);
+    ]),
+    );
+  }
+
+  Future<void> _submit(BuildContext context, int payablePaise) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final sent = await Navigator.of(context).push<bool>(
+        MaterialPageRoute(builder: (_) => SubmitPaymentScreen(bill: bill, payablePaise: payablePaise)));
+    if (sent == true) {
+      messenger.showSnackBar(const SnackBar(content: Text('Submitted. Your committee will confirm it.')));
+    }
   }
 }
 
@@ -175,8 +157,9 @@ class _Row extends StatelessWidget {
 }
 
 class _PaymentTile extends ConsumerStatefulWidget {
-  const _PaymentTile(this.payment);
+  const _PaymentTile(this.payment, {this.onSubmitAgain});
   final Payment payment;
+  final VoidCallback? onSubmitAgain; // only used for a rejected payment
   @override
   ConsumerState<_PaymentTile> createState() => _PaymentTileState();
 }
@@ -204,7 +187,18 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
     return Card(
       child: ListTile(
         title: AmountText(p.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
-        subtitle: Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text([dateLabel(p.paymentDate), p.paymentMethod ?? '-', if (p.referenceId != null) p.referenceId!].join(' · ')),
+          if (p.isRejected) ...[
+            Text('Rejected: ${p.rejectionReason}', style: const TextStyle(color: AppColors.danger)),
+            if (widget.onSubmitAgain != null)
+              TextButton(
+                style: TextButton.styleFrom(padding: EdgeInsets.zero),
+                onPressed: widget.onSubmitAgain,
+                child: const Text('Submit again'),
+              ),
+          ],
+        ]),
         trailing: p.hasReceipt
             ? TextButton(onPressed: _busy ? null : _receipt, child: Text(_busy ? '…' : 'Receipt'))
             : StatusChip(p.status),

@@ -62,19 +62,26 @@ class Payment {
     this.aptCode,
     this.referenceId,
     this.notes,
+    this.submittedAt,
+    this.reviewNote,
   });
 
   final String id;
   final String billId;
   final int amountPaise;
-  final String status; // PENDING, CONFIRMED, FAILED, FLAGGED
+  final String status; // PENDING, SUBMITTED, CONFIRMED, FAILED, FLAGGED
   final String? paymentMethod;
   final String? paymentDate;
   final String? aptCode;
   final String? referenceId;
   final String? notes;
+  final DateTime? submittedAt; // set when the resident submitted it with a UTR
+  final String? reviewNote; // why the committee rejected it
 
   bool get hasReceipt => status == 'CONFIRMED';
+  bool get isWaiting => status == 'SUBMITTED';
+  bool get isRejected => status == 'FAILED';
+  String get rejectionReason => reviewNote == null || reviewNote!.isEmpty ? 'No reason given' : reviewNote!;
 
   factory Payment.fromJson(Map<String, dynamic> j) => Payment(
         id: jsonStr(j, 'id'),
@@ -86,6 +93,8 @@ class Payment {
         aptCode: jsonStrOrNull(j, 'aptCode'),
         referenceId: jsonStrOrNull(j, 'referenceId'),
         notes: jsonStrOrNull(j, 'notes'),
+        submittedAt: DateTime.tryParse(jsonStrOrNull(j, 'submittedAt') ?? ''),
+        reviewNote: jsonStrOrNull(j, 'reviewNote'),
       );
 }
 
@@ -113,41 +122,44 @@ class LedgerEntry {
       );
 }
 
-/// What the app needs to open Razorpay checkout. The key id comes from the
-/// server so the app never hard-codes it.
-class RazorpayOrder {
-  const RazorpayOrder({
-    required this.orderId,
-    required this.keyId,
-    required this.currency,
-    required this.amount,
-    this.name,
-    this.description,
-    this.prefillName,
-    this.prefillEmail,
-    this.prefillContact,
+/// Where residents pay the society directly (M1). [payablePaise] is what the bill still needs:
+/// outstanding minus payments waiting for the committee.
+class SocietyPaymentDetails {
+  const SocietyPaymentDetails({
+    required this.configured,
+    this.upiVpa,
+    this.payeeName,
+    this.bankAccountName,
+    this.bankAccountNumber,
+    this.ifsc,
+    this.bankName,
+    this.upiQrUrl,
+    this.upiLink,
+    this.payablePaise = 0,
   });
 
-  final String orderId;
-  final String keyId;
-  final String currency;
-  final int amount; // paise
-  final String? name;
-  final String? description;
-  final String? prefillName;
-  final String? prefillEmail;
-  final String? prefillContact;
+  final bool configured;
+  final String? upiVpa;
+  final String? payeeName;
+  final String? bankAccountName;
+  final String? bankAccountNumber;
+  final String? ifsc;
+  final String? bankName;
+  final String? upiQrUrl;
+  final String? upiLink;
+  final int payablePaise;
 
-  factory RazorpayOrder.fromJson(Map<String, dynamic> j) => RazorpayOrder(
-        orderId: jsonStr(j, 'orderId'),
-        keyId: jsonStr(j, 'keyId'),
-        currency: jsonStr(j, 'currency'),
-        amount: jsonInt(j, 'amount'),
-        name: jsonStrOrNull(j, 'name'),
-        description: jsonStrOrNull(j, 'description'),
-        prefillName: jsonStrOrNull(j, 'prefillName'),
-        prefillEmail: jsonStrOrNull(j, 'prefillEmail'),
-        prefillContact: jsonStrOrNull(j, 'prefillContact'),
+  factory SocietyPaymentDetails.fromJson(Map<String, dynamic> j) => SocietyPaymentDetails(
+        configured: jsonBool(j, 'configured'),
+        upiVpa: jsonStrOrNull(j, 'upiVpa'),
+        payeeName: jsonStrOrNull(j, 'payeeName'),
+        bankAccountName: jsonStrOrNull(j, 'bankAccountName'),
+        bankAccountNumber: jsonStrOrNull(j, 'bankAccountNumber'),
+        ifsc: jsonStrOrNull(j, 'ifsc'),
+        bankName: jsonStrOrNull(j, 'bankName'),
+        upiQrUrl: jsonStrOrNull(j, 'upiQrUrl'),
+        upiLink: jsonStrOrNull(j, 'upiLink'),
+        payablePaise: jsonInt(j, 'payablePaise'),
       );
 }
 
@@ -155,7 +167,17 @@ abstract class DuesRepository {
   Future<List<Bill>> bills();
   Future<List<Payment>> payments();
   Future<List<LedgerEntry>> ledger();
-  Future<RazorpayOrder> createOrder(String billId);
+  Future<SocietyPaymentDetails> paymentDetails(String billId);
+
+  /// Waits for the committee; the bill does not change until they confirm it.
+  Future<Payment> submitPayment({
+    required String billId,
+    required int amountPaise,
+    required String method,
+    required String utr,
+    required String paymentDate, // yyyy-MM-dd
+    String? note,
+  });
   Future<Uint8List> receipt(String paymentId);
 
   /// DS3 (RES-04): the caller's own flat statement as a PDF (FT4's GET /resident/accounting/ledger/pdf).
@@ -201,9 +223,30 @@ class DioDuesRepository implements DuesRepository {
   Future<List<LedgerEntry>> ledger() => _list('/ledger', LedgerEntry.fromJson);
 
   @override
-  Future<RazorpayOrder> createOrder(String billId) => _run(() async {
-        final res = await _dio.post<Map<String, dynamic>>('$_base/payments/create-order', data: {'billId': billId});
-        return RazorpayOrder.fromJson(res.data!);
+  Future<SocietyPaymentDetails> paymentDetails(String billId) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/payment-details', queryParameters: {'billId': billId});
+        return SocietyPaymentDetails.fromJson(res.data!);
+      });
+
+  @override
+  Future<Payment> submitPayment({
+    required String billId,
+    required int amountPaise,
+    required String method,
+    required String utr,
+    required String paymentDate,
+    String? note,
+  }) =>
+      _run(() async {
+        final res = await _dio.post<Map<String, dynamic>>('$_base/payments/submit', data: {
+          'billId': billId,
+          'amountPaise': amountPaise,
+          'paymentMethod': method,
+          'utr': utr,
+          'paymentDate': paymentDate,
+          if (note != null) 'note': note,
+        });
+        return Payment.fromJson(res.data!);
       });
 
   @override
@@ -233,5 +276,7 @@ final advanceBalanceProvider =
 final billsProvider = FutureProvider.autoDispose<List<Bill>>((ref) => ref.watch(duesRepositoryProvider).bills());
 final paymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(duesRepositoryProvider).payments());
+final paymentDetailsProvider = FutureProvider.autoDispose.family<SocietyPaymentDetails, String>(
+    (ref, billId) => ref.watch(duesRepositoryProvider).paymentDetails(billId));
 final ledgerProvider =
     FutureProvider.autoDispose<List<LedgerEntry>>((ref) => ref.watch(duesRepositoryProvider).ledger());
