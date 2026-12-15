@@ -106,6 +106,9 @@ public class AdminDashboardQueries {
         res.setFlaggedPayments(count("""
                 SELECT COUNT(*) FROM payments pm WHERE pm.society_id = :s AND pm.status = 'FLAGGED'
                 """, p));
+        res.setSubmittedPayments(count("""
+                SELECT COUNT(*) FROM payments pm WHERE pm.society_id = :s AND pm.status = 'SUBMITTED'
+                """, p));
     }
 
     private long count(String sql, MapSqlParameterSource p) {

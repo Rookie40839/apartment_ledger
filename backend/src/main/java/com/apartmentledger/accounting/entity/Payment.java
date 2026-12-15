@@ -49,7 +49,7 @@ public class Payment {
     private String razorpayPaymentId;
 
     @Column(name = "status", nullable = false, length = 20)
-    private String status = "PENDING"; // PENDING, CONFIRMED, FAILED, FLAGGED
+    private String status = "PENDING"; // PENDING, SUBMITTED, CONFIRMED, FAILED, FLAGGED
 
     @Column(name = "receipt_s3_key", length = 500)
     private String receiptS3Key;
@@ -62,6 +62,27 @@ public class Payment {
 
     @Column(name = "notes")
     private String notes;
+
+    /** B2: set when a resident submitted this payment with its UTR. */
+    @Column(name = "submitted_by")
+    private UUID submittedBy;
+
+    @Column(name = "submitted_at")
+    private ZonedDateTime submittedAt;
+
+    /** Who confirmed or rejected a held payment, and the note a rejection gives the resident. */
+    @Column(name = "reviewed_by")
+    private UUID reviewedBy;
+
+    @Column(name = "reviewed_at")
+    private ZonedDateTime reviewedAt;
+
+    @Column(name = "review_note", length = 500)
+    private String reviewNote;
+
+    /** referenceId without spaces, uppercased. Only on submitted payments; unique per society unless rejected. */
+    @Column(name = "utr_normalized", length = 40)
+    private String utrNormalized;
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private ZonedDateTime createdAt = ZonedDateTime.now();

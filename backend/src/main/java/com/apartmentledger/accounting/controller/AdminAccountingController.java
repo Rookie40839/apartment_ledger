@@ -72,6 +72,7 @@ public class AdminAccountingController {
 
     private final BillingService billingService;
     private final PaymentService paymentService;
+    private final com.apartmentledger.accounting.service.SubmittedPaymentService submittedPaymentService;
     private final LedgerService ledgerService;
     private final AdvanceService advanceService;
     private final LedgerEntryRepository ledgerEntryRepository;
@@ -150,19 +151,33 @@ public class AdminAccountingController {
         return ResponseEntity.ok(paymentService.listFlagged(principal.societyId()));
     }
 
+    // B2: PAYMENTS SUBMITTED BY RESIDENTS WITH A UTR. Auditors may look; the actions below are not for them.
+    @GetMapping("/payments/submitted")
+    public ResponseEntity<List<com.apartmentledger.accounting.dto.SubmittedPaymentDto>> listSubmittedPayments(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(submittedPaymentService.list(principal.societyId()));
+    }
+
+    /** Confirms a SUBMITTED payment (a resident's UTR) or a FLAGGED one; each service method re-checks under a lock. */
     @PostMapping("/payments/{id}/confirm")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
-    public ResponseEntity<Payment> confirmFlaggedPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                         @PathVariable UUID id) {
+    public ResponseEntity<Payment> confirmPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                  @PathVariable UUID id) {
+        if (submittedPaymentService.isSubmitted(principal.societyId(), id)) {
+            return ResponseEntity.ok(submittedPaymentService.confirm(principal.societyId(), id, principal.userId()));
+        }
         return ResponseEntity.ok(paymentService.confirmFlagged(principal.societyId(), id, principal.userId()));
     }
 
     @PostMapping("/payments/{id}/reject")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
-    public ResponseEntity<Payment> rejectFlaggedPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                        @PathVariable UUID id,
-                                                        @RequestBody(required = false) java.util.Map<String, String> body) {
+    public ResponseEntity<Payment> rejectPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                 @PathVariable UUID id,
+                                                 @RequestBody(required = false) java.util.Map<String, String> body) {
         String note = body == null ? null : body.get("note");
+        if (submittedPaymentService.isSubmitted(principal.societyId(), id)) {
+            return ResponseEntity.ok(submittedPaymentService.reject(principal.societyId(), id, note, principal.userId()));
+        }
         return ResponseEntity.ok(paymentService.rejectFlagged(principal.societyId(), id, note, principal.userId()));
     }
 
@@ -181,6 +196,7 @@ public class AdminAccountingController {
         if (!payment.getSocietyId().equals(principal.societyId())) {
             throw new ForbiddenException("Payment does not belong to your society");
         }
+        PdfReceiptService.requireConfirmed(payment);
         Bill bill = billRepository.findById(payment.getBillId()).orElse(null);
         byte[] pdf = pdfReceiptService.generateReceipt(payment, bill);
         HttpHeaders headers = new HttpHeaders();

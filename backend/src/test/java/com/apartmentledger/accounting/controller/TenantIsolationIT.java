@@ -36,6 +36,9 @@ public class TenantIsolationIT {
     private MockMvc mockMvc;
 
     @MockBean
+    private com.apartmentledger.accounting.service.SubmittedPaymentService submittedPaymentService;
+
+    @MockBean
     private BillingService billingService;
     @MockBean
     private PaymentService paymentService;

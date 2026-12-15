@@ -21,8 +21,8 @@ class WriteEndpointRolesTest {
     static Stream<Arguments> writeEndpoints() {
         return Stream.of(
                 Arguments.of(AdminAccountingController.class, "recordManualJournal"),
-                Arguments.of(AdminAccountingController.class, "confirmFlaggedPayment"),
-                Arguments.of(AdminAccountingController.class, "rejectFlaggedPayment"));
+                Arguments.of(AdminAccountingController.class, "confirmPayment"),
+                Arguments.of(AdminAccountingController.class, "rejectPayment"));
     }
 
     @ParameterizedTest(name = "{1}")
@@ -45,7 +45,8 @@ class WriteEndpointRolesTest {
     static Stream<Arguments> readEndpoints() {
         return Stream.of(
                 Arguments.of(AdminAccountingController.class, "listManualJournals"),
-                Arguments.of(AdminAccountingController.class, "listFlaggedPayments"));
+                Arguments.of(AdminAccountingController.class, "listFlaggedPayments"),
+                Arguments.of(AdminAccountingController.class, "listSubmittedPayments"));
     }
 
     @org.junit.jupiter.api.Test

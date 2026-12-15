@@ -13,9 +13,34 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     List<Payment> findByBillIdOrderByPaymentDateDesc(UUID billId);
     Optional<Payment> findByRazorpayPaymentId(String razorpayPaymentId);
     boolean existsByFlatIdAndStatusAndCreatedAtAfter(UUID flatId, String status, java.time.ZonedDateTime after);
-    boolean existsByBillIdAndAmountPaiseAndCreatedAtAfter(UUID billId, Long amountPaise, java.time.ZonedDateTime after);
+    boolean existsByBillIdAndAmountPaiseAndStatusInAndCreatedAtAfter(UUID billId, Long amountPaise,
+            java.util.Collection<String> statuses, java.time.ZonedDateTime after);
     List<Payment> findBySocietyIdAndStatusOrderByCreatedAtDesc(UUID societyId, String status);
-    List<Payment> findBySocietyIdAndStatusAndCreatedAtGreaterThanEqual(UUID societyId, String status, java.time.ZonedDateTime from);
+    List<Payment> findBySocietyIdAndStatusOrderBySubmittedAtAsc(UUID societyId, String status);
+    boolean existsByFlatIdAndStatus(UUID flatId, String status);
+    boolean existsBySocietyIdAndStatusAndUtrNormalized(UUID societyId, String status, String utrNormalized);
+    long countByBillIdAndStatus(UUID billId, String status);
+    long countBySocietyIdAndStatus(UUID societyId, String status);
+
+    /** Confirmed since [from]: by its review time, or when it was recorded if it needed no review. */
+    @org.springframework.data.jpa.repository.Query("""
+            select p from Payment p where p.societyId = :societyId and p.status = 'CONFIRMED'
+              and coalesce(p.reviewedAt, p.createdAt) >= :from""")
+    List<Payment> findConfirmedSince(@org.springframework.data.repository.query.Param("societyId") UUID societyId,
+                                     @org.springframework.data.repository.query.Param("from") java.time.ZonedDateTime from);
+
+    @org.springframework.data.jpa.repository.Query(
+            "select coalesce(sum(p.amountPaise), 0) from Payment p where p.billId = :billId and p.status = :status")
+    long sumAmountByBillIdAndStatus(@org.springframework.data.repository.query.Param("billId") UUID billId,
+                                    @org.springframework.data.repository.query.Param("status") String status);
+
+    /** Claimed by another submission, or typed by the committee as the reference of a recorded payment. */
+    @org.springframework.data.jpa.repository.Query(nativeQuery = true, value = """
+            select exists (select 1 from payments p where p.society_id = :societyId
+              and p.status in ('SUBMITTED', 'CONFIRMED', 'FLAGGED')
+              and (p.utr_normalized = :utr or upper(regexp_replace(p.reference_id, '\\s', '', 'g')) = :utr))""")
+    boolean utrAlreadyUsed(@org.springframework.data.repository.query.Param("societyId") UUID societyId,
+                           @org.springframework.data.repository.query.Param("utr") String utr);
 
     @org.springframework.data.jpa.repository.Lock(jakarta.persistence.LockModeType.PESSIMISTIC_WRITE)
     @org.springframework.data.jpa.repository.Query("select p from Payment p where p.id = :id")

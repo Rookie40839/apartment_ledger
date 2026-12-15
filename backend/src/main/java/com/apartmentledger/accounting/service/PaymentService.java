@@ -42,6 +42,8 @@ public class PaymentService {
     private final AdminRepository adminRepository;
 
     private static final List<String> REVIEWER_ROLES = List.of("SUPER_ADMIN", "ADMIN");
+    /** What can be a duplicate of a new payment. A rejected (FAILED) one cannot: re-entering it is the fix. */
+    private static final List<String> DUPLICATE_STATUSES = List.of("CONFIRMED", "FLAGGED", "SUBMITTED");
 
     @Transactional
     public Payment recordOfflinePayment(RecordPaymentRequest request, UUID adminId) {
@@ -66,6 +68,13 @@ public class PaymentService {
             throw new BadRequestException("Payment date cannot be in the future");
         }
 
+        String utr = SubmittedPaymentService.normalizeUtr(request.getReferenceId());
+        if (utr != null && paymentRepository.existsBySocietyIdAndStatusAndUtrNormalized(
+                request.getSocietyId(), SubmittedPaymentService.SUBMITTED, utr)) {
+            throw new ConflictException(
+                    "A resident already submitted this UTR. Confirm that submission instead of recording it again.");
+        }
+
         Payment payment = new Payment();
         payment.setSocietyId(request.getSocietyId());
         payment.setBillId(bill.getId());
@@ -81,7 +90,8 @@ public class PaymentService {
 
         // Duplicate Check
         ZonedDateTime fiveMinsAgo = ZonedDateTime.now().minusMinutes(5);
-        if (paymentRepository.existsByBillIdAndAmountPaiseAndCreatedAtAfter(bill.getId(), request.getAmountPaise(), fiveMinsAgo)) {
+        if (paymentRepository.existsByBillIdAndAmountPaiseAndStatusInAndCreatedAtAfter(
+                bill.getId(), request.getAmountPaise(), DUPLICATE_STATUSES, fiveMinsAgo)) {
             payment.setStatus("FLAGGED");
             payment.setNotes((payment.getNotes() != null ? payment.getNotes() + " " : "") + "[FLAGGED as possible duplicate]");
             paymentRepository.save(payment);
@@ -118,6 +128,8 @@ public class PaymentService {
         }
         payment.setStatus("CONFIRMED");
         payment.setNotes(appendNote(payment.getNotes(), "[Confirmed after review]"));
+        payment.setReviewedBy(reviewerId);
+        payment.setReviewedAt(ZonedDateTime.now());
         return applyOfflinePayment(bill, payment, reviewerId);
     }
 
@@ -134,6 +146,9 @@ public class PaymentService {
         Payment payment = lockFlagged(societyId, paymentId);
         payment.setStatus("FAILED");
         payment.setNotes(appendNote(payment.getNotes(), "[Rejected after review: " + note.trim() + "]"));
+        payment.setReviewNote(note.trim());
+        payment.setReviewedBy(reviewerId);
+        payment.setReviewedAt(ZonedDateTime.now());
         log.info("Flagged payment {} rejected by {}", paymentId, reviewerId);
         return paymentRepository.save(payment);
     }
@@ -152,8 +167,9 @@ public class PaymentService {
         return notes == null || notes.isBlank() ? addition : notes + " " + addition;
     }
 
-    /** Saves a CONFIRMED offline payment and applies it: bill amounts, Dr BANK / Cr AR, PaymentReceivedEvent. Caller holds the bill lock. */
-    private Payment applyOfflinePayment(Bill bill, Payment payment, UUID adminId) {
+    /** Saves a CONFIRMED offline payment and applies it: bill amounts, Dr BANK / Cr AR, PaymentReceivedEvent. Caller holds the bill lock, in its transaction. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.MANDATORY)
+    public Payment applyOfflinePayment(Bill bill, Payment payment, UUID adminId) {
         Payment savedPayment = paymentRepository.save(payment);
 
         // Update Bill Status

@@ -1,7 +1,10 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.dto.PaymentDetailsRequest;
+import com.apartmentledger.accounting.dto.PaymentDetailsResponse;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
+import com.apartmentledger.accounting.service.PaymentDetailsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +24,30 @@ import com.apartmentledger.config.security.SecurityUtils;
 public class AdminSettingsController {
 
     private final BillingConfigRepository billingConfigRepository;
+    private final PaymentDetailsService paymentDetailsService;
+
+    /** B2: where residents pay. Every staff role can read it; only SUPER_ADMIN and ADMIN can change it. */
+    @GetMapping("/payment-details")
+    public ResponseEntity<PaymentDetailsResponse> getPaymentDetails(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(paymentDetailsService.get(principal.societyId()));
+    }
+
+    @PutMapping("/payment-details")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<PaymentDetailsResponse> savePaymentDetails(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody PaymentDetailsRequest request) {
+        return ResponseEntity.ok(paymentDetailsService.update(principal.societyId(), request, principal.userId()));
+    }
+
+    /** A signed link to PUT the QR image to, and the s3Key to send back with the details. */
+    @GetMapping("/payment-details/qr-upload-url")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<java.util.Map<String, String>> getPaymentQrUploadUrl(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam String contentType, @RequestParam long sizeBytes) {
+        return ResponseEntity.ok(paymentDetailsService.qrUploadUrl(principal.societyId(), contentType, sizeBytes));
+    }
 
     @GetMapping(value = {"/billing", "/billing/{societyId}"})
     public ResponseEntity<BillingConfig> getBillingConfig(

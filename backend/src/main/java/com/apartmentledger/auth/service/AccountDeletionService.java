@@ -99,6 +99,10 @@ public class AccountDeletionService {
             throw new BadRequestException(
                     "A payment for your flat is still being confirmed. Try again once it has completed.");
         }
+        if (paymentRepository.existsByFlatIdAndStatus(resident.getFlatId(), "SUBMITTED")) {
+            throw new BadRequestException(
+                    "A payment for your flat is waiting for the committee to confirm it. Try again after that.");
+        }
         resident.setFullName(DELETED_NAME);
         resident.setEmail(deletedEmail(resident.getId()));
         resident.setMobile(DELETED_MOBILE);

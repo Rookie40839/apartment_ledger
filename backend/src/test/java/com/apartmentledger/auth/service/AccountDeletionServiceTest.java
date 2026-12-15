@@ -127,6 +127,20 @@ class AccountDeletionServiceTest {
     }
 
     @Test
+    void residentWithAPaymentWaitingForConfirmationIsBlocked() {
+        Resident r = resident("ACTIVE");
+        when(residentRepository.findById(r.getId())).thenReturn(Optional.of(r));
+        when(passwordEncoder.matches("pw", "hash")).thenReturn(true);
+        when(paymentRepository.existsByFlatIdAndStatus(r.getFlatId(), "SUBMITTED")).thenReturn(true);
+
+        BadRequestException e = assertThrows(BadRequestException.class,
+                () -> service.deleteAccount(r.getId(), "RESIDENT", "pw"));
+
+        assertTrue(e.getMessage().contains("confirm"));
+        verify(residentRepository, never()).save(any());
+    }
+
+    @Test
     void residentWithOldOpenOrderCanDelete() {
         Resident r = resident("ACTIVE");
         when(residentRepository.findById(r.getId())).thenReturn(Optional.of(r));

@@ -174,19 +174,21 @@ public class ReminderScheduler {
         LocalDate today = AppTime.today();
         ZonedDateTime startOfDay = today.atStartOfDay(AppTime.ZONE);
         transactionTemplate.executeWithoutResult(status -> {
-            List<Payment> payments = paymentRepository.findBySocietyIdAndStatusAndCreatedAtGreaterThanEqual(
-                    societyId, "CONFIRMED", startOfDay);
+            List<Payment> payments = paymentRepository.findConfirmedSince(societyId, startOfDay);
+            long toConfirm = paymentRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED");
             long paidPaise = payments.stream().mapToLong(Payment::getAmountPaise).sum();
             long complaints = complaintRepository.countBySocietyIdAndCreatedAtGreaterThanEqual(
                     societyId, startOfDay.toOffsetDateTime());
             // The next 7 days, today included.
             long dueSoon = billRepository.countBySocietyIdAndDueDateBetweenAndStatusIn(
                     societyId, today, today.plusDays(6), UNPAID);
-            if (payments.isEmpty() && complaints == 0 && dueSoon == 0) return;
+            if (payments.isEmpty() && complaints == 0 && dueSoon == 0 && toConfirm == 0) return;
 
             String body = payments.size() + (payments.size() == 1 ? " payment" : " payments") + " received today ("
                     + rupees(paidPaise) + "), " + complaints + (complaints == 1 ? " new complaint" : " new complaints")
-                    + ", " + dueSoon + (dueSoon == 1 ? " bill" : " bills") + " due in the next 7 days.";
+                    + ", " + dueSoon + (dueSoon == 1 ? " bill" : " bills") + " due in the next 7 days."
+                    + (toConfirm == 0 ? "" : " " + toConfirm
+                        + (toConfirm == 1 ? " payment is" : " payments are") + " waiting for you to confirm.");
             for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", DIGEST_ROLES)) {
                 if (!dispatchLog.claim(societyId, "ADMIN_DIGEST", societyId, admin.getId(), today)) continue;
                 notificationService.sendNotification(societyId, admin.getId(), "ADMIN", "ADMIN_DIGEST",
