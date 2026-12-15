@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -36,7 +37,7 @@ export const FlatManagement: React.FC = () => {
       const response = await api.get('/admin/flats');
       setFlats(response.data);
     } catch (err) {
-      setError('Failed to load flats.');
+      setError(apiMessage(err, 'Failed to load flats.'));
     } finally {
       setLoading(false);
     }

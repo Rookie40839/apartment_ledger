@@ -2,6 +2,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import api from '../services/api';
+import { apiMessage } from '../services/errors';
 import { webRouteFor } from '../services/notificationLinks';
 
 interface NotificationItem {
@@ -22,6 +23,7 @@ export const NotificationBell: React.FC = () => {
   const [notifications, setNotifications] = useState<NotificationItem[]>([]);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [readError, setReadError] = useState('');
   const containerRef = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   const { role, userType } = useAuth();
@@ -33,8 +35,8 @@ export const NotificationBell: React.FC = () => {
     try {
       const res = await api.get('/operations/notifications/unread');
       setNotifications(res.data);
-    } catch (err: any) {
-      setError('Failed to load notifications');
+    } catch (err) {
+      setError(apiMessage(err, 'Failed to load notifications'));
     } finally {
       setLoading(false);
     }
@@ -57,20 +59,22 @@ export const NotificationBell: React.FC = () => {
   }, []);
 
   const handleSelect = async (n: NotificationItem) => {
+    setReadError('');
     try {
       await api.post(`/operations/notifications/${n.id}/read`);
       setNotifications(prev => prev.filter(item => item.id !== n.id));
+      setOpen(false);
     } catch (err) {
-      // Non-fatal — the notification stays in the list if marking-read fails.
+      // Still opens the page; the list stays open to say why the notification is still there.
+      setReadError(`Could not mark it as read. ${apiMessage(err)}`);
     }
-    setOpen(false);
     navigate(webRouteFor(n.link, resident));
   };
 
   return (
     <div className="relative" ref={containerRef}>
       <button
-        onClick={() => setOpen(prev => !prev)}
+        onClick={() => { setReadError(''); setOpen(prev => !prev); }}
         className="relative text-[var(--color-neutral-400)] hover:text-[var(--color-primary-600)] transition-colors"
         aria-label="Notifications"
       >
@@ -95,6 +99,7 @@ export const NotificationBell: React.FC = () => {
               See all
             </button>
           </div>
+          {readError && <div className="px-4 py-2 text-xs text-red-600" role="alert">{readError}</div>}
           {loading ? (
             <div className="p-4 text-sm text-[var(--color-neutral-500)] text-center">Loading...</div>
           ) : error ? (
