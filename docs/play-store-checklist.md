@@ -42,7 +42,7 @@ Apps that let users create an account must offer deletion **in the app and on th
 | Name, email, phone number | Yes | Account, invites, login codes | No (processors only, see below) |
 | Precise/approximate location | Yes, at registration only | Society location; resident presence check | No |
 | Photos | Yes, only when a user attaches one to a complaint | Helpdesk | No |
-| Payment info | Handled by Razorpay; the app does not store card data | Paying maintenance | Razorpay is a payment processor |
+| Payment info | No payments in the app; residents enter a bank reference | Matching a payment to a bill | No |
 | Documents / files | Yes, uploaded by admins | Society documents | No |
 | Device or other IDs | Not intentionally; confirm no analytics SDK is added | | |
 
@@ -50,8 +50,7 @@ Apps that let users create an account must offer deletion **in the app and on th
 - [ ] Declare permissions: location is used only during registration. If the manifest keeps ACCESS_FINE_LOCATION, be ready to justify it in review.
 
 ## 6. Pre-launch checks
-- [ ] Install the release build on at least two real phones (one older Android) and run: sign-up with invite code, login, pay a bill in Razorpay **live mode** with a small amount and refund it, receipt PDF, complaint with photo, admin generate bills.
-- [ ] Razorpay: live keys, webhook URL pointing at production, webhook secret set.
+- [ ] Install the release build on at least two real phones (one older Android) and run: sign-up with invite code, login, pay a bill to the society's UPI ID with a small amount, submit the UTR, confirm it as an admin, receipt PDF, complaint with photo, admin generate bills.
 - [ ] Backend deployed behind HTTPS with production secrets (the ProdSecretsValidator task), backups on.
 - [ ] Test accounts and credentials for Google's reviewers in the "App access" section, since the app needs a login. Provide an admin and a resident demo account in a demo society.
 

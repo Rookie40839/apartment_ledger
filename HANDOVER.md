@@ -1,6 +1,6 @@
 # ApartmentLedger: project handover
 
-An accounting-first management app for one apartment society at a time. A committee (admin, accountant, auditor) and the residents share one Android app. It is built for India: rupees are stored as integer paise, payments go through Razorpay, and residents get a GPS check when they register.
+An accounting-first management app for one apartment society at a time. A committee (admin, accountant, auditor) and the residents share one Android app. It is built for India: rupees are stored as integer paise, residents pay the society's own UPI ID or bank account and submit the UTR for an admin to confirm, and they get a GPS check when they register.
 
 ## Stack
 - **Mobile:** Flutter (`mobile/`), Riverpod, go_router and dio. This is the main client. CI generates the `android/` folder with `flutter create` and patches it with `mobile/tool/patch_android_release.py`, so the folder is not committed.
@@ -9,7 +9,6 @@ An accounting-first management app for one apartment society at a time. A commit
 - **Cloud:**
   - S3 for documents, helpdesk photos and expense invoices
   - SES for email
-  - Razorpay for online payments
   - Firebase (optional) for push notifications and SMS verification of mobile numbers
 
 ## What exists
@@ -21,7 +20,9 @@ An accounting-first management app for one apartment society at a time. A commit
   - change password and account deletion. Deletion anonymises the person and keeps the accounting records.
 - **Billing and accounting:**
   - bills, with per-flat billing amounts
-  - online payments (Razorpay webhook) and offline payments, with flagged-payment review and receipts
+  - UTR payments: residents submit a reference, an admin confirms or rejects it, and only then do the bill and ledger change
+  - offline payments recorded by the committee, flagged-payment review and receipts
+  - Razorpay code is kept behind `RAZORPAY_ENABLED=false`
   - each resident's advance (credit) account
   - late fees, with a 30-day window and waivers
   - voiding bills

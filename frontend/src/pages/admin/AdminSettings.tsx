@@ -40,7 +40,7 @@ export const AdminSettings: React.FC = () => {
       }
     };
     fetchConfig();
-  }, [token]);
+  }, [token, authSocietyId]);
 
   const handleSave = async () => {
     setLoading(true);

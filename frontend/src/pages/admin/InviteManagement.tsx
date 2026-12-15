@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -40,7 +41,7 @@ export const InviteManagement: React.FC = () => {
       setInvites(invitesRes.data);
       setFlats(flatsRes.data);
     } catch (err) {
-      setError('Failed to load data.');
+      setError(apiMessage(err, 'Failed to load data.'));
     } finally {
       setLoading(false);
     }
