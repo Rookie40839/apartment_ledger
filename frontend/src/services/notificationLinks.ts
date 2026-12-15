@@ -1,3 +1,6 @@
+/** The "To confirm" tab of Payments & adjustments. */
+export const TO_CONFIRM_ROUTE = '/admin/accounting/adjustments?tab=to-confirm';
+
 /**
  * Notification links are written by the server for the mobile app (NotificationListener,
  * CommunityService, PollService, ComplaintService, ReminderScheduler). This turns one into a web
@@ -18,6 +21,7 @@ export const webRouteFor = (link: string | null | undefined, resident: boolean):
     return home;
   }
   if (seg[0] === 'admin' && seg[1] === 'helpdesk') return seg[2] ? `/admin/helpdesk/${seg[2]}` : '/admin/helpdesk';
+  if (path === '/admin/accounting/payments/submitted') return TO_CONFIRM_ROUTE;
   if (seg[0] === 'admin' && seg[1] === 'approvals') return '/admin/approvals';
   if (seg[0] === 'community') return '/admin/community';
   return home;

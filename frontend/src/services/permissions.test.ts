@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canApproveRegistrations,
+  canEditPaymentDetails,
   canManageCommunity,
   canReopen,
   canSeeCredit,
@@ -16,7 +17,7 @@ import {
 
 test('AUDITOR sees the admin area and can change nothing', () => {
   assert.equal(isStaff('AUDITOR'), true);
-  for (const f of [canWrite, canWriteAccounts, canSeeCredit, canManageCommunity, canApproveRegistrations, canWorkHelpdesk]) {
+  for (const f of [canWrite, canWriteAccounts, canSeeCredit, canManageCommunity, canApproveRegistrations, canEditPaymentDetails, canWorkHelpdesk]) {
     assert.equal(f('AUDITOR'), false, f.name);
   }
 });
@@ -25,6 +26,7 @@ test('ACCOUNTANT keeps the books but does not run the community or approvals', (
   assert.equal(canWriteAccounts('ACCOUNTANT'), true);
   assert.equal(canManageCommunity('ACCOUNTANT'), false);
   assert.equal(canApproveRegistrations('ACCOUNTANT'), false);
+  assert.equal(canEditPaymentDetails('ACCOUNTANT'), false);
   assert.equal(canWorkHelpdesk('ACCOUNTANT'), false);
 });
 
