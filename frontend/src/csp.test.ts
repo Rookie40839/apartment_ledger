@@ -8,10 +8,9 @@ test('deploy/csp.caddy matches csp.policy.mjs (run npm run gen:csp after changin
   assert.equal(onDisk, caddySnippet());
 });
 
-test('only the hosts WB2 needs are allowed to run scripts', () => {
+test('only the hosts the app needs are allowed to run scripts', () => {
   assert.deepEqual(cspDirectives()['script-src'], [
     "'self'",
-    'https://checkout.razorpay.com',
     'https://www.google.com/recaptcha/',
     'https://www.gstatic.com/recaptcha/',
   ]);
@@ -19,6 +18,11 @@ test('only the hosts WB2 needs are allowed to run scripts', () => {
   assert.ok(!policy.includes("'unsafe-eval'"));
   assert.ok(!/script-src[^;]*'unsafe-inline'/.test(policy));
   assert.ok(policy.includes("object-src 'none'"));
+});
+
+test('no payment provider is allowed: residents pay the society directly', () => {
+  assert.ok(!/razorpay/i.test(buildCsp()));
+  assert.ok(!/razorpay/i.test(readFileSync(new URL('../../deploy/csp.caddy', import.meta.url), 'utf8')));
 });
 
 test('the meta form drops frame-ancestors, which browsers ignore in meta', () => {

@@ -36,7 +36,7 @@ and DS1 to DS4 work, and the routes in `frontend/src/App.tsx`.
 | --- | --- | --- | --- |
 | Dues list | ✅ | ✅ | |
 | Bill detail | ✅ | ✅ | WB2 |
-| Razorpay checkout | ✅ | ✅ | WB2: polls the bill every 3 s for 60 s until the webhook marks it paid; never marks paid itself |
+| UTR submit (pay the society's UPI or bank account, enter the UTR) | ❌ | ✅ | W1 web; the app gets it in M1. Waits for the committee to confirm; neither client marks a bill paid |
 | Payment history and receipt PDF | ✅ | ✅ | WB2 |
 | Resident credit (advance) | ✅ | ✅ | WB2 |
 | Own ledger and ledger PDF (FT4) | ✅ | ✅ | WB2 |
