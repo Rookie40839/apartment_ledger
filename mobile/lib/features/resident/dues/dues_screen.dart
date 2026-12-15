@@ -12,6 +12,7 @@ import '../../../shared/eyebrow_label.dart';
 import '../../../shared/filter_chips.dart';
 import '../../../shared/page_header.dart';
 import 'dues_repository.dart';
+import 'utr_payment.dart';
 
 String monthLabel(String isoDate) {
   final d = DateTime.tryParse(isoDate);
@@ -34,7 +35,8 @@ class StatusChip extends StatelessWidget {
       'OVERDUE' => ('Overdue', AppColors.danger),
       'PARTIALLY_PAID' => ('Part paid', const Color(0xFFD97706)),
       'VOID' || 'CANCELLED' => ('Void', AppColors.neutral500),
-      'FAILED' => ('Failed', AppColors.danger),
+      'SUBMITTED' => ('Waiting for confirmation', const Color(0xFFD97706)),
+      'FAILED' => ('Rejected', AppColors.danger),
       'FLAGGED' => ('Under review', const Color(0xFFD97706)),
       _ => ('Due', AppColors.forest),
     };
@@ -82,11 +84,13 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
         onRetry: () => ref.invalidate(billsProvider),
         data: (bills) {
           final credit = ref.watch(advanceBalanceProvider).valueOrNull ?? 0;
+          final payments = ref.watch(paymentsProvider).valueOrNull ?? const <Payment>[];
           final outstanding = bills.where((b) => b.isPayable).fold<int>(0, (sum, b) => sum + b.outstandingPaise);
           final shown = bills.where((b) => duesFilterMatches(b, _filter, DateTime.now())).toList();
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(advanceBalanceProvider);
+              ref.invalidate(paymentsProvider);
               ref.invalidate(billsProvider);
               await ref.read(billsProvider.future);
             },
@@ -144,7 +148,7 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
                           SizedBox(width: 92, child: Align(alignment: Alignment.centerRight, child: EyebrowLabel('Status'))),
                         ]),
                       ),
-                      for (final b in shown) ...[const Divider(height: 1), _BillRow(b)],
+                      for (final b in shown) ...[const Divider(height: 1), _BillRow(b, b.isPayable ? billSubmission(b.id, payments) : null)],
                     ]),
                   ),
               ],
@@ -175,8 +179,9 @@ class AdvanceCreditCard extends StatelessWidget {
 }
 
 class _BillRow extends StatelessWidget {
-  const _BillRow(this.bill);
+  const _BillRow(this.bill, this.submission);
   final Bill bill;
+  final BillSubmission? submission;
 
   @override
   Widget build(BuildContext context) {
@@ -190,6 +195,10 @@ class _BillRow extends StatelessWidget {
               Text(monthLabel(bill.billingMonth), style: const TextStyle(fontWeight: FontWeight.w600)),
               Text(bill.isPaid ? 'Paid in full' : 'Due ${dateLabel(bill.dueDate)}',
                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              if (submission != null)
+                Text(submission!.label,
+                    style: TextStyle(
+                        fontSize: 12, color: submission!.isWaiting ? const Color(0xFFD97706) : AppColors.danger)),
             ]),
           ),
           AmountText(bill.isPaid ? bill.totalPaise : bill.outstandingPaise, fontSize: 15, fontWeight: FontWeight.w600),

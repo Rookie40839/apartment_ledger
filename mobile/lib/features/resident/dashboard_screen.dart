@@ -14,6 +14,9 @@ import '../../shared/stat_tile.dart';
 import '../account/profile_repository.dart';
 import '../notifications/notifications_repository.dart';
 import 'dashboard_repository.dart';
+import 'dues/dues_repository.dart';
+import 'dues/dues_screen.dart' show monthLabel;
+import 'dues/utr_payment.dart';
 
 /// DS3 (RES-01): welcome line, what is owed (overdue first), apartment code, shortcuts
 /// (Community and Documents live here now), next meeting with my RSVP, latest notices.
@@ -24,6 +27,9 @@ class ResidentDashboardScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final value = ref.watch(residentDashboardProvider);
     final profile = ref.watch(profileProvider).valueOrNull; // only for the greeting
+    // Only for the "payment submitted" lines: if these fail, Home still shows what is owed.
+    final bills = ref.watch(billsProvider).valueOrNull ?? const <Bill>[];
+    final payments = ref.watch(paymentsProvider).valueOrNull ?? const <Payment>[];
     return Scaffold(
       body: AsyncBody<ResidentDashboard>(
         value: value,
@@ -31,6 +37,8 @@ class ResidentDashboardScreen extends ConsumerWidget {
         data: (d) => RefreshIndicator(
           onRefresh: () {
             ref.invalidate(unreadCountProvider);
+            ref.invalidate(billsProvider);
+            ref.invalidate(paymentsProvider);
             return ref.refresh(residentDashboardProvider.future);
           },
           child: ListView(
@@ -47,6 +55,18 @@ class ResidentDashboardScreen extends ConsumerWidget {
                 ].join(' · ').ifEmpty(null),
               ),
               _DuesHero(d: d),
+              for (final b in bills.where((b) => b.isPayable))
+                if (billSubmission(b.id, payments) case final s?)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: NavCard(
+                      icon: s.isWaiting ? Icons.hourglass_top_outlined : Icons.error_outline,
+                      title: s.label,
+                      subtitle: '${monthLabel(b.billingMonth)} bill · '
+                          '${s.isWaiting ? 'your committee will confirm it' : 'check it and submit again'}',
+                      onTap: () => context.go('/resident/dues/bill/${b.id}'),
+                    ),
+                  ),
               if (d.aptCode != null) ...[
                 const SizedBox(height: 12),
                 _AptCodeCard(aptCode: d.aptCode!, flatLabel: d.flatLabel),
