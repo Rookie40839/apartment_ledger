@@ -37,7 +37,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * Razorpay redelivers a webhook until it gets a 2xx, sometimes several copies at once. Every copy
  * must be answered 200 and the money recorded exactly once: one payments row, one ledger pair.
  */
-@SpringBootTest
+@SpringBootTest(properties = "app.payments.razorpay.enabled=true")
 @AutoConfigureMockMvc
 @Import(ItFixtures.class)
 class RazorpayWebhookIdempotencyIT extends PostgresRedisIT {

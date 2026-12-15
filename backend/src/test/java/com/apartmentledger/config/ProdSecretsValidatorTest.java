@@ -16,6 +16,7 @@ class ProdSecretsValidatorTest {
     private ProdSecretsValidator valid() {
         ProdSecretsValidator v = new ProdSecretsValidator();
         ReflectionTestUtils.setField(v, "jwtSecret", STRONG_JWT);
+        ReflectionTestUtils.setField(v, "razorpayEnabled", true);
         ReflectionTestUtils.setField(v, "razorpayKeyId", "rzp_live_abc");
         ReflectionTestUtils.setField(v, "razorpayKeySecret", "live-secret");
         ReflectionTestUtils.setField(v, "razorpayWebhookSecret", "live-webhook");
@@ -82,6 +83,32 @@ class ProdSecretsValidatorTest {
         ProdSecretsValidator v = valid();
         ReflectionTestUtils.setField(v, "razorpayMockEnabled", true);
         assertTrue(failure(v).contains("mock-enabled"));
+    }
+
+    /** What application.yml resolves to when no RAZORPAY_* variable is set. */
+    private static void defaultRazorpay(ProdSecretsValidator v) {
+        ReflectionTestUtils.setField(v, "razorpayKeyId", "rzp_test_mock_id");
+        ReflectionTestUtils.setField(v, "razorpayKeySecret", "mock_secret_replace_in_prod");
+        ReflectionTestUtils.setField(v, "razorpayWebhookSecret", "mock_webhook_secret");
+    }
+
+    @Test
+    void razorpayOffNeedsNoRazorpaySettings() {
+        ProdSecretsValidator v = valid();
+        ReflectionTestUtils.setField(v, "razorpayEnabled", false);
+        defaultRazorpay(v);
+        ReflectionTestUtils.setField(v, "razorpayMockEnabled", true);
+        assertDoesNotThrow(v::validate);
+    }
+
+    @Test
+    void razorpayOnStillRejectsDefaultSecrets() {
+        ProdSecretsValidator v = valid();
+        defaultRazorpay(v);
+        String msg = failure(v);
+        assertTrue(msg.contains("RAZORPAY_KEY_ID"));
+        assertTrue(msg.contains("RAZORPAY_KEY_SECRET"));
+        assertTrue(msg.contains("RAZORPAY_WEBHOOK_SECRET"));
     }
 
     @Test

@@ -28,6 +28,9 @@ public class ProdSecretsValidator {
     @Value("${app.jwt.secret:}")
     private String jwtSecret;
 
+    @Value("${app.payments.razorpay.enabled:false}")
+    private boolean razorpayEnabled;
+
     @Value("${app.razorpay.key-id:}")
     private String razorpayKeyId;
 
@@ -59,20 +62,11 @@ public class ProdSecretsValidator {
     public void validate() {
         List<String> invalid = new ArrayList<>();
 
-        if (razorpayMockEnabled) {
-            invalid.add("app.razorpay.mock-enabled must be false in prod");
-        }
-        if (razorpayKeyId == null || razorpayKeyId.isBlank() || DEFAULT_RAZORPAY_KEY_ID.equals(razorpayKeyId)) {
-            invalid.add("RAZORPAY_KEY_ID (app.razorpay.key-id)");
-        }
         if (jwtSecret == null || jwtSecret.isBlank() || DEFAULT_JWT_SECRET.equals(jwtSecret)) {
             invalid.add("JWT_SECRET (app.jwt.secret)");
         }
-        if (razorpayKeySecret == null || razorpayKeySecret.isBlank() || DEFAULT_RAZORPAY_KEY_SECRET.equals(razorpayKeySecret)) {
-            invalid.add("RAZORPAY_KEY_SECRET (app.razorpay.key-secret)");
-        }
-        if (razorpayWebhookSecret == null || razorpayWebhookSecret.isBlank() || DEFAULT_RAZORPAY_WEBHOOK_SECRET.equals(razorpayWebhookSecret)) {
-            invalid.add("RAZORPAY_WEBHOOK_SECRET (app.razorpay.webhook-secret)");
+        if (razorpayEnabled) {
+            checkRazorpay(invalid);
         }
 
         if (jwtSecret != null && !jwtSecret.isBlank()
@@ -107,6 +101,22 @@ public class ProdSecretsValidator {
             throw new IllegalStateException(
                     "FATAL: Production startup aborted. Invalid production configuration: "
                             + String.join(", ", invalid));
+        }
+    }
+
+    /** Only when RAZORPAY_ENABLED=true: live keys, and never the mock. */
+    private void checkRazorpay(List<String> invalid) {
+        if (razorpayMockEnabled) {
+            invalid.add("app.razorpay.mock-enabled must be false in prod");
+        }
+        if (razorpayKeyId == null || razorpayKeyId.isBlank() || DEFAULT_RAZORPAY_KEY_ID.equals(razorpayKeyId)) {
+            invalid.add("RAZORPAY_KEY_ID (app.razorpay.key-id)");
+        }
+        if (razorpayKeySecret == null || razorpayKeySecret.isBlank() || DEFAULT_RAZORPAY_KEY_SECRET.equals(razorpayKeySecret)) {
+            invalid.add("RAZORPAY_KEY_SECRET (app.razorpay.key-secret)");
+        }
+        if (razorpayWebhookSecret == null || razorpayWebhookSecret.isBlank() || DEFAULT_RAZORPAY_WEBHOOK_SECRET.equals(razorpayWebhookSecret)) {
+            invalid.add("RAZORPAY_WEBHOOK_SECRET (app.razorpay.webhook-secret)");
         }
     }
 }
