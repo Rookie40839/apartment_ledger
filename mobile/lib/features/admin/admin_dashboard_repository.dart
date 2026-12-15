@@ -52,6 +52,7 @@ class AdminDashboard {
     this.billsNotGenerated = 0,
     this.unassignedComplaints = 0,
     this.flaggedPayments = 0,
+    this.submittedPayments = 0,
   });
 
   final int totalFlats;
@@ -72,11 +73,13 @@ class AdminDashboard {
   final int billsNotGenerated;
   final int unassignedComplaints;
   final int flaggedPayments;
+  final int submittedPayments; // UTRs waiting for confirmation (B2)
 
   /// Share of this month's bills already paid, 0..1, or null when nothing is billed yet.
   double? get collectedShare => monthBilledPaise <= 0 ? null : (monthCollectedPaise / monthBilledPaise).clamp(0, 1);
 
-  int get pendingActionCount => billsNotGenerated + unassignedComplaints + flaggedPayments + pendingApprovalCount;
+  int get pendingActionCount =>
+      billsNotGenerated + unassignedComplaints + submittedPayments + flaggedPayments + pendingApprovalCount;
 
   factory AdminDashboard.fromJson(Map<String, dynamic> j) {
     int optional(String key) => j[key] is num ? (j[key] as num).toInt() : 0;
@@ -101,6 +104,7 @@ class AdminDashboard {
       billsNotGenerated: optional('billsNotGenerated'),
       unassignedComplaints: optional('unassignedComplaints'),
       flaggedPayments: optional('flaggedPayments'),
+      submittedPayments: optional('submittedPayments'),
     );
   }
 }

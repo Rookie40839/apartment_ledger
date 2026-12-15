@@ -42,6 +42,9 @@ enum AppRole {
   /// Matches `POST /admin/settings/billing`: SUPER_ADMIN, ADMIN and ACCOUNTANT may save.
   bool get canEditBillingSettings => isStaff && canWrite;
 
+  /// Matches `PUT /admin/settings/payment-details` (B2): SUPER_ADMIN and ADMIN only.
+  bool get canEditPaymentDetails => this == AppRole.admin || this == AppRole.superAdmin;
+
   /// Everyone except residents works in the admin area.
   bool get isStaff => this != AppRole.resident;
 

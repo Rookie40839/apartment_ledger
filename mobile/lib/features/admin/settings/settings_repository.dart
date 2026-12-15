@@ -5,6 +5,7 @@ import 'package:intl/intl.dart';
 import '../../../core/api_error.dart';
 import '../../../core/json.dart';
 import '../../../core/providers.dart';
+import '../../helpdesk/helpdesk_repository.dart' show UploadTarget;
 
 DateTime _time(Map<String, dynamic> j, String key) {
   final t = DateTime.tryParse(jsonStr(j, key));
@@ -65,6 +66,56 @@ class BillingSettings {
         'lateFeeValuePaise': lateFeeValue,
         'lateFeeEffectiveFrom':
             lateFeeEffectiveFrom == null ? null : DateFormat('yyyy-MM-dd').format(lateFeeEffectiveFrom!),
+      };
+}
+
+/// Where residents pay the society (B2). An empty string means "not set".
+class PaymentDetails {
+  const PaymentDetails({
+    this.payeeName = '',
+    this.upiVpa = '',
+    this.bankAccountName = '',
+    this.bankAccountNumber = '',
+    this.ifsc = '',
+    this.bankName = '',
+    this.upiQrS3Key = '',
+    this.upiQrUrl,
+    this.configured = false,
+  });
+
+  final String payeeName;
+  final String upiVpa;
+  final String bankAccountName;
+  final String bankAccountNumber;
+  final String ifsc;
+  final String bankName;
+  final String upiQrS3Key;
+  final String? upiQrUrl; // short-lived link, read only
+
+  /// The server's word on whether residents can pay: a UPI ID or a bank account is saved.
+  final bool configured;
+
+  factory PaymentDetails.fromJson(Map<String, dynamic> j) => PaymentDetails(
+        payeeName: jsonStrOrNull(j, 'payeeName') ?? '',
+        upiVpa: jsonStrOrNull(j, 'upiVpa') ?? '',
+        bankAccountName: jsonStrOrNull(j, 'bankAccountName') ?? '',
+        bankAccountNumber: jsonStrOrNull(j, 'bankAccountNumber') ?? '',
+        ifsc: jsonStrOrNull(j, 'ifsc') ?? '',
+        bankName: jsonStrOrNull(j, 'bankName') ?? '',
+        upiQrS3Key: jsonStrOrNull(j, 'upiQrS3Key') ?? '',
+        upiQrUrl: jsonStrOrNull(j, 'upiQrUrl'),
+        configured: jsonBool(j, 'configured'),
+      );
+
+  /// The PUT body. It replaces every field, so all of them are always sent.
+  Map<String, dynamic> toJson() => {
+        'payeeName': payeeName,
+        'upiVpa': upiVpa,
+        'bankAccountName': bankAccountName,
+        'bankAccountNumber': bankAccountNumber,
+        'ifsc': ifsc,
+        'bankName': bankName,
+        'upiQrS3Key': upiQrS3Key,
       };
 }
 
@@ -129,6 +180,11 @@ abstract class SettingsRepository {
   Future<BillingSettings> billingSettings();
   Future<BillingSettings> saveBillingSettings(BillingSettings settings);
   Future<List<AuditEntry>> auditLog([AuditFilter filter = const AuditFilter()]);
+  Future<PaymentDetails> paymentDetails();
+  Future<PaymentDetails> savePaymentDetails(PaymentDetails details);
+
+  /// A short-lived link to upload the QR image to, and the key to save with the details.
+  Future<UploadTarget> qrUploadTarget(String contentType, int sizeBytes);
 }
 
 class DioSettingsRepository implements SettingsRepository {
@@ -157,6 +213,25 @@ class DioSettingsRepository implements SettingsRepository {
         return BillingSettings.fromJson(res.data!);
       });
 
+  @override
+  Future<PaymentDetails> paymentDetails() => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/admin/settings/payment-details');
+        return PaymentDetails.fromJson(res.data!);
+      });
+
+  @override
+  Future<PaymentDetails> savePaymentDetails(PaymentDetails details) => _run(() async {
+        final res = await _dio.put<Map<String, dynamic>>('/admin/settings/payment-details', data: details.toJson());
+        return PaymentDetails.fromJson(res.data!);
+      });
+
+  @override
+  Future<UploadTarget> qrUploadTarget(String contentType, int sizeBytes) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('/admin/settings/payment-details/qr-upload-url',
+            queryParameters: {'contentType': contentType, 'sizeBytes': sizeBytes});
+        return UploadTarget(url: jsonStr(res.data!, 'url'), s3Key: jsonStr(res.data!, 's3Key'));
+      });
+
   /// Newest first: the server's first page (200 rows), narrowed by [filter].
   @override
   Future<List<AuditEntry>> auditLog([AuditFilter filter = const AuditFilter()]) => _run(() async {
@@ -169,5 +244,12 @@ final settingsRepositoryProvider =
     Provider<SettingsRepository>((ref) => DioSettingsRepository(ref.watch(apiClientProvider).dio));
 final billingSettingsProvider =
     FutureProvider.autoDispose<BillingSettings>((ref) => ref.watch(settingsRepositoryProvider).billingSettings());
+final adminPaymentDetailsProvider =
+    FutureProvider.autoDispose<PaymentDetails>((ref) => ref.watch(settingsRepositoryProvider).paymentDetails());
+
+/// For the warning on Home. Separate from [adminPaymentDetailsProvider] so the form always starts
+/// from fresh values instead of what Home loaded earlier.
+final societyCanBePaidProvider = FutureProvider.autoDispose<bool>(
+    (ref) async => (await ref.watch(settingsRepositoryProvider).paymentDetails()).configured);
 final auditLogProvider = FutureProvider.autoDispose.family<List<AuditEntry>, AuditFilter>(
     (ref, filter) => ref.watch(settingsRepositoryProvider).auditLog(filter));
