@@ -13,18 +13,15 @@ export function cspDirectives({ firebaseAuthDomain, forMeta = false } = {}) {
   const firebaseFrame = firebaseAuthDomain ? [`https://${firebaseAuthDomain}`] : [];
   const d = {
     'default-src': ["'self'"],
-    // Razorpay Checkout's script; the invisible reCAPTCHA Firebase phone auth uses.
-    'script-src': ["'self'", 'https://checkout.razorpay.com', 'https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'],
-    // React style attributes, Razorpay and reCAPTCHA set inline styles.
+    // The invisible reCAPTCHA Firebase phone auth uses.
+    'script-src': ["'self'", 'https://www.google.com/recaptcha/', 'https://www.gstatic.com/recaptcha/'],
+    // React style attributes and reCAPTCHA set inline styles.
     'style-src': ["'self'", "'unsafe-inline'"],
-    // WB3: complaint photos are shown from short-lived signed S3 links.
-    'img-src': ["'self'", 'data:', 'blob:', 'https://*.razorpay.com', 'https://www.gstatic.com/recaptcha/', 'https://*.s3.ap-south-1.amazonaws.com', 'https://s3.ap-south-1.amazonaws.com'],
+    // WB3: complaint photos and the society's UPI QR are shown from short-lived signed S3 links.
+    'img-src': ["'self'", 'data:', 'blob:', 'https://www.gstatic.com/recaptcha/', 'https://*.s3.ap-south-1.amazonaws.com', 'https://s3.ap-south-1.amazonaws.com'],
     'font-src': ["'self'", 'data:'],
     'connect-src': [
       "'self'",
-      // Razorpay Checkout
-      'https://api.razorpay.com',
-      'https://lumberjack.razorpay.com',
       // Firebase phone auth
       'https://identitytoolkit.googleapis.com',
       'https://securetoken.googleapis.com',
@@ -36,8 +33,8 @@ export function cspDirectives({ firebaseAuthDomain, forMeta = false } = {}) {
       'https://*.s3.ap-south-1.amazonaws.com',
       'https://s3.ap-south-1.amazonaws.com',
     ],
-    // Razorpay Checkout opens in an iframe; reCAPTCHA and the Firebase auth handler too.
-    'frame-src': ['https://api.razorpay.com', 'https://checkout.razorpay.com', 'https://www.google.com/recaptcha/', 'https://recaptcha.google.com/recaptcha/', ...firebaseFrame],
+    // reCAPTCHA and the Firebase auth handler open in an iframe.
+    'frame-src': ['https://www.google.com/recaptcha/', 'https://recaptcha.google.com/recaptcha/', ...firebaseFrame],
     'worker-src': ["'self'"],
     'manifest-src': ["'self'"],
     'object-src': ["'none'"],

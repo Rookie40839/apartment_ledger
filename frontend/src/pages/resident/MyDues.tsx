@@ -3,21 +3,24 @@ import { Link } from 'react-router-dom';
 import { Button } from '../../components/ui/Button';
 import { dues, monthLabel, rupees, saveBlob, type Bill, type LedgerEntry, type Payment } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
-import { isPayable, outstandingPaise } from '../../services/paymentPoll';
+import { billSubmission, isPayable, outstandingPaise } from '../../services/utrPayment';
 
 type Tab = 'bills' | 'payments' | 'statement';
 
 const statusClass = (status: string) =>
   status === 'PAID' || status === 'CONFIRMED'
     ? 'bg-green-100 text-green-700'
-    : status === 'PENDING' || status === 'PARTIALLY_PAID'
+    : status === 'PENDING' || status === 'PARTIALLY_PAID' || status === 'SUBMITTED'
       ? 'bg-yellow-100 text-yellow-700'
       : status === 'VOID' || status === 'CANCELLED'
         ? 'bg-[var(--color-neutral-100)] text-[var(--color-neutral-600)]'
         : 'bg-red-100 text-red-700';
 
+const statusLabel = (status: string) =>
+  status === 'SUBMITTED' ? 'Waiting for confirmation' : status === 'FAILED' ? 'REJECTED' : status.replace('_', ' ');
+
 export const StatusPill: React.FC<{ status: string }> = ({ status }) => (
-  <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClass(status)}`}>{status.replace('_', ' ')}</span>
+  <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClass(status)}`}>{statusLabel(status)}</span>
 );
 
 const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN') : '-');
@@ -35,8 +38,9 @@ export const MyDues: React.FC = () => {
   const load = useCallback(async () => {
     setError('');
     try {
-      const [b, c] = await Promise.all([dues.bills(), dues.advancePaise().catch(() => 0)]);
+      const [b, c, p] = await Promise.all([dues.bills(), dues.advancePaise().catch(() => 0), dues.payments()]);
       setBills(b);
+      setPayments(p);
       setCredit(c);
     } catch (e) {
       setError(apiMessage(e, 'Could not load your bills.'));
@@ -50,13 +54,10 @@ export const MyDues: React.FC = () => {
   }, [load]);
 
   useEffect(() => {
-    if (tab === 'payments' && payments === null) {
-      dues.payments().then(setPayments).catch((e) => setError(apiMessage(e, 'Could not load your payments.')));
-    }
     if (tab === 'statement' && ledger === null) {
       dues.ledger().then(setLedger).catch((e) => setError(apiMessage(e, 'Could not load your statement.')));
     }
-  }, [tab, payments, ledger]);
+  }, [tab, ledger]);
 
   const download = async (key: string, fetchPdf: () => Promise<Blob>, fileName: string) => {
     setBusy(key);
@@ -124,20 +125,27 @@ export const MyDues: React.FC = () => {
                   </tr>
                 </thead>
                 <tbody className="text-sm">
-                  {bills.map((bill) => (
+                  {bills.map((bill) => {
+                    const submission = isPayable(bill) ? billSubmission(bill.id, payments ?? []) : null;
+                    return (
                     <tr key={bill.id} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)]">
                       <td className="py-3 font-medium text-[var(--color-neutral-900)]">{monthLabel(bill.billingMonth)}</td>
                       <td className="py-3">{rupees(bill.totalPaise)}</td>
                       <td className="py-3">{isPayable(bill) ? rupees(outstandingPaise(bill)) : '-'}</td>
-                      <td className="py-3"><StatusPill status={bill.status} /></td>
+                      <td className="py-3">
+                        <StatusPill status={bill.status} />
+                        {submission?.kind === 'submitted' && <p className="text-xs text-[#6B5A1E] mt-1">Payment submitted</p>}
+                        {submission?.kind === 'rejected' && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {submission.note}</p>}
+                      </td>
                       <td className="py-3 text-[var(--color-neutral-600)]">{fmtDate(bill.dueDate)}</td>
                       <td className="py-3 text-right">
                         <Link to={`/resident/dues/${bill.id}`} className="font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
-                          {isPayable(bill) ? 'View and pay' : 'View'}
+                          {submission?.kind === 'rejected' ? 'Submit again' : submission?.kind === 'submitted' || !isPayable(bill) ? 'View' : 'View and pay'}
                         </Link>
                       </td>
                     </tr>
-                  ))}
+                    );
+                  })}
                 </tbody>
               </table>
             </div>
@@ -168,7 +176,10 @@ export const MyDues: React.FC = () => {
                       <td className="py-3 font-medium">{rupees(p.amountPaise)}</td>
                       <td className="py-3 text-[var(--color-neutral-600)]">{p.paymentMethod ?? '-'}</td>
                       <td className="py-3 text-[var(--color-neutral-600)] font-mono text-xs">{p.referenceId ?? '-'}</td>
-                      <td className="py-3"><StatusPill status={p.status} /></td>
+                      <td className="py-3">
+                        <StatusPill status={p.status} />
+                        {p.status === 'FAILED' && p.reviewNote && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {p.reviewNote}</p>}
+                      </td>
                       <td className="py-3 text-right">
                         {p.status === 'CONFIRMED' && (
                           <Button

@@ -2,6 +2,8 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
+import { dues, monthLabel } from '../../services/dues';
+import { billSubmission, isPayable, type BillSubmission } from '../../services/utrPayment';
 
 interface ResidentDashboardData {
   totalUnpaidAmount: number;
@@ -15,6 +17,7 @@ export const ResidentDashboard: React.FC = () => {
   const [data, setData] = useState<ResidentDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [submissions, setSubmissions] = useState<{ billId: string; month: string; state: BillSubmission }[]>([]);
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -29,8 +32,22 @@ export const ResidentDashboard: React.FC = () => {
       }
     };
 
+    // Only extra lines on the dues card: if this fails, the card still shows the total.
+    const fetchSubmissions = async () => {
+      try {
+        const [bills, payments] = await Promise.all([dues.bills(), dues.payments()]);
+        setSubmissions(bills.filter(isPayable).flatMap((b) => {
+          const state = billSubmission(b.id, payments);
+          return state ? [{ billId: b.id, month: monthLabel(b.billingMonth), state }] : [];
+        }));
+      } catch (err) {
+        console.error('Failed to fetch submitted payments', err);
+      }
+    };
+
     if (token) {
       fetchDashboardData();
+      fetchSubmissions();
     }
   }, [token]);
 
@@ -94,6 +111,22 @@ export const ResidentDashboard: React.FC = () => {
               {formatCurrency(data?.totalUnpaidAmount || 0)}
             </span>
           </div>
+          {submissions.length > 0 && (
+            <ul className="relative z-10 mb-4 space-y-1 text-xs">
+              {submissions.map(({ billId, month, state }) => (
+                <li key={billId}>
+                  {state.kind === 'submitted' ? (
+                    <span className="text-[#6B5A1E]">{month}: Payment submitted</span>
+                  ) : (
+                    <span className="text-[var(--color-danger)]">
+                      {month}: Rejected: {state.note}{' '}
+                      <Link to={`/resident/dues/${billId}`} className="font-semibold underline">Submit again</Link>
+                    </span>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
           <div className="mt-auto relative z-10">
             {data?.totalUnpaidAmount && data.totalUnpaidAmount > 0 ? (
               <Link to="/resident/dues" className="block text-center w-full py-2 bg-[var(--color-primary-600)] text-white rounded-lg hover:bg-[var(--color-primary-700)] transition-colors font-medium text-sm">

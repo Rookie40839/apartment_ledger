@@ -6,7 +6,7 @@ export const EXCLUDED_SCREENS = ['PAYMENT', 'RECEIPT', 'REGISTRATION', 'OTP', 'D
 /**
  * The ad "screen" for a web route, using the names the Android app sends. Null means the page shows no
  * ad: Android only shows them on these screens, and every payment, receipt, sign-in, registration and
- * account page stays ad-free (a bill's page is where Razorpay checkout and receipts live).
+ * account page stays ad-free (a bill's page is where residents pay and submit the UTR).
  */
 export const adScreenFor = (pathname: string): string | null => {
   const p = pathname.replace(/\/+$/, '') || '/';
