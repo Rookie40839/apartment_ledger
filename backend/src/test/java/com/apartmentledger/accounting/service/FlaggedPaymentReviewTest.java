@@ -4,6 +4,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
@@ -122,7 +123,8 @@ class FlaggedPaymentReviewTest {
     @Test
     void aSecondIdenticalOfflinePaymentIsFlaggedAndTouchesNothing() {
         Bill b = bill(societyId, 500_000L, 0L, "PENDING");
-        when(paymentRepository.existsByBillIdAndAmountPaiseAndCreatedAtAfter(any(), any(), any())).thenReturn(true);
+        when(paymentRepository.existsByBillIdAndAmountPaiseAndStatusInAndCreatedAtAfter(
+                any(), any(), eq(List.of("CONFIRMED", "FLAGGED", "SUBMITTED")), any())).thenReturn(true);
         RecordPaymentRequest r = new RecordPaymentRequest();
         r.setSocietyId(societyId);
         r.setBillId(b.getId());

@@ -32,6 +32,9 @@ public class AdminSettingsTenantIsolationIT {
     private MockMvc mockMvc;
 
     @MockBean
+    private com.apartmentledger.accounting.service.PaymentDetailsService paymentDetailsService;
+
+    @MockBean
     private BillingConfigRepository billingConfigRepository;
     @MockBean
     private JwtService jwtService;

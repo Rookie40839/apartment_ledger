@@ -19,6 +19,14 @@ import java.io.ByteArrayOutputStream;
 @Service
 public class PdfReceiptService {
 
+    /** A receipt says the society has the money, so only a CONFIRMED payment has one. */
+    public static void requireConfirmed(Payment payment) {
+        if (!"CONFIRMED".equals(payment.getStatus())) {
+            throw new com.apartmentledger.common.exception.BadRequestException(
+                    "A receipt is available once the payment is confirmed");
+        }
+    }
+
     public byte[] generateReceipt(Payment payment, Bill bill) {
         try (ByteArrayOutputStream baos = new ByteArrayOutputStream()) {
             Document document = new Document();

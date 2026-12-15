@@ -38,6 +38,8 @@ public class ResidentAccountingController {
     private final LedgerService ledgerService;
     private final AdvanceService advanceService;
     private final PdfReceiptService pdfReceiptService;
+    private final com.apartmentledger.accounting.service.PaymentDetailsService paymentDetailsService;
+    private final com.apartmentledger.accounting.service.SubmittedPaymentService submittedPaymentService;
     private final com.apartmentledger.accounting.service.ReportPdfService reportPdfService;
     private final com.apartmentledger.auth.repository.FlatRepository flatRepository;
     private final com.apartmentledger.auth.repository.SocietyRepository societyRepository;
@@ -105,6 +107,23 @@ public class ResidentAccountingController {
         return ResponseEntity.ok(paymentRepository.findByFlatIdOrderByPaymentDateDesc(principal.flatId()));
     }
 
+    /** B2: the society's UPI ID and bank account. With billId, also what is left to pay and a upi:// link. */
+    @GetMapping("/payment-details")
+    public ResponseEntity<com.apartmentledger.accounting.dto.ResidentPaymentDetailsResponse> getPaymentDetails(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam(required = false) UUID billId) {
+        return ResponseEntity.ok(paymentDetailsService.forResident(principal.societyId(), principal.flatId(), billId));
+    }
+
+    /** B2: the resident paid outside the app and gives the UTR. Waits for the committee to confirm. */
+    @PostMapping("/payments/submit")
+    public ResponseEntity<Payment> submitPayment(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestBody com.apartmentledger.accounting.dto.SubmitPaymentRequest request) {
+        return ResponseEntity.ok(submittedPaymentService.submit(
+                principal.societyId(), principal.flatId(), principal.userId(), request));
+    }
+
     @GetMapping(value = "/payments/{id}/receipt", produces = MediaType.APPLICATION_PDF_VALUE)
     public ResponseEntity<byte[]> getMyPaymentReceipt(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
@@ -116,6 +135,7 @@ public class ResidentAccountingController {
                 || !payment.getFlatId().equals(principal.flatId())) {
             throw new ForbiddenException("Payment does not belong to your flat");
         }
+        PdfReceiptService.requireConfirmed(payment);
         Bill bill = billRepository.findById(payment.getBillId()).orElse(null);
         byte[] pdf = pdfReceiptService.generateReceipt(payment, bill);
         HttpHeaders headers = new HttpHeaders();

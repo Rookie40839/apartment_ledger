@@ -32,6 +32,8 @@ public class AdminDashboardResponse {
     private long unassignedComplaints;
     /** Payments held for review. */
     private long flaggedPayments;
+    /** B2: payments residents submitted with a UTR, waiting for the committee to confirm. */
+    private long submittedPayments;
 
     public record TrendPoint(LocalDate month, long expectedPaise, long collectedPaise) {}
 

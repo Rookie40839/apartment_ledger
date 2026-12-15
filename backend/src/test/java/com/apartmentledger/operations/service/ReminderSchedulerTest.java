@@ -252,7 +252,7 @@ class ReminderSchedulerTest {
         Payment p = new Payment();
         p.setAmountPaise(250_050L);
         ZonedDateTime startOfDay = TODAY.atStartOfDay(AppTime.ZONE);
-        when(paymentRepository.findBySocietyIdAndStatusAndCreatedAtGreaterThanEqual(societyId, "CONFIRMED", startOfDay))
+        when(paymentRepository.findConfirmedSince(societyId, startOfDay))
                 .thenReturn(List.of(p));
         when(complaintRepository.countBySocietyIdAndCreatedAtGreaterThanEqual(societyId, startOfDay.toOffsetDateTime()))
                 .thenReturn(2L);
@@ -271,10 +271,26 @@ class ReminderSchedulerTest {
     }
 
     @Test
+    void adminDigest_countsPaymentsWaitingForConfirmation() {
+        Admin admin = admin("ADMIN");
+        when(adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ReminderScheduler.DIGEST_ROLES))
+                .thenReturn(List.of(admin));
+        when(paymentRepository.findConfirmedSince(any(), any())).thenReturn(List.of());
+        when(paymentRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED")).thenReturn(2L);
+
+        scheduler.sendAdminDigestForSociety(societyId);
+
+        verify(notificationService).sendNotification(eq(societyId), eq(admin.getId()), eq("ADMIN"), eq("ADMIN_DIGEST"), anyString(),
+                eq("0 payments received today (Rs. 0.00), 0 new complaints, 0 bills due in the next 7 days."
+                        + " 2 payments are waiting for you to confirm."),
+                eq("/admin"), eq(admin.getEmail()));
+    }
+
+    @Test
     void adminDigest_isSkippedWhenThereIsNothingToSay() {
         lenient().when(adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(any(), any(), any()))
                 .thenReturn(List.of(admin("ADMIN")));
-        when(paymentRepository.findBySocietyIdAndStatusAndCreatedAtGreaterThanEqual(any(), any(), any())).thenReturn(List.of());
+        when(paymentRepository.findConfirmedSince(any(), any())).thenReturn(List.of());
 
         scheduler.sendAdminDigestForSociety(societyId);
 

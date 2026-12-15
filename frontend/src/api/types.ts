@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/payment-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPaymentDetails_1"];
+        put: operations["savePaymentDetails"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/helpdesk/categories/{id}": {
         parameters: {
             query?: never;
@@ -94,38 +110,6 @@ export interface paths {
         get?: never;
         put: operations["setExpenseBudget"];
         post?: never;
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/webhooks/razorpay": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["handleWebhook"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/webhooks/razorpay": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["handleWebhook_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -212,7 +196,7 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
-    "/api/v1/resident/accounting/payments/create-order": {
+    "/api/v1/resident/accounting/payments/submit": {
         parameters: {
             query?: never;
             header?: never;
@@ -221,7 +205,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["createPaymentOrder"];
+        post: operations["submitPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -989,7 +973,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["rejectFlaggedPayment"];
+        post: operations["rejectPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1005,7 +989,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["confirmFlaggedPayment"];
+        post: operations["confirmPayment"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1292,6 +1276,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getMyPaymentReceipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/resident/accounting/payment-details": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPaymentDetails"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1700,6 +1700,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/settings/payment-details/qr-upload-url": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getPaymentQrUploadUrl"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/helpdesk/complaints": {
         parameters: {
             query?: never;
@@ -2100,6 +2116,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/payments/submitted": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listSubmittedPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounting/payments/flagged": {
         parameters: {
             query?: never;
@@ -2400,6 +2432,28 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        PaymentDetailsRequest: {
+            upiVpa?: string;
+            payeeName?: string;
+            bankAccountName?: string;
+            bankAccountNumber?: string;
+            ifsc?: string;
+            bankName?: string;
+            upiQrS3Key?: string;
+        };
+        PaymentDetailsResponse: {
+            configured?: boolean;
+            upiVpa?: string;
+            payeeName?: string;
+            bankAccountName?: string;
+            bankAccountNumber?: string;
+            ifsc?: string;
+            bankName?: string;
+            upiQrS3Key?: string;
+            upiQrUrl?: string;
+            /** Format: date-time */
+            updatedAt?: string;
+        };
         CategoryRequest: {
             name?: string;
         };
@@ -2561,22 +2615,54 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
-        RazorpayOrderRequest: {
+        SubmitPaymentRequest: {
             /** Format: uuid */
-            billId: string;
-            amount?: number;
-        };
-        RazorpayOrderResponse: {
-            orderId?: string;
-            keyId?: string;
-            currency?: string;
+            billId?: string;
             /** Format: int64 */
-            amount?: number;
-            name?: string;
-            description?: string;
-            prefillName?: string;
-            prefillEmail?: string;
-            prefillContact?: string;
+            amountPaise?: number;
+            paymentMethod?: string;
+            utr?: string;
+            /** Format: date */
+            paymentDate?: string;
+            note?: string;
+        };
+        Payment: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            societyId?: string;
+            /** Format: uuid */
+            billId?: string;
+            /** Format: uuid */
+            flatId?: string;
+            aptCode?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+            paymentMethod?: string;
+            /** Format: date */
+            paymentDate?: string;
+            referenceId?: string;
+            razorpayOrderId?: string;
+            razorpayPaymentId?: string;
+            status?: string;
+            receiptS3Key?: string;
+            /** Format: date-time */
+            receiptSentAt?: string;
+            /** Format: uuid */
+            recordedBy?: string;
+            notes?: string;
+            /** Format: uuid */
+            submittedBy?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: uuid */
+            reviewedBy?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+            reviewNote?: string;
+            utrNormalized?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         RejectRequest: {
             reason?: string;
@@ -2691,8 +2777,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            archived?: boolean;
             urgent?: boolean;
+            archived?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -2829,34 +2915,6 @@ export interface components {
             block?: string;
             /** Format: int32 */
             floor?: number;
-        };
-        Payment: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            societyId?: string;
-            /** Format: uuid */
-            billId?: string;
-            /** Format: uuid */
-            flatId?: string;
-            aptCode?: string;
-            /** Format: int64 */
-            amountPaise?: number;
-            paymentMethod?: string;
-            /** Format: date */
-            paymentDate?: string;
-            referenceId?: string;
-            razorpayOrderId?: string;
-            razorpayPaymentId?: string;
-            status?: string;
-            receiptS3Key?: string;
-            /** Format: date-time */
-            receiptSentAt?: string;
-            /** Format: uuid */
-            recordedBy?: string;
-            notes?: string;
-            /** Format: date-time */
-            createdAt?: string;
         };
         RecordPaymentRequest: {
             /** Format: uuid */
@@ -3061,6 +3119,19 @@ export interface components {
             visibility?: string;
             default?: boolean;
         };
+        ResidentPaymentDetailsResponse: {
+            configured?: boolean;
+            upiVpa?: string;
+            payeeName?: string;
+            bankAccountName?: string;
+            bankAccountNumber?: string;
+            ifsc?: string;
+            bankName?: string;
+            upiQrUrl?: string;
+            /** Format: int64 */
+            payablePaise?: number;
+            upiLink?: string;
+        };
         FlatLedgerEntryDto: {
             /** Format: uuid */
             id?: string;
@@ -3201,6 +3272,8 @@ export interface components {
             unassignedComplaints?: number;
             /** Format: int64 */
             flaggedPayments?: number;
+            /** Format: int64 */
+            submittedPayments?: number;
         };
         Ageing: {
             /** Format: int64 */
@@ -3400,6 +3473,28 @@ export interface components {
                 [key: string]: number;
             };
         };
+        SubmittedPaymentDto: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            billId?: string;
+            /** Format: uuid */
+            flatId?: string;
+            aptCode?: string;
+            residentName?: string;
+            /** Format: date */
+            billingMonth?: string;
+            billType?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+            paymentMethod?: string;
+            utr?: string;
+            /** Format: date */
+            paymentDate?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            notes?: string;
+        };
         TrialBalanceResponse: {
             /** Format: uuid */
             societyId?: string;
@@ -3486,6 +3581,50 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content?: never;
+            };
+        };
+    };
+    getPaymentDetails_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetailsResponse"];
+                };
+            };
+        };
+    };
+    savePaymentDetails: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PaymentDetailsRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PaymentDetailsResponse"];
+                };
             };
         };
     };
@@ -3676,58 +3815,6 @@ export interface operations {
             };
         };
     };
-    handleWebhook: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Razorpay-Signature"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string;
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-        };
-    };
-    handleWebhook_1: {
-        parameters: {
-            query?: never;
-            header?: {
-                "X-Razorpay-Signature"?: string;
-            };
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": string;
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "application/json": string;
-                };
-            };
-        };
-    };
     registerSociety: {
         parameters: {
             query?: never;
@@ -3874,7 +3961,7 @@ export interface operations {
             };
         };
     };
-    createPaymentOrder: {
+    submitPayment: {
         parameters: {
             query?: never;
             header?: never;
@@ -3883,7 +3970,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["RazorpayOrderRequest"];
+                "application/json": components["schemas"]["SubmitPaymentRequest"];
             };
         };
         responses: {
@@ -3893,7 +3980,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["RazorpayOrderResponse"];
+                    "application/json": components["schemas"]["Payment"];
                 };
             };
         };
@@ -5222,7 +5309,7 @@ export interface operations {
             };
         };
     };
-    rejectFlaggedPayment: {
+    rejectPayment: {
         parameters: {
             query?: never;
             header?: never;
@@ -5244,7 +5331,7 @@ export interface operations {
             };
         };
     };
-    confirmFlaggedPayment: {
+    confirmPayment: {
         parameters: {
             query?: never;
             header?: never;
@@ -5735,6 +5822,28 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                     "application/json": string;
+                };
+            };
+        };
+    };
+    getPaymentDetails: {
+        parameters: {
+            query?: {
+                billId?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ResidentPaymentDetailsResponse"];
                 };
             };
         };
@@ -6278,6 +6387,31 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["AdResponse"];
+                };
+            };
+        };
+    };
+    getPaymentQrUploadUrl: {
+        parameters: {
+            query: {
+                contentType: string;
+                sizeBytes: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        [key: string]: string;
+                    };
                 };
             };
         };
@@ -6860,6 +6994,26 @@ export interface operations {
                 content: {
                     "application/pdf": string;
                     "application/json": string;
+                };
+            };
+        };
+    };
+    listSubmittedPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SubmittedPaymentDto"][];
                 };
             };
         };
