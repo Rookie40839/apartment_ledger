@@ -20,6 +20,9 @@ export const canSeeCredit = canWriteAccounts;
 /** Notices, meetings, polls, discussion moderation: admins only (the server refuses the rest). */
 export const canManageCommunity = (role: string | null | undefined) => ['ADMIN', 'SUPER_ADMIN'].includes(norm(role));
 
+/** The society's UPI ID and bank account (B2): admins only; the other staff roles can read them. */
+export const canEditPaymentDetails = canManageCommunity;
+
 /** Registration approvals (FT5): admins only. */
 export const canApproveRegistrations = canManageCommunity;
 

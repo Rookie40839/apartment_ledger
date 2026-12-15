@@ -2,6 +2,9 @@ import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
+import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
+import type { PaymentDetails } from '../../services/paymentDetails';
+import { canEditPaymentDetails } from '../../services/permissions';
 import {
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend
 } from 'recharts';
@@ -12,13 +15,15 @@ interface AdminDashboardData {
   openComplaints: number;
   totalOverdueAmount: number;
   pendingApprovalCount: number;
+  submittedPayments?: number;
 }
 
 export const AdminDashboard: React.FC = () => {
-  const { token } = useAuth();
+  const { token, role } = useAuth();
   const [data, setData] = useState<AdminDashboardData | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [noPaymentDetails, setNoPaymentDetails] = useState(false);
 
   // Mock data for charts since backend doesn't provide these yet
   const mockCollectionData = [
@@ -54,8 +59,19 @@ export const AdminDashboard: React.FC = () => {
       }
     };
 
+    // Only a reminder: if this fails, the dashboard still works.
+    const fetchPaymentDetails = async () => {
+      try {
+        const { data } = await api.get<PaymentDetails>('/admin/settings/payment-details');
+        setNoPaymentDetails(data.configured === false);
+      } catch (err) {
+        console.error('Failed to fetch payment details', err);
+      }
+    };
+
     if (token) {
       fetchDashboardData();
+      fetchPaymentDetails();
     }
   }, [token]);
 
@@ -100,8 +116,24 @@ export const AdminDashboard: React.FC = () => {
         </div>
       </div>
 
+      {noPaymentDetails && (
+        <div className="bg-[var(--color-warning-soft)] border border-[var(--color-warning)] text-[#6B5A1E] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3" role="status">
+          <span>Residents cannot pay yet: your society has no UPI ID or bank account saved.</span>
+          {canEditPaymentDetails(role) ? (
+            <Link to="/admin/settings" className="font-semibold underline">Add payment details</Link>
+          ) : (
+            <span className="text-sm">Ask an admin to add one in Settings.</span>
+          )}
+        </div>
+      )}
+
       {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
+        <Link to={TO_CONFIRM_ROUTE} className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col hover:border-[var(--color-primary-300)] transition-colors">
+          <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider mb-4">Payments to confirm</h3>
+          <span className="mt-auto text-3xl font-bold text-[var(--color-neutral-900)]">{data?.submittedPayments || 0}</span>
+        </Link>
+
         <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col">
           <div className="flex items-center justify-between mb-4">
             <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Total Flats</h3>

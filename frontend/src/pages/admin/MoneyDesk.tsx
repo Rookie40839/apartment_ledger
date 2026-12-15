@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { ToConfirm, type SubmittedPayment } from '../../components/ToConfirm';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Panel, Pill, ReasonDialog, Table, Tabs, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
@@ -12,11 +14,11 @@ import { apiMessage } from '../../services/errors';
 import { toPaise } from '../../services/money';
 import { canSeeCredit, canWriteAccounts } from '../../services/permissions';
 
-/** FT2 and FT6 parity: flagged payments, credit and refunds, manual journal, special charges, waivers. */
+/** W2: payments to confirm. FT2 and FT6 parity: flagged payments, credit and refunds, manual journal, special charges, waivers. */
 
 const base = '/admin/accounting';
 
-type Tab = 'flagged' | 'credit' | 'journal' | 'special' | 'waivers';
+type Tab = 'submitted' | 'flagged' | 'credit' | 'journal' | 'special' | 'waivers';
 
 const JOURNAL_ACCOUNTS = ['BANK', 'ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE', 'MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'MANUAL'] as const;
 const NEEDS_FLAT = new Set(['ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE']);
@@ -319,16 +321,22 @@ const Waivers: React.FC = () => {
 export const MoneyDesk: React.FC = () => {
   const { role } = useAuth();
   const write = canWriteAccounts(role);
-  const tabs: [Tab, string][] = [['flagged', 'Flagged payments']];
+  const [params] = useSearchParams();
+  const submitted = useLoad(async () => (await api.get<SubmittedPayment[]>(`${base}/payments/submitted`)).data);
+  const count = submitted.data?.length ?? 0;
+  const tabs: [Tab, string][] = [['submitted', count ? `To confirm (${count})` : 'To confirm'], ['flagged', 'Flagged payments']];
   if (canSeeCredit(role)) tabs.push(['credit', 'Credit & refunds']);
   tabs.push(['journal', 'Manual journal']);
   if (write) tabs.push(['special', 'Special charge']);
   tabs.push(['waivers', 'Late-fee waivers']);
-  const [tab, setTab] = useState<Tab>('flagged');
+  const [chosen, setTab] = useState<Tab | null>(params.get('tab') === 'to-confirm' ? 'submitted' : null);
+  // Until someone picks a tab: To confirm, unless the list loaded and there is nothing in it.
+  const tab = chosen ?? (submitted.data && !count ? 'flagged' : 'submitted');
 
   return (
     <Panel title="Payments & adjustments" actions={!write && <Pill tone="blue">Read only</Pill>}>
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
+      {tab === 'submitted' && <ToConfirm list={submitted} write={write} onAction={() => setTab('submitted')} />}
       {tab === 'flagged' && <Flagged write={write} />}
       {tab === 'credit' && <Credit write={write} />}
       {tab === 'journal' && <Journal write={write} />}

@@ -1,14 +1,17 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
 
 export const RecordPayment: React.FC = () => {
   const { societyId } = useAuth();
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [waiting, setWaiting] = useState(false); // a resident already submitted this UTR
   
   const [selectedAptCode, setSelectedAptCode] = useState('');
   const [selectedBillId, setSelectedBillId] = useState('');
@@ -54,6 +57,7 @@ export const RecordPayment: React.FC = () => {
     e.preventDefault();
     setSubmitting(true);
     setError('');
+    setWaiting(false);
     setSuccessMessage('');
     
     try {
@@ -68,6 +72,7 @@ export const RecordPayment: React.FC = () => {
       };
       
       await api.post('/admin/accounting/payments/offline', payload).catch((e) => {
+        setWaiting(e?.response?.status === 409 && /already submitted this UTR/i.test(e.response.data?.message ?? ''));
         throw new Error(e?.response?.data?.message || 'Failed to record payment');
       });
       
@@ -94,6 +99,7 @@ export const RecordPayment: React.FC = () => {
         {error && (
           <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
             {error}
+            {waiting && <> <Link to={TO_CONFIRM_ROUTE} className="font-semibold underline">Open payments to confirm</Link></>}
           </div>
         )}
         {successMessage && (

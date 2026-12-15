@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PaymentDetailsSettings } from '../../components/PaymentDetailsSettings';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { canWriteAccounts } from '../../services/permissions';
@@ -58,6 +59,7 @@ export const AdminSettings: React.FC = () => {
   };
 
   return (
+    <div className="space-y-6">
     <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
       <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] bg-[var(--color-neutral-50)]">
         <h2 className="text-xl font-semibold text-[var(--color-neutral-900)]">Society Settings</h2>
@@ -129,6 +131,8 @@ export const AdminSettings: React.FC = () => {
           </div>}
         </fieldset>
       </div>
+    </div>
+    <PaymentDetailsSettings />
     </div>
   );
 };

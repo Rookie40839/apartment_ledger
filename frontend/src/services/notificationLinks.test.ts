@@ -15,6 +15,7 @@ test('staff links', () => {
   assert.equal(webRouteFor('/admin/helpdesk/c1', false), '/admin/helpdesk/c1');
   assert.equal(webRouteFor('/community/meetings/m', false), '/admin/community');
   assert.equal(webRouteFor('/admin/approvals', false), '/admin/approvals');
+  assert.equal(webRouteFor('/admin/accounting/payments/submitted', false), '/admin/accounting/adjustments?tab=to-confirm');
 });
 
 test('unknown or missing links go home, never to a route that does not exist', () => {
