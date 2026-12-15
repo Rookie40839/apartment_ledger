@@ -2,6 +2,7 @@ package com.apartmentledger.config;
 
 import com.apartmentledger.config.security.JwtAuthFilter;
 import lombok.RequiredArgsConstructor;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
@@ -41,8 +42,6 @@ public class SecurityConfig {
             "/api/v1/admin/register",
             "/api/v1/residents/register",
             "/api/v1/payments/webhook",
-            "/api/v1/webhooks/razorpay",
-            "/api/webhooks/razorpay",
             // App info (public)
             "/api/v1/app/version-check",
             "/api/v1/app/config",
@@ -55,16 +54,28 @@ public class SecurityConfig {
             "/swagger-ui.html"
     };
 
+    /** Public only while Razorpay is switched on; the webhook checks Razorpay's signature itself. */
+    private static final String[] RAZORPAY_WEBHOOKS = {
+            "/api/v1/webhooks/razorpay",
+            "/api/webhooks/razorpay"
+    };
+
+    @Value("${app.payments.razorpay.enabled:false}")
+    private boolean razorpayEnabled;
+
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
         http
                 .cors(cors -> cors.configurationSource(corsConfigurationSource))
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
-                .authorizeHttpRequests(auth -> auth
-                        .requestMatchers(PUBLIC_ENDPOINTS).permitAll()
-                        .anyRequest().authenticated()
-                )
+                .authorizeHttpRequests(auth -> {
+                    auth.requestMatchers(PUBLIC_ENDPOINTS).permitAll();
+                    if (razorpayEnabled) {
+                        auth.requestMatchers(RAZORPAY_WEBHOOKS).permitAll();
+                    }
+                    auth.anyRequest().authenticated();
+                })
                 // No valid access token -> 401, the status both clients refresh on (Spring's default
                 // here was 403). A signed-in caller without the role still gets 403.
                 .exceptionHandling(e -> e.authenticationEntryPoint(

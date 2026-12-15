@@ -33,7 +33,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
-@WebMvcTest(ResidentAccountingController.class)
+@WebMvcTest(controllers = {ResidentAccountingController.class, RazorpayOrderController.class},
+        properties = "app.payments.razorpay.enabled=true")
 @AutoConfigureMockMvc(addFilters = false) // Disable security filters for this specific mocked test to inject context manually
 public class ResidentIsolationIT {
 

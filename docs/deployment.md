@@ -16,7 +16,7 @@ Nothing here has been run. No paid resource is created until you decide to.
 | `CORS_ORIGINS` | no `*`, no localhost |
 | `APP_AWS_ENABLED` | `true` (S3 for documents, helpdesk photos, invoices) |
 | `AWS_S3_BUCKET`, `AWS_REGION` | bucket not the dev default |
-| `RAZORPAY_KEY_ID/KEY_SECRET/WEBHOOK_SECRET` | live values, `RAZORPAY_MOCK_ENABLED=false` |
+| `RAZORPAY_KEY_ID/KEY_SECRET/WEBHOOK_SECRET` | only if `RAZORPAY_ENABLED=true` (default `false`): live values, `RAZORPAY_MOCK_ENABLED=false` |
 
 The dev passwords in `application.yml` and `docker-compose.yml` (`alpass123`, `alredis123`) are committed in a public repo: treat them as burned and never reuse them.
 
@@ -44,7 +44,7 @@ ALTER DEFAULT PRIVILEGES FOR ROLE al_owner IN SCHEMA public
 ```
 Run the migrations once as `al_owner`, then re-run `GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO al_app;` and the sequence equivalent for tables that existed before the default privileges. On RDS the master user is not a true superuser but is in `rds_superuser`, which bypasses RLS: do not use it as the application role.
 
-Code that legitimately runs before a society is known (login, token refresh, registration, public invite lookup, the Razorpay webhook, startup seeding) is annotated `@SystemScope`, which bypasses RLS for that call only. New unauthenticated endpoints must be annotated too, or they will see no rows.
+Code that legitimately runs before a society is known (login, token refresh, registration, public invite lookup, the Razorpay webhook when `RAZORPAY_ENABLED=true`, startup seeding) is annotated `@SystemScope`, which bypasses RLS for that call only. New unauthenticated endpoints must be annotated too, or they will see no rows.
 
 ## 1d. Push notifications and SMS verification (both optional, both Firebase)
 Both are off by default and the app and backend run without them.

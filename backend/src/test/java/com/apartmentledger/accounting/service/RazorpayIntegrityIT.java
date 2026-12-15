@@ -41,7 +41,7 @@ import org.springframework.test.web.servlet.MockMvc;
  * FX2 on real PostgreSQL: a second capture on one order that can still go to the bill, and two
  * refunds racing on one flat's credit. Both need the real unique indexes and row locks.
  */
-@SpringBootTest
+@SpringBootTest(properties = "app.payments.razorpay.enabled=true")
 @AutoConfigureMockMvc
 @Import(ItFixtures.class)
 class RazorpayIntegrityIT extends PostgresRedisIT {

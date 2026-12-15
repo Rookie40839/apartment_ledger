@@ -7,11 +7,13 @@ import com.razorpay.Utils;
 import lombok.extern.slf4j.Slf4j;
 import org.json.JSONObject;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 
 @Service
+@ConditionalOnProperty(name = "app.payments.razorpay.enabled", havingValue = "true")
 @Slf4j
 public class RazorpayService {
 

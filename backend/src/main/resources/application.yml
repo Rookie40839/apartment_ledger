@@ -90,6 +90,12 @@ app:
     ses:
       from-email: ${AWS_SES_FROM_EMAIL:noreply@apartmentledger.com}
 
+  payments:
+    razorpay:
+      # Razorpay is out of the MVP: residents pay the society directly and submit the UTR. When
+      # false there is no order endpoint, no webhook, and no RAZORPAY_* variable is needed.
+      enabled: ${RAZORPAY_ENABLED:false}
+
   razorpay:
     key-id: ${RAZORPAY_KEY_ID:rzp_test_mock_id}
     key-secret: ${RAZORPAY_KEY_SECRET:mock_secret_replace_in_prod}
