@@ -14,7 +14,7 @@ import software.amazon.awssdk.services.ses.SesClient;
 @ConditionalOnProperty(name = "app.aws.enabled", havingValue = "true")
 public class AwsConfig {
 
-    @Value("${app.aws.region:eu-north-1}")
+    @Value("${app.aws.region:ap-south-1}")
     private String awsRegion;
 
     @Bean

@@ -141,8 +141,7 @@ export const RecurringExpenses: React.FC<{ categories: BudgetCategory[]; write: 
       await api.post(`${BASE}/recurring`, {
         categoryId: form.categoryId,
         title: form.title.trim(),
-        // The table's description column is NOT NULL although the API marks it optional.
-        description: form.description.trim() || form.title.trim(),
+        description: form.description.trim() || null,
         amountPaise,
         vendorName: form.vendorName.trim() || null,
         cronExpression: monthlyCron(Number(form.day)),
