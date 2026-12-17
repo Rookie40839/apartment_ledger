@@ -21,6 +21,12 @@ class _Gateway implements PushGateway {
   Stream<Object?> get foregroundMessages => messages.stream;
   @override
   Future<void> deleteToken() async => deleted = true;
+  final opened = StreamController<String?>.broadcast();
+  String? launch;
+  @override
+  Future<String?> launchLink() async => launch;
+  @override
+  Stream<String?> get openedLinks => opened.stream;
 }
 
 class _Api implements PushApi {
@@ -45,14 +51,14 @@ void main() {
   test('registers the phone token with the server on start', () async {
     final api = _Api();
     final r = PushRegistrar(gateway: _Gateway(), api: api);
-    await r.start(onForegroundMessage: () {});
+    await r.start(onForegroundMessage: () {}, onOpenLink: (_) {});
     expect(api.registered, ['t1']);
   });
 
   test('does nothing when push is unavailable (not configured or permission denied)', () async {
     final api = _Api();
     final r = PushRegistrar(gateway: _Gateway(available: false), api: api);
-    await r.start(onForegroundMessage: () {});
+    await r.start(onForegroundMessage: () {}, onOpenLink: (_) {});
     expect(api.registered, isEmpty);
   });
 
@@ -60,7 +66,7 @@ void main() {
     final api = _Api();
     final g = _Gateway();
     final r = PushRegistrar(gateway: g, api: api);
-    await r.start(onForegroundMessage: () {});
+    await r.start(onForegroundMessage: () {}, onOpenLink: (_) {});
     g.refreshes.add('t2');
     await Future<void>.delayed(Duration.zero);
     expect(api.registered, ['t1', 't2']);
@@ -69,17 +75,33 @@ void main() {
   test('a foreground message calls back so the bell can refresh', () async {
     final g = _Gateway();
     var calls = 0;
-    await PushRegistrar(gateway: g, api: _Api()).start(onForegroundMessage: () => calls++);
+    await PushRegistrar(gateway: g, api: _Api()).start(onForegroundMessage: () => calls++, onOpenLink: (_) {});
     g.messages.add('hello');
     await Future<void>.delayed(Duration.zero);
     expect(calls, 1);
+  });
+
+  test('a tapped push hands over its link, whether it started the app or not', () async {
+    final g = _Gateway()..launch = '/resident/dues/bill/b1';
+    final links = <String>[];
+    final r = PushRegistrar(gateway: g, api: _Api());
+    await r.start(onForegroundMessage: () {}, onOpenLink: links.add);
+    g.opened
+      ..add(null) // a push without a link
+      ..add('/resident/helpdesk/c1');
+    await Future<void>.delayed(Duration.zero);
+    expect(links, ['/resident/dues/bill/b1', '/resident/helpdesk/c1']);
+    await r.stop();
+    g.opened.add('/resident/dues');
+    await Future<void>.delayed(Duration.zero);
+    expect(links, hasLength(2), reason: 'nothing opens after sign-out');
   });
 
   test('stop un-registers the current token and discards it on the phone', () async {
     final api = _Api();
     final g = _Gateway();
     final r = PushRegistrar(gateway: g, api: api);
-    await r.start(onForegroundMessage: () {});
+    await r.start(onForegroundMessage: () {}, onOpenLink: (_) {});
     await r.stop();
     expect(api.unregistered, ['t1']);
     expect(g.deleted, isTrue);
@@ -89,7 +111,7 @@ void main() {
     final api = _Api();
     final g = _Gateway();
     final r = PushRegistrar(gateway: g, api: api);
-    await r.start(onForegroundMessage: () {});
+    await r.start(onForegroundMessage: () {}, onOpenLink: (_) {});
     await r.stop(tellServer: false);
     expect(api.unregistered, isEmpty);
     expect(g.deleted, isTrue);
@@ -98,7 +120,7 @@ void main() {
   test('server failures never throw out of start or stop', () async {
     final api = _Api()..failing = true;
     final r = PushRegistrar(gateway: _Gateway(), api: api);
-    await r.start(onForegroundMessage: () {});
+    await r.start(onForegroundMessage: () {}, onOpenLink: (_) {});
     await r.stop();
   });
 }

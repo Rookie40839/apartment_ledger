@@ -24,6 +24,13 @@ test('push links stay on this site', () => {
   assert.equal(pushContent({ data: { link: '//evil.example' } }).link, '/');
 });
 
+test('a push opens the website page for what it is about', () => {
+  assert.equal(pushContent({ data: { link: '/resident/dues/bill/b1' } }).link, '/resident/dues/b1');
+  assert.equal(pushContent({ data: { link: '/community/notices/n1' } }).link, '/resident/community');
+  assert.equal(pushContent({ data: { link: '/admin/accounting/payments/submitted' } }).link, '/admin/accounting/adjustments?tab=to-confirm');
+  assert.equal(pushContent({ data: { link: '/admin' } }).link, '/admin/dashboard');
+});
+
 test('odd payloads still give a notification', () => {
   assert.equal(pushContent(null).title, 'ApartmentLedger');
   assert.equal(pushContent('plain text').body, 'plain text');

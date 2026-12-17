@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 public class NoopPushSender implements PushSender {
 
     @Override
-    public Result send(String token, String title, String body) {
+    public Result send(String token, String title, String body, String link) {
         return Result.SENT;
     }
 }

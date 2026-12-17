@@ -1,8 +1,12 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
+import '../../core/router.dart';
 import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import 'notifications_repository.dart';
@@ -74,6 +78,13 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
     }
   }
 
+  /// Marks it read, and opens what it is about when the app has a screen for it.
+  void _open(AppNotification n) {
+    unawaited(_markRead(n));
+    final route = routeForLink(n.link);
+    if (route != null) context.go(route);
+  }
+
   Future<void> _markAllRead() async {
     try {
       await ref.read(notificationsRepositoryProvider).markAllRead();
@@ -139,7 +150,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                             decoration: BoxDecoration(color: AppColors.action, shape: BoxShape.circle),
                             child: SizedBox(width: 8, height: 8),
                           ),
-                    onTap: () => _markRead(n),
+                    onTap: () => _open(n),
                   ),
                 );
               },

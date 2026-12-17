@@ -14,6 +14,7 @@ import '../features/admin/approvals/approvals_screen.dart';
 import '../features/admin/accounting/expenses_screen.dart';
 import '../features/admin/accounting/ledger_hub_screen.dart';
 import '../features/admin/billing/billing_screen.dart';
+import '../features/admin/helpdesk/admin_complaint_screen.dart';
 import '../features/admin/helpdesk/admin_helpdesk_screen.dart';
 import '../features/admin/more_screen.dart';
 import '../features/admin/people/residents_tab.dart';
@@ -37,7 +38,32 @@ import '../features/community/community_screen.dart';
 import '../features/documents/documents_screen.dart';
 import '../features/splash_screen.dart';
 import '../features/update/update_screens.dart';
+import 'push.dart';
 import 'version_check.dart';
+
+/// V7: the screen for a notification's `link`. The server writes these paths; null means there is no
+/// screen for it, and the notification is then only marked read. When the server sends a new link,
+/// add it here and in frontend/src/services/notificationLinks.ts.
+String? routeForLink(String? link) {
+  final uri = Uri.tryParse(link ?? '');
+  if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
+  return switch (uri.pathSegments) {
+    ['resident', 'bills', final id] || ['resident', 'dues', 'bill', final id] => '/resident/dues/bill/${Uri.encodeComponent(id)}',
+    ['resident', 'dues'] || ['resident', 'payments', ...] => '/resident/dues', // receipts open from Dues
+    ['resident', 'helpdesk'] => '/resident/helpdesk',
+    ['resident', 'helpdesk', final id] => '/resident/helpdesk/c/${Uri.encodeComponent(id)}',
+    ['community', 'meetings', ...] => '/resident/community?tab=meetings',
+    ['community', 'polls', ...] => '/resident/community?tab=polls',
+    ['resident', 'community'] || ['community', ...] => '/resident/community',
+    ['admin'] => '/admin',
+    ['admin', 'ledger'] || ['admin', 'accounting', 'advances'] => '/admin/ledger', // advances open from Ledger
+    ['admin', 'accounting', 'payments', 'submitted'] => '/admin/billing?tab=payments',
+    ['admin', 'helpdesk'] => '/admin/helpdesk',
+    ['admin', 'helpdesk', final id] => '/admin/helpdesk/c/${Uri.encodeComponent(id)}',
+    ['admin', 'approvals'] => '/admin/more/approvals',
+    _ => null,
+  };
+}
 
 /// DS3: old paths and where they live now, so notification and bookmarked links still open.
 const legacyRedirects = {
@@ -109,7 +135,7 @@ final routerProvider = Provider<GoRouter>((ref) {
               builder: (_, __) => const ResidentDashboardScreen(),
               routes: [
                 // Community and Documents open from Home tiles; their URLs did not change.
-                GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
+                GoRoute(path: 'community', builder: (_, s) => CommunityScreen(tab: s.uri.queryParameters['tab'])),
                 GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
                 GoRoute(path: 'profile', builder: (_, __) => const ProfileScreen(home: '/resident')),
                 GoRoute(path: 'delete-account', builder: (_, __) => const DeleteAccountScreen()),
@@ -188,12 +214,33 @@ final routerProvider = Provider<GoRouter>((ref) {
             GoRoute(path: '/admin/ledger', builder: (_, __) => const LedgerHubScreen()),
           ]),
           StatefulShellBranch(routes: [
-            GoRoute(path: '/admin/helpdesk', builder: (_, __) => const AdminHelpdeskScreen()),
+            GoRoute(
+              path: '/admin/helpdesk',
+              builder: (_, __) => const AdminHelpdeskScreen(),
+              routes: [
+                GoRoute(path: 'c/:id', builder: (_, s) => AdminComplaintScreen(complaintId: s.pathParameters['id']!)),
+              ],
+            ),
           ]),
         ],
       ),
     ],
   );
+  // A tapped push may start the app, so its link waits until the splash is over and someone is signed in.
+  void openPushLink() {
+    final link = ref.read(pushLinkProvider);
+    final session = ref.read(sessionProvider);
+    final version = ref.read(versionCheckProvider).valueOrNull;
+    if (link == null || session.isLoading || version == null) return;
+    ref.read(pushLinkProvider.notifier).state = null;
+    final route = routeForLink(link);
+    if (route == null || session.valueOrNull == null || version.status == VersionStatus.updateRequired) return;
+    router.go(route);
+  }
+
+  ref.listen(pushLinkProvider, (_, __) => Future.microtask(openPushLink));
+  ref.listen(sessionProvider, (_, __) => Future.microtask(openPushLink));
+  ref.listen(versionCheckProvider, (_, __) => Future.microtask(openPushLink));
   ref.onDispose(() {
     router.dispose();
     refresh.dispose();

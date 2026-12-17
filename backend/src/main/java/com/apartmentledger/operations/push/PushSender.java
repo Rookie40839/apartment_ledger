@@ -11,5 +11,6 @@ public interface PushSender {
         FAILED
     }
 
-    Result send(String token, String title, String body);
+    /** {@code link} is the notification's in-app link, or null; it travels as message data. */
+    Result send(String token, String title, String body, String link);
 }

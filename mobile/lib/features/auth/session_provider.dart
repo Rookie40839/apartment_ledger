@@ -74,9 +74,10 @@ class SessionNotifier extends AsyncNotifier<Session?> {
   Future<void> _startPush() async {
     if (!PushConfig.isConfigured) return;
     try {
-      await ref
-          .read(pushRegistrarProvider)
-          .start(onForegroundMessage: () => ref.invalidate(unreadCountProvider));
+      await ref.read(pushRegistrarProvider).start(
+            onForegroundMessage: () => ref.invalidate(unreadCountProvider),
+            onOpenLink: (link) => ref.read(pushLinkProvider.notifier).state = link,
+          );
     } catch (_) {
       // Push is optional; never let it affect the session.
     }

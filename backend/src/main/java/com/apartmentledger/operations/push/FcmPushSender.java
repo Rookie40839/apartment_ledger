@@ -6,6 +6,7 @@ import com.google.firebase.messaging.FirebaseMessagingException;
 import com.google.firebase.messaging.Message;
 import com.google.firebase.messaging.MessagingErrorCode;
 import com.google.firebase.messaging.Notification;
+import java.util.Map;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.stereotype.Component;
@@ -26,11 +27,17 @@ public class FcmPushSender implements PushSender {
         this.messaging = FirebaseMessaging.getInstance(firebaseApp);
     }
 
+    /** What the phone reads when the push is tapped, to open the same screen as the in-app notification. */
+    static Map<String, String> data(String link) {
+        return link == null || link.isBlank() ? Map.of() : Map.of("link", link);
+    }
+
     @Override
-    public Result send(String token, String title, String body) {
+    public Result send(String token, String title, String body, String link) {
         Message message = Message.builder()
                 .setToken(token)
                 .setNotification(Notification.builder().setTitle(title).setBody(body).build())
+                .putAllData(data(link))
                 .build();
         try {
             messaging.send(message);

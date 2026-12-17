@@ -43,7 +43,7 @@ public class NotificationService {
                 .build();
 
         notificationRepository.save(notification);
-        pushAfterCommit(societyId, userId, title, body);
+        pushAfterCommit(societyId, userId, title, body, link);
 
         if (email != null && !email.isEmpty()) {
             // Titles and bodies carry user text (complaint titles, comments): escape it for the email.
@@ -74,7 +74,7 @@ public class NotificationService {
                 .link(link)
                 .isRead(false)
                 .build());
-        pushAfterCommit(societyId, userId, title, body);
+        pushAfterCommit(societyId, userId, title, body, link);
 
         if (email != null && !email.isEmpty()) {
             try {
@@ -99,16 +99,16 @@ public class NotificationService {
     }
 
     /** Push only once the notification row is committed, so a rollback never sends a phantom alert. */
-    private void pushAfterCommit(UUID societyId, UUID userId, String title, String body) {
+    private void pushAfterCommit(UUID societyId, UUID userId, String title, String body, String link) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    pushService.sendToUser(societyId, userId, title, body);
+                    pushService.sendToUser(societyId, userId, title, body, link);
                 }
             });
         } else {
-            pushService.sendToUser(societyId, userId, title, body);
+            pushService.sendToUser(societyId, userId, title, body, link);
         }
     }
 

@@ -1,3 +1,5 @@
+import { webRouteFor } from '../services/notificationLinks.ts';
+
 /** Pure rules the service worker uses (unit-tested in rules.test.ts; no DOM or worker types). */
 
 /** Requests the service worker must leave alone: the API and the server's health checks. */
@@ -8,8 +10,9 @@ export const isShellRoute = (pathname: string) => !isApiPath(pathname) && !/\.[a
 
 /**
  * Title, body and an in-app link from an FCM web push. The server sends a notification message
- * ({ notification: { title, body } }); data.link is used when present. Only same-site paths are
- * kept as links, so a push can never open another site.
+ * ({ notification: { title, body } }); data.link is the in-app path written for the
+ * mobile app, so it is turned into this website's route. Only same-site paths are kept, so a push
+ * can never open another site.
  */
 export const pushContent = (payload: unknown): { title: string; body: string; link: string } => {
   const p = (payload && typeof payload === 'object' ? payload : {}) as {
@@ -20,6 +23,6 @@ export const pushContent = (payload: unknown): { title: string; body: string; li
   const title = str(p.notification?.title) ?? str(p.data?.title) ?? 'ApartmentLedger';
   const body = str(p.notification?.body) ?? str(p.data?.body) ?? (typeof payload === 'string' ? payload : '');
   const rawLink = str(p.data?.link);
-  const link = rawLink && rawLink.startsWith('/') && !rawLink.startsWith('//') ? rawLink : '/';
+  const link = rawLink && rawLink.startsWith('/') && !rawLink.startsWith('//') ? webRouteFor(rawLink, !/^\/admin(\/|$)/.test(rawLink)) : '/';
   return { title, body, link };
 };
