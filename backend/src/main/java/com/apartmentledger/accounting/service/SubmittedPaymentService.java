@@ -61,7 +61,7 @@ public class SubmittedPaymentService {
     static final int MAX_BILLS = 12;
     static final int MAX_NOTE = 500;
     /** A resident may have paid a little before the bill's month began. */
-    static final int MAX_DAYS_BEFORE_PERIOD = 31;
+    static final int MAX_DAYS_BEFORE_PERIOD = 180;
     static final String DUPLICATE_UTR = "This UTR was already submitted";
     private static final Set<String> METHODS = Set.of("UPI", "NEFT", "BANK_TRANSFER", "CHEQUE");
     private static final Set<String> NOT_PAYABLE = Set.of("PAID", "VOID", "CANCELLED");
@@ -204,7 +204,8 @@ public class SubmittedPaymentService {
         if (date.isAfter(AppTime.today())) throw new BadRequestException("Payment date cannot be in the future");
         LocalDate earliest = bill.getBillingMonth().withDayOfMonth(1).minusDays(MAX_DAYS_BEFORE_PERIOD);
         if (date.isBefore(earliest)) {
-            throw new BadRequestException("Payment date cannot be before " + earliest + " for " + name(bill));
+            throw new BadRequestException("Payment date cannot be more than " + MAX_DAYS_BEFORE_PERIOD
+                    + " days before the month of " + name(bill) + " (" + earliest + " or later)");
         }
     }
 

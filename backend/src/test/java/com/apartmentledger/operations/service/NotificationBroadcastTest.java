@@ -45,7 +45,7 @@ class NotificationBroadcastTest {
         verify(notificationRepository, times(2)).save(saved.capture());
         assertEquals(List.of(a.getId(), b.getId()), saved.getAllValues().stream().map(Notification::getUserId).toList());
         assertTrue(saved.getAllValues().stream().allMatch(n -> n.getUserId() != null && "RESIDENT".equals(n.getUserType())));
-        verify(pushService, never()).sendToUser(any(), eq(gone.getId()), any(), any());
+        verify(pushService, never()).sendToUser(any(), eq(gone.getId()), any(), any(), any());
     }
 
     private static Resident resident(UUID societyId, String status) {

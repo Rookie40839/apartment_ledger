@@ -47,6 +47,12 @@ abstract class PushGateway {
   Future<String?> token();
   Stream<String> get tokenRefreshes;
   Stream<Object?> get foregroundMessages;
+
+  /// The link of the push whose tap started the app, if any. Firebase gives it once.
+  Future<String?> launchLink();
+
+  /// Links of pushes tapped while the app was in the background.
+  Stream<String?> get openedLinks;
   Future<void> deleteToken();
 }
 
@@ -85,6 +91,20 @@ class FirebaseGateway implements PushGateway {
 
   @override
   Stream<Object?> get foregroundMessages => FirebaseMessaging.onMessage;
+
+  @override
+  Future<String?> launchLink() async {
+    try {
+      return _link(await FirebaseMessaging.instance.getInitialMessage());
+    } catch (_) {
+      return null;
+    }
+  }
+
+  @override
+  Stream<String?> get openedLinks => FirebaseMessaging.onMessageOpenedApp.map(_link);
+
+  static String? _link(RemoteMessage? message) => message?.data['link']?.toString();
 
   @override
   Future<void> deleteToken() async {
@@ -127,10 +147,21 @@ class PushRegistrar {
   String? _token;
   StreamSubscription<String>? _refreshes;
   StreamSubscription<Object?>? _messages;
+  StreamSubscription<String?>? _opened;
 
-  Future<void> start({required void Function() onForegroundMessage}) async {
+  Future<void> start({
+    required void Function() onForegroundMessage,
+    required void Function(String link) onOpenLink,
+  }) async {
     await _cancelListeners();
     if (!await gateway.start()) return;
+    void open(String? link) {
+      if (link != null && link.isNotEmpty) onOpenLink(link);
+    }
+
+    // Before the server call below, so a tap opens its screen without waiting for the network.
+    _opened = gateway.openedLinks.listen(open);
+    open(await gateway.launchLink());
     final token = await gateway.token();
     if (token != null) await _register(token);
     _refreshes = gateway.tokenRefreshes.listen(_register);
@@ -164,10 +195,15 @@ class PushRegistrar {
   Future<void> _cancelListeners() async {
     await _refreshes?.cancel();
     await _messages?.cancel();
+    await _opened?.cancel();
+    _opened = null;
     _refreshes = null;
     _messages = null;
   }
 }
+
+/// The link of a tapped push that has not been opened yet. The router opens it and clears it.
+final pushLinkProvider = StateProvider<String?>((ref) => null);
 
 final pushRegistrarProvider = Provider<PushRegistrar>(
   (ref) => PushRegistrar(gateway: FirebaseGateway(), api: DioPushApi(ref.watch(apiClientProvider).dio)),

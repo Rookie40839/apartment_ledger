@@ -85,22 +85,22 @@ class PushServiceTest {
             assertEquals(societyId, TenantContext.tenantId());
             return List.of(device("a"), device("b"));
         });
-        when(sender.send(anyString(), anyString(), anyString())).thenReturn(PushSender.Result.SENT);
+        when(sender.send(anyString(), anyString(), anyString(), anyString())).thenReturn(PushSender.Result.SENT);
 
-        service.sendToUser(societyId, userId, "Title", "Body");
+        service.sendToUser(societyId, userId, "Title", "Body", "/resident/dues");
 
-        verify(sender).send("a", "Title", "Body");
-        verify(sender).send("b", "Title", "Body");
+        verify(sender).send("a", "Title", "Body", "/resident/dues");
+        verify(sender).send("b", "Title", "Body", "/resident/dues");
         assertNull(TenantContext.tenantId());
     }
 
     @Test
     void forgetsTokensTheProviderRejectsAndKeepsTheRest() {
         when(repository.findByUserId(userId)).thenReturn(List.of(device("dead"), device("ok")));
-        when(sender.send("dead", "T", "B")).thenReturn(PushSender.Result.INVALID_TOKEN);
-        when(sender.send("ok", "T", "B")).thenReturn(PushSender.Result.SENT);
+        when(sender.send("dead", "T", "B", null)).thenReturn(PushSender.Result.INVALID_TOKEN);
+        when(sender.send("ok", "T", "B", null)).thenReturn(PushSender.Result.SENT);
 
-        service.sendToUser(societyId, userId, "T", "B");
+        service.sendToUser(societyId, userId, "T", "B", null);
 
         verify(repository).deleteByToken("dead");
         verify(repository, never()).deleteByToken("ok");
@@ -109,13 +109,13 @@ class PushServiceTest {
     @Test
     void oneFailingDeviceDoesNotStopTheOthersAndTransientFailuresKeepTheToken() {
         when(repository.findByUserId(userId)).thenReturn(List.of(device("a"), device("b"), device("c")));
-        when(sender.send("a", "T", "B")).thenThrow(new RuntimeException("boom"));
-        when(sender.send("b", "T", "B")).thenReturn(PushSender.Result.FAILED);
-        when(sender.send("c", "T", "B")).thenReturn(PushSender.Result.SENT);
+        when(sender.send("a", "T", "B", null)).thenThrow(new RuntimeException("boom"));
+        when(sender.send("b", "T", "B", null)).thenReturn(PushSender.Result.FAILED);
+        when(sender.send("c", "T", "B", null)).thenReturn(PushSender.Result.SENT);
 
-        service.sendToUser(societyId, userId, "T", "B");
+        service.sendToUser(societyId, userId, "T", "B", null);
 
-        verify(sender).send("c", "T", "B");
+        verify(sender).send("c", "T", "B", null);
         verify(repository, never()).deleteByToken(anyString());
     }
 
@@ -123,7 +123,7 @@ class PushServiceTest {
     void aDatabaseFailureNeverEscapesAndStillClearsTheScope() {
         when(repository.findByUserId(userId)).thenThrow(new RuntimeException("db down"));
 
-        service.sendToUser(societyId, userId, "T", "B");
+        service.sendToUser(societyId, userId, "T", "B", null);
 
         assertNull(TenantContext.tenantId());
     }

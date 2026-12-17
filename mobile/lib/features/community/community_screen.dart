@@ -13,12 +13,17 @@ import 'polls_tab.dart';
 /// Notices, meetings, polls and discussions (RES-08..10). Used by residents and by admins.
 /// DS3: the Polls tab stays even though the Canva text says polls are not in the app.
 class CommunityScreen extends StatelessWidget {
-  const CommunityScreen({super.key});
+  const CommunityScreen({super.key, this.tab});
+
+  /// The tab to start on: 'meetings' or 'polls'; anything else is Notices.
+  final String? tab;
 
   @override
   Widget build(BuildContext context) {
     return DefaultTabController(
+      key: ValueKey(tab), // a link to another tab also works once this screen is open
       length: 4,
+      initialIndex: switch (tab) { 'meetings' => 1, 'polls' => 2, _ => 0 },
       child: Scaffold(
         appBar: AppBar(
           title: const Text('Community'),

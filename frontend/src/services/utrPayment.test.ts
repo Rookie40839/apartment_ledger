@@ -39,7 +39,7 @@ test('one UTR over several bills: each amount is checked against its own bill', 
   assert.equal(bad.request, null);
   assert.deepEqual(Object.keys(bad.errors.amounts ?? {}), ['b0']);
   // The latest bill decides the first date the server takes.
-  assert.equal(earliestDateFor([bill, older]), '2026-03-31');
+  assert.equal(earliestDateFor([bill, older]), '2025-11-02');
 });
 
 test('bills to pay: oldest first, less what waits, without full queues', () => {
@@ -53,10 +53,10 @@ test('bills to pay: oldest first, less what waits, without full queues', () => {
   ]);
 });
 
-test('the date is not in the future and not more than 31 days before the bill month', () => {
-  assert.equal(earliestPaymentDate('2026-05-01'), '2026-03-31');
-  for (const bad of ['', '2026-05-21', '2026-03-30']) assert.deepEqual(errorsFor({ paymentDate: bad }), ['paymentDate'], bad);
-  assert.deepEqual(errorsFor({ paymentDate: '2026-03-31' }), []);
+test('the date is not in the future and not more than 180 days before the bill month', () => {
+  assert.equal(earliestPaymentDate('2026-05-01'), '2025-11-02');
+  for (const bad of ['', '2026-05-21', '2025-11-01']) assert.deepEqual(errorsFor({ paymentDate: bad }), ['paymentDate'], bad);
+  assert.deepEqual(errorsFor({ paymentDate: '2025-11-02' }), []);
 });
 
 test('today is the date in India, not in UTC', () => {

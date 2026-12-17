@@ -61,13 +61,13 @@ public class PushService {
      * and never throws, so a push outage cannot break the action that triggered it.
      */
     @Async
-    public void sendToUser(UUID societyId, UUID userId, String title, String body) {
+    public void sendToUser(UUID societyId, UUID userId, String title, String body, String link) {
         try {
             TenantContext.setTenantId(societyId);
             List<DeviceToken> devices = deviceTokenRepository.findByUserId(userId);
             for (DeviceToken device : devices) {
                 try {
-                    if (pushSender.send(device.getToken(), title, body) == PushSender.Result.INVALID_TOKEN) {
+                    if (pushSender.send(device.getToken(), title, body, link) == PushSender.Result.INVALID_TOKEN) {
                         deviceTokenRepository.deleteByToken(device.getToken());
                     }
                 } catch (RuntimeException e) {
