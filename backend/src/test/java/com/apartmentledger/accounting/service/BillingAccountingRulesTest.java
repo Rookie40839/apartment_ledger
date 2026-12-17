@@ -256,7 +256,7 @@ class BillingAccountingRulesTest {
     }
 
     @Test
-    void waivedLateFee_notReappliedNextRun_butReappliedAfter30DaysIfUnpaid() {
+    void waivedLateFee_notReappliedNextRun_butReappliedAMonthLaterIfUnpaid() {
         Bill bill = generateOverdueBill();
         scheduler.processLateFees();
         assertEquals(1, lateFeeCredits(bill));
@@ -289,9 +289,15 @@ class BillingAccountingRulesTest {
 
     /** The nightly run at 02:00 IST on [day]. */
     private void nightOf(LocalDate day, Bill... waiting) {
-        AppTime.useClock(java.time.Clock.fixed(day.atTime(2, 0).atZone(AppTime.ZONE).toInstant(), AppTime.ZONE));
+        nightAt(day.atTime(2, 0).atZone(AppTime.ZONE), waiting);
+    }
+
+    private void nightAt(ZonedDateTime at, Bill... waiting) {
+        AppTime.useClock(java.time.Clock.fixed(at.toInstant(), AppTime.ZONE));
         waitFor(waiting);
+        int before = ledger.size();
         scheduler.processLateFees();
+        ledger.subList(before, ledger.size()).forEach(e -> e.setCreatedAt(at)); // entries are stamped with the real clock
     }
 
     private void waitFor(Bill... waiting) {
@@ -322,6 +328,41 @@ class BillingAccountingRulesTest {
         nightOf(DUE.plusDays(4));
         assertEquals(1, lateFeeCredits(bill), "once");
         assertTrialBalanceEqual();
+    }
+
+    /** The nights a bill due on [due] is charged in the next [days] nights. The job starts a second earlier each night. */
+    private List<LocalDate> chargedOn(LocalDate due, int days) {
+        Bill bill = billDue(due, 0L, "PENDING");
+        List<LocalDate> charged = new ArrayList<>();
+        for (int d = 1; d <= days; d++) {
+            LocalDate night = due.plusDays(d);
+            int before = ledger.size();
+            nightAt(night.atTime(2, 0).atZone(AppTime.ZONE).plusSeconds(days - d));
+            if (ledger.size() > before) charged.add(night);
+        }
+        assertEquals(500_000L + 10_000L * charged.size(), bill.getTotalPaise());
+        return charged;
+    }
+
+    /** W7: by date. With timestamps, a job that started a second earlier than last month skipped a night. */
+    @Test
+    void anUnpaidBillIsChargedOnceAMonthOnTheSameDay() {
+        assertEquals(List.of(LocalDate.of(2026, 1, 11), LocalDate.of(2026, 2, 11), LocalDate.of(2026, 3, 11), LocalDate.of(2026, 4, 11)),
+                chargedOn(LocalDate.of(2026, 1, 10), 95));
+    }
+
+    @Test
+    void aBillDueLateInTheMonth_isNotChargedAgainOnTheFirst() {
+        assertEquals(List.of(LocalDate.of(2026, 10, 29), LocalDate.of(2026, 11, 29), LocalDate.of(2026, 12, 29)),
+                chargedOn(LocalDate.of(2026, 10, 28), 70));
+    }
+
+    @Test
+    void neverTwiceInOneCalendarMonth_evenForBillsDueAtTheEndOfAMonth() {
+        for (int day = 27; day <= 31; day++) {
+            List<LocalDate> charged = chargedOn(LocalDate.of(2026, 1, day), 300);
+            assertEquals(charged.size(), charged.stream().map(d -> d.withDayOfMonth(1)).distinct().count(), "due on the " + day);
+        }
     }
 
     /** However long the committee takes, a reject adds one fee, not one per month. */
