@@ -49,11 +49,7 @@ public class NotificationService {
             // Titles and bodies carry user text (complaint titles, comments): escape it for the email.
             String htmlBody = String.format("<html><body><h3>%s</h3><p>%s</p></body></html>",
                     HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(body == null ? "" : body));
-            try {
-                sesEmailService.sendEmail(email, title, htmlBody);
-            } catch (Exception e) {
-                log.error("Failed to send email to {}", email, e);
-            }
+            emailAfterCommit(email, () -> sesEmailService.sendEmail(email, title, htmlBody));
         }
     }
 
@@ -77,11 +73,7 @@ public class NotificationService {
         pushAfterCommit(societyId, userId, title, body, link);
 
         if (email != null && !email.isEmpty()) {
-            try {
-                sesEmailService.sendEmailWithAttachment(email, title, emailHtml, attachment);
-            } catch (Exception e) {
-                log.error("Failed to send email to {}", email, e);
-            }
+            emailAfterCommit(email, () -> sesEmailService.sendEmailWithAttachment(email, title, emailHtml, attachment));
         }
     }
 
@@ -100,15 +92,30 @@ public class NotificationService {
 
     /** Push only once the notification row is committed, so a rollback never sends a phantom alert. */
     private void pushAfterCommit(UUID societyId, UUID userId, String title, String body, String link) {
+        afterCommit(() -> pushService.sendToUser(societyId, userId, title, body, link));
+    }
+
+    /** The same for email. A failed email is logged and never undoes what it is about. */
+    private void emailAfterCommit(String email, Runnable send) {
+        afterCommit(() -> {
+            try {
+                send.run();
+            } catch (Exception e) {
+                log.error("Failed to send email to {}", email, e);
+            }
+        });
+    }
+
+    private static void afterCommit(Runnable task) {
         if (TransactionSynchronizationManager.isSynchronizationActive()) {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCommit() {
-                    pushService.sendToUser(societyId, userId, title, body, link);
+                    task.run();
                 }
             });
         } else {
-            pushService.sendToUser(societyId, userId, title, body, link);
+            task.run();
         }
     }
 
