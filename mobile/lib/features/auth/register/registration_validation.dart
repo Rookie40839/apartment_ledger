@@ -121,6 +121,7 @@ String inviteLookupError(ApiError e) => switch (e.status) {
 /// is already in use (it does not check first).
 String registrationError(ApiError e, {bool society = false}) {
   final msg = e.message.toLowerCase();
+  if (e.status == 400 && msg.contains('another email')) return e.message;
   if (e.status == 400 && msg.contains('invite')) {
     if (msg.contains('expired')) return 'This invite has expired. Ask your society admin for a new one.';
     if (msg.contains('used')) return 'This invite was already used. Ask your society admin for a new one.';
@@ -150,7 +151,10 @@ String? locationMatchMessage(String? match) => switch (match) {
     };
 
 /// Shown after registering when the server answered PENDING_APPROVAL (FT5).
-String approvalWaitMessage({bool society = false}) => society
+String approvalWaitMessage({bool society = false, bool staff = false}) => staff
+    ? 'Your account is waiting for approval: an admin of the society approves every staff account. '
+        'They have been told. We will email you when it is approved; you can sign in after that.'
+    : society
     ? 'Your society is waiting for approval because its location was missing or not accurate enough. '
         'We will email you when it is approved; you can sign in after that.'
     : 'Your account is waiting for approval because the location check did not pass (no location, '

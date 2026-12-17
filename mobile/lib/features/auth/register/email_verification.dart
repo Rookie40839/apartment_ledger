@@ -13,8 +13,11 @@ enum EmailVerifyStage { idle, sending, codeSent, confirming, verified }
 /// (OTP purpose REGISTRATION), the code is exchanged for a token, and the token goes with
 /// the registration. A verification only counts for the address it was done for.
 class EmailVerification extends ChangeNotifier {
-  EmailVerification(this._repo);
+  EmailVerification(this._repo, {this.inviteToken});
   final RegistrationRepository _repo;
+
+  /// W6: set when the address is an invite's, which the form only knows masked.
+  final String? inviteToken;
 
   EmailVerifyStage stage = EmailVerifyStage.idle;
   String? error;
@@ -44,7 +47,7 @@ class EmailVerification extends ChangeNotifier {
 
   Future<void> sendCode(String typedEmail) async {
     if (stage == EmailVerifyStage.sending || stage == EmailVerifyStage.confirming) return;
-    final invalid = validateEmail(typedEmail);
+    final invalid = inviteToken == null ? validateEmail(typedEmail) : null;
     if (invalid != null) {
       error = invalid;
       notifyListeners();
@@ -55,7 +58,7 @@ class EmailVerification extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      await _repo.sendEmailCode(email);
+      await (inviteToken == null ? _repo.sendEmailCode(email) : _repo.sendInviteCode(inviteToken!));
       _codeSentTo = email;
       stage = EmailVerifyStage.codeSent;
     } on ApiError catch (e) {
@@ -82,7 +85,9 @@ class EmailVerification extends ChangeNotifier {
     error = null;
     notifyListeners();
     try {
-      _token = await _repo.verifyEmailCode(email, digits);
+      _token = await (inviteToken == null
+          ? _repo.verifyEmailCode(email, digits)
+          : _repo.verifyInviteCode(inviteToken!, digits));
       _verifiedEmail = email;
       stage = EmailVerifyStage.verified;
     } on ApiError catch (e) {

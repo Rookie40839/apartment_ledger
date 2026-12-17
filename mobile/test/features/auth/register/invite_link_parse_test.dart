@@ -82,6 +82,9 @@ void main() {
       expect(locationMatchMessage(m), isNot(contains('100m')));
       expect(locationMatchMessage(m), isNot(contains('approval')));
     }
+    const other = 'This invite was sent to another email address. Ask your committee for an invite to your own email.';
+    expect(registrationError(const ApiError(other, status: 400)), other);
+    expect(approvalWaitMessage(staff: true), contains('every staff account'));
     expect(approvalWaitMessage(), allOf(contains('waiting for approval'), contains('admin')));
     expect(approvalWaitMessage(society: true), contains('society is waiting for approval'));
   });

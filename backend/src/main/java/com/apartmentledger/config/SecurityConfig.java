@@ -38,6 +38,8 @@ public class SecurityConfig {
             "/api/v1/auth/invite/validate",
             "/api/v1/auth/admin-invite/validate",
             "/api/v1/invite/*/info",
+            "/api/v1/invite/*/email-code",
+            "/api/v1/invite/*/email-code/verify",
             "/api/v1/societies/register",
             "/api/v1/admin/register",
             "/api/v1/residents/register",

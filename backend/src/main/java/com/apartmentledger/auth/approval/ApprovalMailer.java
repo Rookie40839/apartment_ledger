@@ -32,6 +32,18 @@ public class ApprovalMailer {
         }
     }
 
+    /** W6: every staff account waits; locationReason is null when the location check passed. */
+    public void staffRequestToApprovers(List<String> approverEmails, String what, String who, String locationReason) {
+        String html = page("A staff registration is waiting for approval",
+                "<p>" + esc(who) + " registered " + esc(what) + ". Every staff account needs an approval.</p>"
+                        + (locationReason == null ? "" : "<p>The location check did not pass ("
+                                + esc(reasonText(locationReason)) + ").</p>")
+                        + "<p>Open <b>Approvals</b> in ApartmentLedger to approve or reject it.</p>");
+        for (String to : approverEmails) {
+            send(to, "Approval needed: " + what, html);
+        }
+    }
+
     public void approved(String to, String what) {
         send(to, "Your registration was approved", page("You're approved",
                 "<p>Your registration for " + esc(what) + " was approved. You can sign in now.</p>"));

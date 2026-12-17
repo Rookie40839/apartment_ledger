@@ -11,6 +11,7 @@ import com.apartmentledger.auth.service.GpsService;
 import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ConflictException;
+import com.apartmentledger.common.exception.ForbiddenException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.config.rls.SystemScope;
 import java.math.BigDecimal;
@@ -100,6 +101,7 @@ public class ApprovalService {
     }
 
     private Decision decide(UUID societyId, String type, UUID id, UUID approverId, boolean approve, String reason) {
+        requireActiveApprover(societyId, approverId);
         String kind = type == null ? "" : type.trim().toUpperCase(Locale.ROOT);
         String status = approve ? "ACTIVE" : "REJECTED";
         String societyName = societyRepository.findById(societyId).map(Society::getName).orElse("your society");
@@ -196,6 +198,13 @@ public class ApprovalService {
     }
 
     // ---- helpers ----
+
+    /** A token outlives a role change or a deactivation by a few minutes, so the approver's row is checked too (W6). */
+    private void requireActiveApprover(UUID societyId, UUID approverId) {
+        adminRepository.findByIdAndSocietyId(approverId, societyId)
+                .filter(a -> "ACTIVE".equals(a.getStatus()) && APPROVER_ROLES.contains(a.getRole()))
+                .orElseThrow(() -> new ForbiddenException("Only an active admin of the society can decide registrations"));
+    }
 
     private static void requirePending(String status) {
         if (!PENDING.equals(status)) {

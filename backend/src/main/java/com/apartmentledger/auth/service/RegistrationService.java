@@ -7,6 +7,7 @@ import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
+import com.apartmentledger.common.Emails;
 import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
 import com.apartmentledger.config.rls.TenantContext;
@@ -168,9 +169,10 @@ public class RegistrationService {
             throw new BadRequestException("Invalid invite token role for admin registration");
         }
 
+        String email = invitedEmail(invite, request.email());
         mobileVerificationService.requireVerified(request.mobile(), request.mobileVerificationToken());
-        emailVerificationService.requireVerified(request.email(), request.emailVerificationToken());
-        requireEmailUnused(request.email());
+        emailVerificationService.requireVerified(email, request.emailVerificationToken());
+        requireEmailUnused(email);
 
         // See the comment in registerSociety(): every table with society_id (admins
         // included) enforces RLS, and this endpoint is unauthenticated, so the tenant
@@ -181,12 +183,13 @@ public class RegistrationService {
                     .orElseThrow(() -> new ResourceNotFoundException("Society not found"));
             GpsService.LocationCheck location = gpsService.checkRegistration(request.lat(), request.lng(),
                     request.locationAccuracyM(), society.getLat(), society.getLng(), true);
-            String status = location.passed() ? "ACTIVE" : com.apartmentledger.auth.approval.ApprovalService.PENDING;
+            // W6: staff see the society's money and people, so a good location alone never lets them in.
+            String status = com.apartmentledger.auth.approval.ApprovalService.PENDING;
 
             Admin admin = Admin.builder()
                     .societyId(invite.getSocietyId())
                     .fullName(request.fullName())
-                    .email(request.email())
+                    .email(email)
                     .mobile(request.mobile())
                     .passwordHash(passwordEncoder.encode(request.password()))
                     .role(invite.getTargetRole())
@@ -202,10 +205,8 @@ public class RegistrationService {
             inviteTokenRepository.save(invite);
 
             log.info("Admin registered: {} (role: {}, status: {})", admin.getId(), admin.getRole(), status);
-            if (!location.passed()) {
-                approvalMailer.requestToApprovers(approverEmails(invite.getSocietyId()),
-                        "as " + admin.getRole() + " of " + society.getName(), admin.getFullName(), location.reason());
-            }
+            approvalMailer.staffRequestToApprovers(approverEmails(invite.getSocietyId()),
+                    "as " + admin.getRole() + " of " + society.getName(), admin.getFullName(), location.reason());
 
             return new AdminRegisterResponse(admin.getId(), admin.getEmail(), admin.getRole(), invite.getSocietyId(), status);
         } finally {
@@ -226,9 +227,10 @@ public class RegistrationService {
             throw new BadRequestException("Invalid invite token for resident registration");
         }
 
+        String email = invitedEmail(invite, request.email());
         mobileVerificationService.requireVerified(request.mobile(), request.mobileVerificationToken());
-        emailVerificationService.requireVerified(request.email(), request.emailVerificationToken());
-        requireEmailUnused(request.email());
+        emailVerificationService.requireVerified(email, request.emailVerificationToken());
+        requireEmailUnused(email);
 
         // See the comment in registerSociety(): every table with society_id (residents,
         // flats included) enforces RLS, and this endpoint is unauthenticated, so the
@@ -263,7 +265,7 @@ public class RegistrationService {
                     .flatId(invite.getFlatId())
                     .aptCode(aptCode)
                     .fullName(request.fullName())
-                    .email(request.email())
+                    .email(email)
                     .mobile(request.mobile())
                     .passwordHash(passwordEncoder.encode(request.password()))
                     .ownershipType(request.ownershipType())
@@ -308,6 +310,16 @@ public class RegistrationService {
         }
     }
 
+    /** W6: an invite works only for the address it was sent to. Forms that show it masked send no email at all. */
+    private static String invitedEmail(InviteToken invite, String requested) {
+        String invited = Emails.normalize(invite.getEmail());
+        if (requested != null && !requested.isBlank() && !Emails.normalize(requested).equals(invited)) {
+            throw new BadRequestException(
+                    "This invite was sent to another email address. Ask your committee for an invite to your own email.");
+        }
+        return invited;
+    }
+
     /** FT5: the society's active ADMIN and SUPER_ADMIN emails, who approve its registrations. */
     private List<String> approverEmails(java.util.UUID societyId) {
         return adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE",
@@ -317,6 +329,7 @@ public class RegistrationService {
     /**
      * One email = one account in the whole platform: refuse an email any admin or resident of any
      * society already has (registration runs in system scope, so every society is visible).
+     * A rejected registration does not hold its email: the person can register again as a new row (W6).
      */
     private void requireEmailUnused(String email) {
         if (adminRepository.existsByEmail(email) || residentRepository.existsByEmail(email)) {

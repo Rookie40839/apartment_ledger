@@ -7,7 +7,7 @@ import java.time.LocalDate;
 public record ResidentRegisterRequest(
         @NotBlank String token,
         @NotBlank String fullName,
-        @NotBlank @Email String email,
+        @Email String email,             // optional; when sent it must be the invite's own email (W6)
         @NotBlank String mobile,
         @NotBlank @Size(min = 8) String password,
         @NotBlank String ownershipType,   // OWNER, TENANT, FAMILY

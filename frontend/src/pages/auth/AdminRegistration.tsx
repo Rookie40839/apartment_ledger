@@ -5,6 +5,7 @@ import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
 import { EmailVerifyBox, PhoneVerifyBox, type Verified } from '../../components/VerifyBoxes';
 import { useAppConfig } from '../../hooks/useAppConfig';
+import { useInvite } from '../../hooks/useInvite';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
 import { normalizeEmail, toE164 } from '../../services/validation';
@@ -18,7 +19,8 @@ export const AdminRegistration: React.FC = () => {
   const [error, setError] = useState('');
   
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const { invite, inviteError } = useInvite(token);
+  const email = invite?.maskedEmail ?? '';
   const [mobile, setMobile] = useState('');
   const [password, setPassword] = useState('');
   const [emailProof, setEmailProof] = useState<Verified | null>(null);
@@ -53,13 +55,12 @@ export const AdminRegistration: React.FC = () => {
       const response = await api.post('/admin/register', {
         token,
         fullName,
-        email,
         mobile,
         password,
         emailVerificationToken: emailProof?.token,
         mobileVerificationToken: smsRequired ? mobileProof?.token : undefined,
       });
-      // FT5: without a location the account waits for a society admin to approve it.
+      // W6: every staff account waits for a society admin to approve it.
       if (response.data?.status === 'PENDING_APPROVAL') {
         navigate('/account-status?code=ACCOUNT_PENDING_APPROVAL');
       } else {
@@ -72,11 +73,11 @@ export const AdminRegistration: React.FC = () => {
     }
   };
 
-  if (!token) {
+  if (!token || inviteError) {
     return (
       <div className="text-center">
         <h2 className="text-xl font-bold text-red-600 mb-2">Invalid Link</h2>
-        <p className="text-[var(--color-neutral-600)] mb-4">You need a valid invitation link to register as an admin.</p>
+        <p className="text-[var(--color-neutral-600)] mb-4">{inviteError || 'You need a valid invitation link to register as an admin.'}</p>
         <Button onClick={() => navigate('/login')}>Go to Login</Button>
       </div>
     );
@@ -96,8 +97,9 @@ export const AdminRegistration: React.FC = () => {
       <form onSubmit={handleRegister} className="space-y-4">
         <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
         <div>
-          <Input label="Email Address" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
-          <EmailVerifyBox email={email} onChange={setEmailProof} />
+          <Input label="Email Address" value={email} readOnly className="opacity-70" />
+          <p className="mt-1 text-xs text-[var(--color-neutral-600)]">The invite was sent to this address, so only it can register.</p>
+          {invite && <EmailVerifyBox email={email} inviteToken={token} onChange={setEmailProof} />}
         </div>
         <div>
           <Input label="Mobile Number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />

@@ -43,6 +43,8 @@ import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.autoconfigure.web.servlet.AutoConfigureMockMvc;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -120,7 +122,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
     }
 
     /** An invite for a new vacant flat (RESIDENT) or no flat (ADMIN roles); returns the raw token. */
-    private String invite(Tenant t, String role, Flat[] flatOut) {
+    private String invite(Tenant t, String role, String email, Flat[] flatOut) {
         String raw = UUID.randomUUID().toString();
         asSystem(() -> {
             Flat flat = null;
@@ -134,7 +136,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
                     .flatId(flat == null ? null : flat.getId()).targetRole(role)
                     .preAssignedAptCode(flat == null ? null : t.society().getAptCodePrefix()
                             + String.format("%03d", ThreadLocalRandom.current().nextInt(100, 999)))
-                    .email("invitee@it.test").tokenHash(HashUtils.sha256(raw))
+                    .email(email).tokenHash(HashUtils.sha256(raw))
                     .expiresAt(Instant.now().plus(7, ChronoUnit.DAYS)).used(false).build());
             return null;
         });
@@ -143,7 +145,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
 
     /** Registers a resident; location is a JSON fragment such as HERE + ",\"locationAccuracyM\":20", or "". */
     private JsonNode registerResident(Tenant t, String email, String location, Flat[] flatOut) throws Exception {
-        String body = "{\"token\":\"" + invite(t, "RESIDENT", flatOut) + "\",\"fullName\":\"Asha Rao\",\"email\":\"" + email
+        String body = "{\"token\":\"" + invite(t, "RESIDENT", email, flatOut) + "\",\"fullName\":\"Asha Rao\",\"email\":\"" + email
                 + "\",\"mobile\":\"" + mobile() + "\",\"password\":\"" + PASSWORD
                 + "\",\"ownershipType\":\"OWNER\",\"moveInDate\":\"2026-12-01\",\"emailVerificationToken\":\"" + proof(email) + "\""
                 + (location.isEmpty() ? "" : "," + location) + "}";
@@ -275,7 +277,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
     void anInvitedAdminWithoutLocationWaits_andIsApprovedByTheSociety() throws Exception {
         Tenant t = fixtures.tenant();
         String email = email("acct");
-        String body = "{\"token\":\"" + invite(t, "ACCOUNTANT", null) + "\",\"fullName\":\"Ravi K\",\"email\":\"" + email
+        String body = "{\"token\":\"" + invite(t, "ACCOUNTANT", email, null) + "\",\"fullName\":\"Ravi K\",\"email\":\"" + email
                 + "\",\"mobile\":\"" + mobile() + "\",\"password\":\"" + PASSWORD + "\",\"emailVerificationToken\":\""
                 + proof(email) + "\"}";
         JsonNode reg = json(call(post("/api/v1/admin/register"), null, body, 201));
@@ -289,10 +291,111 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         login(email, 200);
 
         String email2 = email("acct2");
-        String body2 = "{\"token\":\"" + invite(t, "AUDITOR", null) + "\",\"fullName\":\"Meera\",\"email\":\"" + email2
+        String body2 = "{\"token\":\"" + invite(t, "AUDITOR", email2, null) + "\",\"fullName\":\"Meera\",\"email\":\"" + email2
                 + "\",\"mobile\":\"" + mobile() + "\",\"password\":\"" + PASSWORD + "\",\"emailVerificationToken\":\""
                 + proof(email2) + "\"," + HERE + ",\"locationAccuracyM\":15}";
-        assertEquals("ACTIVE", json(call(post("/api/v1/admin/register"), null, body2, 201)).get("status").asText());
+        assertEquals("PENDING_APPROVAL", json(call(post("/api/v1/admin/register"), null, body2, 201)).get("status").asText(),
+                "W6: staff wait even with a perfect location");
+        assertCode(login(email2, 403), "ACCOUNT_PENDING_APPROVAL");
+        verify(sesEmailService).sendEmail(eq(t.admin().getEmail()), contains("AUDITOR"), contains("Every staff account"));
+    }
+
+    // ---- W6: an invite belongs to one address, and a rejection is not for ever ----
+
+    /** email null: the field is left out, as the forms that show the masked address do. */
+    private MvcResult register(String role, String token, String email, String proof, int expected) throws Exception {
+        boolean resident = "RESIDENT".equals(role);
+        String body = "{\"token\":\"" + token + "\",\"fullName\":\"Asha Rao\",\"mobile\":\"" + mobile()
+                + "\",\"password\":\"" + PASSWORD + "\",\"emailVerificationToken\":\"" + proof + "\""
+                + (email == null ? "" : ",\"email\":\"" + email + "\"")
+                + (resident ? ",\"ownershipType\":\"OWNER\",\"moveInDate\":\"2026-12-01\"" : "")
+                + "," + HERE + ",\"locationAccuracyM\":20}";
+        return call(post(resident ? "/api/v1/residents/register" : "/api/v1/admin/register"), null, body, expected);
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = {"RESIDENT", "ADMIN", "ACCOUNTANT", "AUDITOR"})
+    void anInviteWorksOnlyForItsOwnEmail(String role) throws Exception {
+        Tenant t = fixtures.tenant();
+        String invited = email("invited");
+        String other = email("other");
+        String token = invite(t, role, invited, null);
+
+        MvcResult refused = register(role, token, other, proof(other), 400);
+        assertEquals("This invite was sent to another email address. Ask your committee for an invite to your own email.",
+                json(refused).get("message").asText());
+        assertEquals(false, asSystem(() -> adminRepository.existsByEmail(other) || residentRepository.existsByEmail(other)));
+
+        // The refused attempt did not use the invite up, and the case of the address does not matter.
+        JsonNode reg = json(register(role, token, invited.toUpperCase(), proof(invited), 201));
+        assertEquals("RESIDENT".equals(role) ? "ACTIVE" : "PENDING_APPROVAL", reg.get("status").asText());
+    }
+
+    @Test
+    void theFormSeesAMaskedAddress_andTheServerEmailsTheCodeToTheRealOne() throws Exception {
+        Tenant t = fixtures.tenant();
+        String invited = email("masked");
+        String token = invite(t, "RESIDENT", invited, null);
+
+        String info = call(get("/api/v1/invite/" + token + "/info"), null, null, 200).getResponse().getContentAsString();
+        assertEquals("m***@it.test", objectMapper.readTree(info).get("maskedEmail").asText());
+        assertEquals(false, info.contains(invited), "the link alone does not reveal the address");
+
+        call(post("/api/v1/invite/" + token + "/email-code"), null, null, 200);
+        verify(sesEmailService).sendEmail(eq(invited), anyString(), anyString());
+        String otp = redis.opsForValue().get("otp:" + invited + ":REGISTRATION");
+        String wrong = "000000".equals(otp) ? "111111" : "000000";
+        call(post("/api/v1/invite/" + token + "/email-code/verify"), null, "{\"otp\":\"" + wrong + "\"}", 401);
+        String proof = json(call(post("/api/v1/invite/" + token + "/email-code/verify"), null,
+                "{\"otp\":\"" + otp + "\"}", 200)).get("verificationToken").asText();
+
+        assertEquals(invited, json(register("RESIDENT", token, null, proof, 201)).get("email").asText());
+        login(invited, 200);
+        call(post("/api/v1/invite/" + token + "/email-code"), null, null, 400); // used
+        call(post("/api/v1/invite/" + UUID.randomUUID() + "/email-code"), null, null, 404);
+    }
+
+    @Test
+    void aRejectedPersonRegistersAgainAsANewRow() throws Exception {
+        Tenant t = fixtures.tenant();
+        String email = email("again");
+        UUID first = UUID.fromString(registerResident(t, email, "", null).get("residentId").asText());
+        register("RESIDENT", invite(t, "RESIDENT", email, null), email, proof(email), 409); // still waiting: one account per email
+        call(post("/api/v1/admin/approvals/resident/" + first + "/reject"), staff(t, "ADMIN"), "{\"reason\":\"Wrong flat\"}", 200);
+        assertCode(login(email, 403), "ACCOUNT_REJECTED");
+
+        UUID second = UUID.fromString(registerResident(t, email, HERE + ",\"locationAccuracyM\":20", null)
+                .get("residentId").asText());
+        assertEquals(false, first.equals(second));
+        assertEquals("REJECTED", resident(first).getStatus());
+        assertEquals("Wrong flat", resident(first).getRejectionReason());
+        login(email, 200);
+        register("RESIDENT", invite(t, "RESIDENT", email, null), email, proof(email), 409); // active again
+    }
+
+    @Test
+    void aRejectedStaffMemberCanComeBackAsAResident() throws Exception {
+        Tenant t = fixtures.tenant();
+        String email = email("switch");
+        String adminId = json(register("AUDITOR", invite(t, "AUDITOR", email, null), email, proof(email), 201)).get("adminId").asText();
+        call(post("/api/v1/admin/approvals/admin/" + adminId + "/reject"), staff(t, "ADMIN"), "{\"reason\":\"Not staff\"}", 200);
+        registerResident(t, email, HERE + ",\"locationAccuracyM\":20", null);
+        assertEquals("RESIDENT", jwtService.parseToken(json(login(email, 200)).get("accessToken").asText())
+                .get("userType", String.class));
+    }
+
+    @Test
+    void anApproverWhoIsNoLongerActiveCannotDecide() throws Exception {
+        Tenant t = fixtures.tenant();
+        String email = email("late");
+        String adminId = json(register("ADMIN", invite(t, "ADMIN", email, null), email, proof(email), 201)).get("adminId").asText();
+        asSystem(() -> {
+            Admin a = adminRepository.findById(t.admin().getId()).orElseThrow();
+            a.setStatus("INACTIVE");
+            return adminRepository.save(a);
+        });
+        call(post("/api/v1/admin/approvals/admin/" + adminId + "/approve"), staff(t, "ADMIN"), null, 403);
+        assertCode(login(email, 403), "ACCOUNT_PENDING_APPROVAL");
     }
 
     @Test

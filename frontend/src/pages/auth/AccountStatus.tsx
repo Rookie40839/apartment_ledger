@@ -9,7 +9,7 @@ export const AccountStatus: React.FC = () => {
   const title = rejected ? 'Registration rejected' : 'Waiting for approval';
   const body = rejected
     ? 'Your registration was not approved. The reason was emailed to you. If you think this is a mistake, contact your society office.'
-    : 'Your account is waiting for approval because the location check did not pass. We will email you when it is approved; you can sign in after that.';
+    : 'Your account is waiting for approval. We will email you when it is approved; you can sign in after that.';
 
   return (
     <div className="text-center animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-4">

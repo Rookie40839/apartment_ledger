@@ -172,7 +172,10 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
   void initState() {
     super.initState();
     _verification = MobileVerification(ref.read(phoneVerifierProvider));
-    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider));
+    final masked = widget.info.maskedEmail;
+    if (masked != null) _email.text = masked;
+    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider),
+        inviteToken: masked == null ? null : widget.token);
   }
 
   @override
@@ -203,7 +206,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
       final done = await ref.read(registrationRepositoryProvider).registerAdmin({
         'token': widget.token,
         'fullName': _name.text.trim(),
-        'email': normalizeEmail(_email.text),
+        if (widget.info.maskedEmail == null) 'email': normalizeEmail(_email.text),
         'emailVerificationToken': _emailVerification.token,
         'mobile': cleanMobile(_mobile.text),
         if (_smsRequired) 'mobileVerificationToken': _verification.token,
@@ -226,9 +229,9 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
         RegistrationDone(
           headline: 'Welcome to ${widget.info.societyName ?? 'your society'}',
           lines: ['You joined as ${roleLabel(widget.info.role)}.'],
-          note: done.pending ? approvalWaitMessage() : null,
+          note: done.pending ? approvalWaitMessage(staff: true) : null,
           pending: done.pending,
-          email: normalizeEmail(_email.text),
+          email: done.email ?? normalizeEmail(_email.text),
           password: _password.text,
         ),
       ]);
@@ -245,14 +248,14 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
           password: _password,
           confirm: _confirm,
           emailVerification: _emailVerification,
+          emailLocked: widget.info.maskedEmail != null,
           verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
         ),
       ),
       const SizedBox(height: 16),
       GpsCapture(
-        rationale: 'Capture your location while you are at the society, so your account can be '
-            'active straight away. Without it, an admin of the society has to approve you first. '
-            'We only read it when you tap the button.',
+        rationale: 'Optional. An admin of the society approves every staff account, and your location '
+            'helps them check that it is you. We only read it when you tap the button.',
         value: _location,
         onChanged: (p) => setState(() => _location = p),
       ),
@@ -304,7 +307,10 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
   void initState() {
     super.initState();
     _verification = MobileVerification(ref.read(phoneVerifierProvider));
-    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider));
+    final masked = widget.info.maskedEmail;
+    if (masked != null) _email.text = masked;
+    _emailVerification = EmailVerification(ref.read(registrationRepositoryProvider),
+        inviteToken: masked == null ? null : widget.token);
   }
 
   @override
@@ -360,7 +366,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       final done = await ref.read(registrationRepositoryProvider).registerResident({
         'token': widget.token,
         'fullName': _name.text.trim(),
-        'email': normalizeEmail(_email.text),
+        if (widget.info.maskedEmail == null) 'email': normalizeEmail(_email.text),
         'emailVerificationToken': _emailVerification.token,
         'mobile': cleanMobile(_mobile.text),
         if (_smsRequired) 'mobileVerificationToken': _verification.token,
@@ -390,7 +396,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
           ],
           note: done.pending ? approvalWaitMessage() : locationMatchMessage(done.locationMatch),
           pending: done.pending,
-          email: normalizeEmail(_email.text),
+          email: done.email,
           password: _password.text,
         ),
       ]);
@@ -408,6 +414,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
           password: _password,
           confirm: _confirm,
           emailVerification: _emailVerification,
+          emailLocked: widget.info.maskedEmail != null,
           verification: ref.watch(smsVerificationRequiredProvider).valueOrNull == true ? _verification : null,
         ),
       ),

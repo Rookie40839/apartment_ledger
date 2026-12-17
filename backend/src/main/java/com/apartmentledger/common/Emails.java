@@ -12,4 +12,10 @@ public final class Emails {
     public static String normalize(String email) {
         return email == null ? null : email.trim().toLowerCase(Locale.ROOT);
     }
+
+    /** a***@gmail.com: enough for its owner to recognise, not enough for anyone else to use. */
+    public static String mask(String email) {
+        int at = email == null ? -1 : email.lastIndexOf('@');
+        return at < 1 ? "***" : email.charAt(0) + "***" + email.substring(at);
+    }
 }

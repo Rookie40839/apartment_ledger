@@ -5,6 +5,7 @@ import com.apartmentledger.config.rls.SystemScope;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
+import com.apartmentledger.common.Emails;
 import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.common.exception.*;
 import lombok.RequiredArgsConstructor;
@@ -163,19 +164,31 @@ public class InviteService {
     @Transactional(readOnly = true)
     @SystemScope
     public InviteInfoResponse getPublicInviteInfo(String rawToken) {
-        String tokenHash = HashUtils.sha256(rawToken);
-        InviteToken invite = inviteTokenRepository.findByTokenHash(tokenHash)
-                .orElseThrow(() -> new ResourceNotFoundException("Invite not found"));
-        if (Boolean.TRUE.equals(invite.getUsed()) || invite.getExpiresAt().isBefore(Instant.now())) {
-            throw new BadRequestException("Invite is expired or already used");
-        }
+        InviteToken invite = usableInvite(rawToken);
         String societyName = societyRepository.findById(invite.getSocietyId())
                 .map(Society::getName)
                 .orElse(null);
         String flatNumber = invite.getFlatId() != null
                 ? flatRepository.findById(invite.getFlatId()).map(Flat::getFlatNumber).orElse(null)
                 : null;
-        return new InviteInfoResponse(societyName, flatNumber, invite.getTargetRole());
+        return new InviteInfoResponse(societyName, flatNumber, invite.getTargetRole(), Emails.mask(invite.getEmail()));
+    }
+
+    /** The full invited address, for sending it a code. Never returned to the caller, who only holds the link. */
+    @Transactional(readOnly = true)
+    @SystemScope
+    public String invitedEmail(String rawToken) {
+        return Emails.normalize(usableInvite(rawToken).getEmail());
+    }
+
+    private InviteToken usableInvite(String rawToken) {
+        String tokenHash = HashUtils.sha256(rawToken);
+        InviteToken invite = inviteTokenRepository.findByTokenHash(tokenHash)
+                .orElseThrow(() -> new ResourceNotFoundException("Invite not found"));
+        if (Boolean.TRUE.equals(invite.getUsed()) || invite.getExpiresAt().isBefore(Instant.now())) {
+            throw new BadRequestException("Invite is expired or already used");
+        }
+        return invite;
     }
 
 }

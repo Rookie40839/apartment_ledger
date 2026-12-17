@@ -73,7 +73,10 @@ class AccountFields extends StatelessWidget {
     required this.confirm,
     required this.emailVerification,
     this.verification,
+    this.emailLocked = false,
   });
+  /// W6: the address comes from the invite, masked, and cannot be changed.
+  final bool emailLocked;
   /// Proves the email before the account is created (the server requires it).
   final EmailVerification emailVerification;
   /// Present when the server requires the mobile number to be verified by SMS.
@@ -100,8 +103,14 @@ class AccountFields extends StatelessWidget {
         keyboardType: TextInputType.emailAddress,
         autocorrect: false,
         autofillHints: const [AutofillHints.email],
-        decoration: const InputDecoration(labelText: 'Email', helperText: 'You will sign in with this'),
-        validator: validateEmail,
+        readOnly: emailLocked,
+        decoration: InputDecoration(
+          labelText: 'Email',
+          helperText: emailLocked ? 'The invite was sent here, so only this address can register' : 'You will sign in with this',
+          helperMaxLines: 2,
+          suffixIcon: emailLocked ? const Icon(Icons.lock_outline, size: 18) : null,
+        ),
+        validator: emailLocked ? null : validateEmail,
       ),
       EmailVerifyBox(controller: emailVerification, email: email),
       gap,
