@@ -25,6 +25,11 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
             "select distinct p.billId from Payment p where p.societyId = :societyId and p.status = 'SUBMITTED'")
     java.util.Set<UUID> findWaitingBillIds(@org.springframework.data.repository.query.Param("societyId") UUID societyId);
 
+    /** The same for one bill. Exact while the caller holds the bill lock: a submission takes it too. */
+    @org.springframework.data.jpa.repository.Query(
+            "select count(p) > 0 from Payment p where p.billId = :billId and p.status = 'SUBMITTED'")
+    boolean isWaiting(@org.springframework.data.repository.query.Param("billId") UUID billId);
+
     /** Confirmed since [from]: by its review time, or when it was recorded if it needed no review. */
     @org.springframework.data.jpa.repository.Query("""
             select p from Payment p where p.societyId = :societyId and p.status = 'CONFIRMED'

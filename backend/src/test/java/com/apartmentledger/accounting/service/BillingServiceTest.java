@@ -123,7 +123,7 @@ public class BillingServiceTest {
         AdvanceService realAdvance = new AdvanceService(realLedger, ledgerRepo, billRepository, paymentRepo,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
         BillingService service = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
-                flatRepository, residentRepository, realLedger, realAdvance, null, paymentDetailsService, eventPublisher);
+                flatRepository, residentRepository, realLedger, realAdvance, null, paymentDetailsService, paymentRepo, eventPublisher);
 
         Flat flat = new Flat();
         flat.setId(UUID.randomUUID());

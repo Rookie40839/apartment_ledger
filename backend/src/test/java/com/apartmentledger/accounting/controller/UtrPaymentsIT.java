@@ -60,6 +60,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
     @Autowired private JwtService jwtService;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private com.apartmentledger.accounting.service.AccountingScheduler scheduler;
+    @Autowired private com.apartmentledger.accounting.repository.BillRepository billRepository;
     @Autowired private ObjectMapper json;
     @MockBean private SesEmailService sesEmailService;
 
@@ -428,6 +429,66 @@ class UtrPaymentsIT extends PostgresRedisIT {
         assertEquals("PARTIALLY_PAID", after.getStatus());
         assertEquals(305_000L, after.getTotalPaise());
         assertEquals(300_000L, after.getAmountPaidPaise());
+    }
+
+    /** W2: the late fee job and a confirm on one bill at once. Neither may overwrite the other. */
+    @Test
+    void theNightlyRunAndAConfirmAtOnceLoseNothing() throws Exception {
+        Tenant t = configured();
+        asSystem(() -> jdbc.update("INSERT INTO billing_config (society_id, late_fee_type, late_fee_value_paise) VALUES (?, 'FLAT', 5000)"
+                + " ON CONFLICT (society_id) DO UPDATE SET late_fee_type = 'FLAT', late_fee_value_paise = 5000", t.id()));
+        String token = admin(t, "ADMIN");
+        for (int round = 2; round < 12; round++) {
+            Bill bill = fixtures.bill(t, 300_000L, AppTime.today().withDayOfMonth(1).minusMonths(round));
+            String id = submitted(t, bill, 100_000L, utr());
+            java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
+            assertEquals(List.of(200, 200), atOnce(2, () -> {
+                if (n.getAndIncrement() == 0) {
+                    return call(post(ADMIN + "/" + id + "/confirm"), token, null).andReturn().getResponse().getStatus();
+                }
+                asTenant(t.id(), () -> {
+                    scheduler.processLateFeesForSociety(t.id());
+                    return null;
+                });
+                return 200;
+            }));
+            Bill after = fixtures.reload(bill);
+            assertEquals(100_000L, after.getAmountPaidPaise());
+            assertEquals(300_000L + after.getLateFeePaise(), after.getTotalPaise());
+            assertEquals(100_000L, ledgerRows(part(id, bill), "ACCOUNTS_RECEIVABLE", "CREDIT"));
+        }
+    }
+
+    @Test
+    void aWaitingBillCannotBeVoidedOrWaived_untilThePaymentIsDecided() throws Exception {
+        Tenant t = configured();
+        Bill bill = bill(t, 300_000L);
+        asSystem(() -> jdbc.update("UPDATE bills SET late_fee_paise = 1000, total_paise = 301000 WHERE id = ?", bill.getId()));
+        String id = submitted(t, bill, 100_000L, utr());
+        String url = "/api/v1/admin/accounting/bills/" + bill.getId();
+        for (String change : List.of("/void", "/waive-late-fee")) {
+            call(post(url + change).param("reason", "Wrong"), admin(t, "ADMIN"), null).andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.message", containsString("waiting for confirmation")));
+        }
+        call(post(ADMIN + "/" + id + "/reject"), admin(t, "ADMIN"), "{\"note\":\"Not received\"}").andExpect(status().isOk());
+        call(post(url + "/void").param("reason", "Wrong"), admin(t, "ADMIN"), null).andExpect(status().isOk());
+    }
+
+    /** The backstop: a write from a copy read before someone else's change is refused. */
+    @Test
+    void aStaleCopyOfABillCannotBeSaved() throws Exception {
+        Tenant t = configured();
+        Bill bill = bill(t, 300_000L);
+        Bill one = fixtures.reload(bill);
+        Bill two = fixtures.reload(bill);
+        one.setDescription("first");
+        asSystem(() -> billRepository.saveAndFlush(one));
+        two.setDescription("second");
+        var e = org.junit.jupiter.api.Assertions.assertThrows(org.springframework.dao.OptimisticLockingFailureException.class,
+                () -> asSystem(() -> billRepository.saveAndFlush(two)));
+        var response = new com.apartmentledger.common.exception.GlobalExceptionHandler().handleStaleWrite(e);
+        assertEquals(409, response.getStatusCode().value());
+        assertEquals("first", fixtures.reload(bill).getDescription());
     }
 
     @Test

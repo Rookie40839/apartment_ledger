@@ -23,6 +23,13 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
     List<Bill> findBySocietyIdAndDueDateAndStatusIn(UUID societyId, LocalDate dueDate, List<String> statuses);
     long countBySocietyIdAndDueDateBetweenAndStatusIn(UUID societyId, LocalDate from, LocalDate to, List<String> statuses);
 
+    /**
+     * Load a bill to change it. Every code path that changes a bill starts here and checks the bill
+     * again after the lock: what it read before may be out of date.
+     *
+     * <p>Lock order, everywhere, so that no two transactions wait for each other: submission, then
+     * payment, then bills (ascending id when several), then flat.
+     */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Bill b where b.id = :id")
     Optional<Bill> findByIdForUpdate(@Param("id") UUID id);
