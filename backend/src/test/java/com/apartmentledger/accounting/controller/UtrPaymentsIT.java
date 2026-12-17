@@ -214,6 +214,65 @@ class UtrPaymentsIT extends PostgresRedisIT {
         submit(resident(t), bill, 100_000L, utr).andExpect(status().isConflict());
     }
 
+    private org.springframework.test.web.servlet.ResultActions offline(Tenant t, Bill bill, long paise, String method, String ref)
+            throws Exception {
+        return call(post(ADMIN + "/offline"), admin(t, "ADMIN"), """
+                {"billId":"%s","amountPaise":%d,"paymentMethod":"%s","paymentDate":"%s","referenceId":%s}"""
+                .formatted(bill.getId(), paise, method, AppTime.today(), ref == null ? "null" : "\"" + ref + "\""));
+    }
+
+    /** W7: the committee cannot count one transfer twice, whoever typed it first. */
+    @Test
+    void theCommitteeCannotRecordOneUtrTwice() throws Exception {
+        Tenant t = configured();
+        Bill bill = bill(t, 300_000L);
+        Bill other = fixtures.bill(t, 300_000L, bill.getBillingMonth().minusMonths(1));
+        String utr = utr();
+        offline(t, bill, 100_000L, "UPI", utr).andExpect(status().isOk());
+        offline(t, other, 90_000L, "NEFT", " " + utr.toLowerCase() + " ").andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("This UTR is already on another recorded payment. Do not record it again."));
+        assertEquals(0L, fixtures.reload(other).getAmountPaidPaise());
+
+        // Cash has no UTR, and a short note is not one.
+        offline(t, other, 10_000L, "CASH", null).andExpect(status().isOk());
+        offline(t, other, 11_000L, "CASH", "BOOK123").andExpect(status().isOk());
+        offline(t, other, 12_000L, "CASH", "BOOK123").andExpect(status().isOk());
+        offline(t, other, 13_000L, "UPI", "gpay").andExpect(status().isOk());
+        offline(t, other, 14_000L, "UPI", "gpay").andExpect(status().isOk());
+
+        // Another society may have the same reference.
+        Tenant b = configured();
+        offline(b, bill(b, 300_000L), 100_000L, "UPI", utr).andExpect(status().isOk());
+    }
+
+    @Test
+    void oneUtrRecordedByTwoPeopleAtOnceCountsOnce() throws Exception {
+        Tenant t = configured();
+        Bill a = bill(t, 300_000L);
+        Bill b = fixtures.bill(t, 300_000L, a.getBillingMonth().minusMonths(1));
+        for (int round = 0; round < 5; round++) {
+            String utr = utr();
+            long amount = 1_000L + round;
+            java.util.concurrent.CountDownLatch go = new java.util.concurrent.CountDownLatch(1);
+            java.util.concurrent.ExecutorService pool = java.util.concurrent.Executors.newFixedThreadPool(2);
+            try {
+                List<java.util.concurrent.Future<Integer>> calls = new java.util.ArrayList<>();
+                for (Bill bill : List.of(a, b)) {
+                    calls.add(pool.submit(() -> {
+                        go.await();
+                        return offline(t, bill, amount, "UPI", utr).andReturn().getResponse().getStatus();
+                    }));
+                }
+                go.countDown();
+                List<Integer> statuses = new java.util.ArrayList<>();
+                for (var f : calls) statuses.add(f.get(60, java.util.concurrent.TimeUnit.SECONDS));
+                assertEquals(List.of(200, 409), statuses.stream().sorted().toList());
+            } finally {
+                pool.shutdownNow();
+            }
+        }
+    }
+
     /** A4: a rejected payment is not a duplicate of its own correction. */
     @Test
     void reEnteringARejectedPaymentIsNotFlagged() throws Exception {

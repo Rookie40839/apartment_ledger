@@ -87,6 +87,37 @@ class PaymentSubmissionsMigrationIT extends PostgresRedisIT {
                 + "' AND reviewed_by = recorded_by AND reviewed_at = created_at"));
     }
 
+    /** V45: an old offline payment gets its UTR, unless the same one is on another payment. */
+    @Test
+    void oldOfflinePaymentsGetTheirUtr_butDuplicatesAreLeftAlone() throws Exception {
+        String url = freshDatabase();
+        flyway(url, "44").migrate();
+        UUID single;
+        UUID claimed;
+        try (Connection c = connect(url); Statement s = c.createStatement()) {
+            seed(s);
+            single = offline(s, "UPI", "CONFIRMED", null);
+            reference(s, single, " abc123456789 ");
+            for (int i = 0; i < 2; i++) reference(s, offline(s, "NEFT", "CONFIRMED", null), "DUP123456");
+            reference(s, offline(s, "CASH", "CONFIRMED", null), "CASH123456");
+            reference(s, offline(s, "UPI", "CONFIRMED", null), "gpay");
+            offline(s, "CHEQUE", "CONFIRMED", null);
+            claimed = offline(s, "UPI", "CONFIRMED", null);
+            reference(s, claimed, "TAKEN123456");
+            UUID holder = offline(s, "UPI", "CONFIRMED", null);
+            reference(s, holder, "other");
+            s.execute("UPDATE payments SET utr_normalized = 'TAKEN123456' WHERE id = '" + holder + "'");
+        }
+        flyway(url, "45").migrate();
+        assertEquals(1, count(url, "SELECT count(*) FROM payments WHERE id = '" + single + "' AND utr_normalized = 'ABC123456789'"));
+        assertEquals(2, count(url, "SELECT count(*) FROM payments WHERE utr_normalized IS NOT NULL"), "only that one and the holder");
+        assertEquals(1, count(url, "SELECT count(*) FROM payments WHERE id = '" + claimed + "' AND utr_normalized IS NULL"));
+    }
+
+    private static void reference(Statement s, UUID payment, String reference) throws SQLException {
+        s.execute("UPDATE payments SET reference_id = '" + reference + "' WHERE id = '" + payment + "'");
+    }
+
     private UUID offline(Statement s, String method, String status, String notes) throws SQLException {
         UUID id = UUID.randomUUID();
         s.execute("INSERT INTO payments (id, society_id, bill_id, flat_id, apt_code, amount_paise, payment_method,"

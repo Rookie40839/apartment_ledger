@@ -65,6 +65,7 @@ public class SubmittedPaymentService {
     static final String DUPLICATE_UTR = "This UTR was already submitted";
     private static final Set<String> METHODS = Set.of("UPI", "NEFT", "BANK_TRANSFER", "CHEQUE");
     private static final Set<String> NOT_PAYABLE = Set.of("PAID", "VOID", "CANCELLED", "WRITTEN_OFF");
+    private static final Set<String> BANK_METHODS = Set.of("UPI", "NEFT", "BANK_TRANSFER", "CHEQUE");
     private static final Pattern UTR = Pattern.compile("^[A-Z0-9]{6,30}$");
     private static final List<String> CONFIRMER_ROLES = List.of("SUPER_ADMIN", "ADMIN", "ACCOUNTANT");
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
@@ -81,6 +82,12 @@ public class SubmittedPaymentService {
     private final NotificationService notificationService;
 
     /** Spaces removed and uppercased, so one UTR typed two ways is still one UTR. Null when blank. */
+    /** The UTR behind a reference the committee typed: null for cash, or when it does not look like one. */
+    static String offlineUtr(String method, String reference) {
+        String utr = normalizeUtr(reference);
+        return utr != null && BANK_METHODS.contains(method) && UTR.matcher(utr).matches() ? utr : null;
+    }
+
     static String normalizeUtr(String utr) {
         if (utr == null) return null;
         String s = utr.replaceAll("\\s", "").toUpperCase(Locale.ROOT);
