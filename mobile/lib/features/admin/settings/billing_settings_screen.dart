@@ -190,8 +190,12 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
     try {
       final saved = await ref.read(settingsRepositoryProvider).saveBillingSettings(check.settings!);
       if (!mounted) return;
-      setState(() => _saved = saved.saved);
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Settings saved.')));
+      setState(() {
+        _saved = saved.saved;
+        _from = saved.lateFeeEffectiveFrom;
+      });
+      ScaffoldMessenger.of(context)
+          .showSnackBar(SnackBar(content: Text(['Settings saved.', if (saved.message != null) saved.message!].join(' '))));
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {

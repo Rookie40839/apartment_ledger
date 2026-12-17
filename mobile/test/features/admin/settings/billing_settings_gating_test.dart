@@ -9,6 +9,7 @@ import '../../../helpers/session_override.dart';
 
 class _Repo extends Fake implements SettingsRepository {
   final saved = <BillingSettings>[];
+  String? message;
 
   @override
   Future<BillingSettings> billingSettings() async =>
@@ -17,7 +18,7 @@ class _Repo extends Fake implements SettingsRepository {
   @override
   Future<BillingSettings> saveBillingSettings(BillingSettings settings) async {
     saved.add(settings);
-    return settings;
+    return BillingSettings.fromJson({...settings.toJson(), 'id': 'b1', 'lateFeeEffectiveFrom': '2026-12-17', 'message': message});
   }
 }
 
@@ -68,5 +69,15 @@ void main() {
     expect(repo.saved.single.maintenancePaise, 300050);
     expect(repo.saved.single.lateFeeValue, 20000);
     expect(find.text('Settings saved.'), findsOneWidget);
+  });
+
+  testWidgets('what the server decided about the start date is shown', (tester) async {
+    final repo = await _open(tester, AppRole.admin)..message = 'Late fees start today, 17 Dec 2026.';
+    await tester.ensureVisible(find.text('Save'));
+    await tester.tap(find.text('Save'));
+    await tester.pumpAndSettle();
+    expect(find.text('Settings saved. Late fees start today, 17 Dec 2026.'), findsOneWidget);
+    expect(find.text('17 Dec 2026'), findsOneWidget);
+    expect(repo.saved, hasLength(1));
   });
 }

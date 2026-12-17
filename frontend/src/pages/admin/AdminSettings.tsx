@@ -3,66 +3,68 @@ import { PaymentDetailsSettings } from '../../components/PaymentDetailsSettings'
 import { useAuth } from '../../contexts/AuthContext';
 import { Alert } from '../../components/ui/Kit';
 import api from '../../services/api';
+import {
+  checkBillingForm, toBillingForm, withLateFeeType, type BillingConfig, type BillingForm, type BillingFormErrors,
+} from '../../services/billingSettings';
 import { apiMessage } from '../../services/errors';
 import { canWriteAccounts } from '../../services/permissions';
 
 export const AdminSettings: React.FC = () => {
-  const { token, societyId: authSocietyId, role } = useAuth();
+  const { token, role } = useAuth();
   const write = canWriteAccounts(role);
-  const [societyId, setSocietyId] = useState<string>('');
-
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
   const [error, setError] = useState('');
   const [loadError, setLoadError] = useState('');
-
-  const [config, setConfig] = useState({
-    defaultMaintenancePaise: 0,
-    dueDayOfMonth: 10,
-    lateFeeType: 'FLAT',
-    lateFeeValuePaise: 0,
-  });
+  const [form, setForm] = useState<BillingForm>(() => toBillingForm({}));
+  const [errors, setErrors] = useState<BillingFormErrors>({});
 
   useEffect(() => {
     const fetchConfig = async () => {
-      setSocietyId(authSocietyId || '');
       setLoadError('');
-
       try {
-        const url = authSocietyId ? `/admin/settings/billing/${authSocietyId}` : '/admin/settings/billing';
-        const res = await api.get(url);
-        {
-          const data = res.data;
-          setConfig({
-            defaultMaintenancePaise: data.defaultMaintenancePaise || 0,
-            dueDayOfMonth: data.dueDayOfMonth || 10,
-            lateFeeType: data.lateFeeType || 'FLAT',
-            lateFeeValuePaise: data.lateFeeValuePaise || 0,
-          });
-        }
+        const { data } = await api.get<BillingConfig>('/admin/settings/billing');
+        setForm(toBillingForm(data));
       } catch (e) {
         setLoadError(apiMessage(e, 'Could not load the billing settings.'));
       }
     };
     fetchConfig();
-  }, [token, authSocietyId]);
+  }, [token]);
 
   const handleSave = async () => {
-    setLoading(true);
+    const checked = checkBillingForm(form);
+    setErrors(checked.errors);
     setSuccess('');
     setError('');
+    if (!checked.request) return;
+    setLoading(true);
     try {
-      await api.post('/admin/settings/billing', {
-        societyId,
-        ...config
-      });
-      setSuccess('Settings saved successfully!');
+      const { data } = await api.post<BillingConfig>('/admin/settings/billing', checked.request);
+      setForm(toBillingForm(data));
+      setSuccess(['Settings saved.', data.message].filter(Boolean).join(' '));
     } catch (e) {
       setError(apiMessage(e, 'Could not save the billing settings.'));
     } finally {
       setLoading(false);
     }
   };
+
+  const percentage = form.lateFeeType === 'PERCENTAGE';
+  const field = (key: keyof BillingForm, label: string, hint: string, props: React.InputHTMLAttributes<HTMLInputElement> = {}) => (
+    <div className="flex-1">
+      <label htmlFor={`billing-${key}`} className="block text-sm font-medium text-gray-700 mb-1">{label}</label>
+      <input
+        id={`billing-${key}`}
+        className="w-full p-2 border rounded focus:ring focus:ring-blue-200 focus:border-blue-500 outline-none"
+        value={form[key]}
+        onChange={(e) => setForm({ ...form, [key]: e.target.value })}
+        {...props}
+      />
+      {errors[key] && <p className="text-xs text-[var(--color-danger)] mt-1" role="alert">{errors[key]}</p>}
+      {hint && <p className="text-xs text-gray-500 mt-1">{hint}</p>}
+    </div>
+  );
 
   return (
     <div className="space-y-6">
@@ -80,53 +82,25 @@ export const AdminSettings: React.FC = () => {
         {loadError && <div className="mb-4"><Alert>{loadError} Reload the page before changing these settings.</Alert></div>}
         {/* Without the saved values the form shows defaults, and saving would overwrite the real ones. */}
         <fieldset disabled={!write || !!loadError} className="space-y-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Default Maintenance Fee (₹)</label>
-            <input
-              type="number"
-              className="w-full p-2 border rounded focus:ring focus:ring-blue-200 focus:border-blue-500 outline-none"
-              value={config.defaultMaintenancePaise / 100}
-              onChange={(e) => setConfig({ ...config, defaultMaintenancePaise: Math.round(parseFloat(e.target.value) * 100) })}
-            />
-            <p className="text-xs text-gray-500 mt-1">This will be used for auto-generating bills.</p>
-          </div>
-
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Due Date (Day of Month)</label>
-            <input
-              type="number"
-              min="1" max="28"
-              className="w-full p-2 border rounded focus:ring focus:ring-blue-200 focus:border-blue-500 outline-none"
-              value={config.dueDayOfMonth}
-              onChange={(e) => setConfig({ ...config, dueDayOfMonth: parseInt(e.target.value) })}
-            />
-          </div>
+          {field('maintenance', 'Default Maintenance Fee (₹)', 'This will be used for auto-generating bills.', { inputMode: 'decimal' })}
+          {field('dueDay', 'Due Date (Day of Month)', 'From 1 to 28.', { inputMode: 'numeric' })}
 
           <div className="flex gap-4">
             <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Late Fee Type</label>
+              <label htmlFor="billing-lateFeeType" className="block text-sm font-medium text-gray-700 mb-1">Late Fee Type</label>
               <select
+                id="billing-lateFeeType"
                 className="w-full p-2 border rounded focus:ring focus:ring-blue-200 focus:border-blue-500 outline-none"
-                value={config.lateFeeType}
-                onChange={(e) => setConfig({ ...config, lateFeeType: e.target.value })}
+                value={form.lateFeeType}
+                onChange={(e) => setForm(withLateFeeType(form, e.target.value as BillingForm['lateFeeType']))}
               >
                 <option value="FLAT">Flat Amount</option>
                 <option value="PERCENTAGE">Percentage (%)</option>
               </select>
             </div>
-            <div className="flex-1">
-              <label className="block text-sm font-medium text-gray-700 mb-1">Late Fee Value {config.lateFeeType === 'FLAT' ? '(₹)' : '(%)'}</label>
-              <input
-                type="number"
-                className="w-full p-2 border rounded focus:ring focus:ring-blue-200 focus:border-blue-500 outline-none"
-                value={config.lateFeeType === 'FLAT' ? (config.lateFeeValuePaise / 100) : config.lateFeeValuePaise}
-                onChange={(e) => {
-                  const val = parseFloat(e.target.value) || 0;
-                  setConfig({ ...config, lateFeeValuePaise: config.lateFeeType === 'FLAT' ? Math.round(val * 100) : val })
-                }}
-              />
-            </div>
+            {field('lateFee', `Late Fee Value ${percentage ? '(% of the bill)' : '(₹)'}`, 'Leave empty for no late fee.', { inputMode: 'decimal' })}
           </div>
+          {field('lateFeeFrom', 'Late fee starts from', 'Bills due before this date get no late fee. If you leave it empty when turning late fees on, they start today.', { type: 'date' })}
 
           {error && <Alert>{error}</Alert>}
           {write && <div className="pt-4 border-t mt-6">

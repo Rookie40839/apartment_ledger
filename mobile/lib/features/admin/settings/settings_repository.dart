@@ -22,6 +22,7 @@ class BillingSettings {
     this.lateFeeValue,
     this.lateFeeEffectiveFrom,
     this.id,
+    this.message,
   });
 
   /// Null until the society saves settings for the first time; the server then
@@ -41,6 +42,9 @@ class BillingSettings {
   final int? lateFeeValue;
   final DateTime? lateFeeEffectiveFrom;
 
+  /// Only in the answer to a save: something the server decided, such as the late fee start date.
+  final String? message;
+
   bool get saved => id != null;
   bool get isPercentage => lateFeeType == 'PERCENTAGE';
 
@@ -55,6 +59,7 @@ class BillingSettings {
       lateFeeType: jsonStr(j, 'lateFeeType'),
       lateFeeValue: fee is num ? fee.toInt() : null,
       lateFeeEffectiveFrom: from == null ? null : _time(j, 'lateFeeEffectiveFrom'),
+      message: jsonStrOrNull(j, 'message'),
     );
   }
 

@@ -2868,12 +2868,19 @@ export interface components {
             /** Format: int32 */
             dueDayOfMonth?: number;
             lateFeeType?: string;
-            /** Format: int64 */
+            /**
+             * Format: int64
+             * @description FLAT: the fee in paise. PERCENTAGE: basis points of the bill, so 1% = 100 and 2.5% = 250 (at most 10000). Null or 0: no late fee.
+             */
             lateFeeValuePaise?: number;
-            /** Format: date */
+            /**
+             * Format: date
+             * @description Bills due before this date never get a late fee. Set to today (IST) when a late fee is first turned on without a date.
+             */
             lateFeeEffectiveFrom?: string;
             /** Format: date-time */
             updatedAt?: string;
+            readonly message?: string;
         };
         AdminRegisterRequest: {
             token: string;

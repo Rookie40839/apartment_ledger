@@ -12,8 +12,7 @@ class SettingsCheck {
 /// e.g. 150050 -> "1500.50", 150 -> "1.50".
 String hundredthsText(int value) => '${value ~/ 100}.${(value % 100).toString().padLeft(2, '0')}';
 
-/// Checks the form against the rules the database enforces (the server itself does
-/// not validate this body, so a bad value would come back as a generic 500).
+/// Checks the form against the same rules as the server (BillingConfigService).
 /// Amounts are parsed as text, never as a double.
 SettingsCheck validateBillingSettings({
   required String maintenanceText,
