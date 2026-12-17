@@ -88,6 +88,15 @@ public class AdminDashboardQueries {
                 SELECT COALESCE(SUM(e.amount_paise), 0) FROM expenses e
                 WHERE e.society_id = :s AND NOT e.deleted AND e.expense_date >= :lastMonth AND e.expense_date < :month
                 """, p));
+        // Matches the expense report: deleted expenses are left out, and the month is the expense date's.
+        res.setExpenseTrend(jdbc.query("""
+                SELECT m.month::date AS month, COALESCE(SUM(e.amount_paise), 0) AS amount
+                FROM generate_series(CAST(:trendStart AS date), CAST(:month AS date), interval '1 month') AS m(month)
+                LEFT JOIN expenses e ON e.society_id = :s AND NOT e.deleted
+                  AND e.expense_date >= m.month AND e.expense_date < m.month + interval '1 month'
+                GROUP BY m.month ORDER BY m.month
+                """, p, (rs, i) -> new AdminDashboardResponse.ExpensePoint(
+                        rs.getObject("month", LocalDate.class), rs.getLong("amount"))));
         res.setMonthlyBudgetPaise(jdbc.queryForObject("""
                 SELECT SUM(c.monthly_budget_paise) FROM expense_categories c
                 WHERE c.society_id = :s AND c.monthly_budget_paise IS NOT NULL
