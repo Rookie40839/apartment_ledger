@@ -160,6 +160,19 @@ class CommunityOpsGapsIT extends PostgresRedisIT {
     // ---- DP-005 ----
 
     @Test
+    void everyCommitteeRolePostsAsTheCommittee() throws Exception {
+        Tenant t = fixtures.tenant();
+        String post = "{\"title\":\"Lift\",\"body\":\"Work starts Monday\"}";
+        for (String role : List.of("SUPER_ADMIN", "ADMIN", "ACCOUNTANT", "AUDITOR")) {
+            JsonNode d = json(call(post("/api/v1/community/discussions"), staff(t, role), post, 200));
+            assertEquals("ADMIN", d.get("authorType").asText(), role);
+            assertEquals("ADMIN", json(call(post("/api/v1/community/discussions/" + d.get("id").asText() + "/replies"),
+                    staff(t, role), "{\"body\":\"Done\"}", 200)).get("authorType").asText(), role);
+        }
+        assertEquals("RESIDENT", json(call(post("/api/v1/community/discussions"), resident(t), post, 200)).get("authorType").asText());
+    }
+
+    @Test
     void anAdminRemovesADiscussion_onlyInTheirSociety() throws Exception {
         Tenant a = fixtures.tenant();
         Tenant b = fixtures.tenant();

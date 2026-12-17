@@ -7,6 +7,7 @@ import { Modal } from '../../components/ui/Modal';
 import { canWriteAccounts } from '../../services/permissions';
 import { toPaise } from '../../services/money';
 import { Budgets, OverBudgetBanner, RecurringExpenses, type BudgetCategory } from './ExpensePlanning';
+import { todayInIndia } from '../../services/utrPayment';
 
 type ExpenseCategory = BudgetCategory;
 
@@ -24,7 +25,7 @@ export const Expenses: React.FC = () => {
   // It's now populated from the real categories fetched below.
   const [formData, setFormData] = useState({
     categoryId: '',
-    expenseDate: new Date().toISOString().split('T')[0],
+    expenseDate: todayInIndia(),
     amount: '',
     vendor: '',
     description: '',

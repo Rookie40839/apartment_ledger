@@ -2847,9 +2847,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            removed?: boolean;
             pinned?: boolean;
             closed?: boolean;
-            removed?: boolean;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -2906,8 +2906,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            urgent?: boolean;
             archived?: boolean;
+            urgent?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -3627,6 +3627,7 @@ export interface components {
             expenseBreakdownPaise?: {
                 [key: string]: number;
             };
+            basis?: string;
         };
         CategoryTotal: {
             /** Format: uuid */

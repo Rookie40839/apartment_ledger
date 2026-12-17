@@ -195,7 +195,11 @@ class ProfitAndLoss {
     required this.surplusPaise,
     required this.incomeBreakdown,
     required this.expenseBreakdown,
+    this.basis,
   });
+
+  /// The server's rule for what counts in the period, shown under the report.
+  final String? basis;
   final int incomePaise;
   final int expensePaise;
   final int surplusPaise;
@@ -207,6 +211,7 @@ class ProfitAndLoss {
         surplusPaise: jsonInt(j, 'netSurplusPaise'),
         incomeBreakdown: _paiseMap(j, 'incomeBreakdownPaise'),
         expenseBreakdown: _paiseMap(j, 'expenseBreakdownPaise'),
+        basis: jsonStrOrNull(j, 'basis'),
       );
 }
 

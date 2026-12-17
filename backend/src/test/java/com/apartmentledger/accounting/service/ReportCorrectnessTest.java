@@ -2,12 +2,9 @@ package com.apartmentledger.accounting.service;
 
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
 import com.apartmentledger.accounting.dto.DefaulterReportResponse;
-import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
 import com.apartmentledger.accounting.entity.Bill;
-import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.repository.BillRepository;
-import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.common.AppTime;
 import org.junit.jupiter.api.Test;
@@ -18,8 +15,6 @@ import org.mockito.junit.jupiter.MockitoSettings;
 import org.mockito.quality.Strictness;
 
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
-import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
 
@@ -34,7 +29,6 @@ class ReportCorrectnessTest {
 
     @Mock private BillRepository billRepository;
     @Mock private PaymentRepository paymentRepository;
-    @Mock private LedgerEntryRepository ledgerEntryRepository;
     @Mock private com.apartmentledger.auth.repository.AdminRepository adminRepository;
     @Mock private com.apartmentledger.auth.repository.ResidentRepository residentRepository;
     @org.mockito.InjectMocks private PaymentAuditTrail auditTrail;
@@ -84,31 +78,6 @@ class ReportCorrectnessTest {
         assertEquals(lateFlat, rows.get(0).getFlatId());
         assertEquals(400_000L, rows.get(0).getTotalDuePaise());
         assertEquals(1, rows.get(0).getUnpaidBillsCount());
-    }
-
-    @Test
-    void profitAndLoss_usesIstDayBoundaries() {
-        List<LedgerEntry> ledger = new ArrayList<>();
-        LedgerEntry early = new LedgerEntry();
-        early.setSocietyId(societyId);
-        early.setAccountType("MAINTENANCE_INCOME");
-        early.setEntryType("CREDIT");
-        early.setAmountPaise(500_000L);
-        early.setCreatedAt(ZonedDateTime.parse("2026-12-01T01:00:00+05:30")); // 2026-11-30T19:30Z
-        ledger.add(early);
-        when(ledgerEntryRepository.findBySocietyIdAndCreatedAtBetweenOrderByCreatedAtAsc(eq(societyId), any(), any()))
-                .thenAnswer(i -> {
-                    ZonedDateTime from = i.getArgument(1);
-                    ZonedDateTime to = i.getArgument(2);
-                    return ledger.stream().filter(e -> !e.getCreatedAt().isBefore(from) && !e.getCreatedAt().isAfter(to)).toList();
-                });
-        LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
-
-        ProfitAndLossResponse dec1 = ledgerService.getProfitAndLoss(societyId, LocalDate.of(2026, 12, 1), LocalDate.of(2026, 12, 1));
-        ProfitAndLossResponse nov30 = ledgerService.getProfitAndLoss(societyId, LocalDate.of(2026, 11, 30), LocalDate.of(2026, 11, 30));
-
-        assertEquals(500_000L, dec1.totalIncomePaise());
-        assertEquals(0L, nov30.totalIncomePaise());
     }
 
     @Test

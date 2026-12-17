@@ -1,7 +1,4 @@
-/** Pure helpers for amounts and dates typed in forms (no imports, unit-tested). */
-
-export const todayIso = () => new Date().toISOString().slice(0, 10);
-export const firstOfMonthIso = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+/** Pure helpers for amounts typed in forms (no imports, unit-tested). Today's date is todayInIndia in utrPayment.ts. */
 
 /** Rupees typed by a person -> paise, without floats: "1,250.5" -> 125050. Null when not a valid amount. */
 export const toPaise = (typed: string): number | null => {

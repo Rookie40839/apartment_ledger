@@ -146,13 +146,17 @@ public class CommunityController {
         return ResponseEntity.ok(communityService.getDiscussionReplies(principal.societyId(), id));
     }
 
+    /** Every committee role, the accountant and the auditor too, posts as the committee. */
+    private static String authorType(ApartmentLedgerPrincipal principal) {
+        return "ADMIN".equals(principal.userType()) ? "ADMIN" : "RESIDENT";
+    }
+
     @PostMapping("/discussions")
     public ResponseEntity<Discussion> createDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                        @RequestBody Discussion discussion) {
         SecurityUtils.validateSocietyAccess(principal, discussion.getSocietyId());
         discussion.setSocietyId(principal.societyId());
-        String authorType = (principal.hasRole("ADMIN") || principal.hasRole("SUPER_ADMIN"))
-                ? "ADMIN" : "RESIDENT";
+        String authorType = authorType(principal);
         return ResponseEntity.ok(communityService.createDiscussion(discussion, principal.userId(), authorType));
     }
 
@@ -161,8 +165,7 @@ public class CommunityController {
                                                              @PathVariable UUID id,
                                                              @RequestBody DiscussionReply reply) {
         reply.setDiscussionId(id);
-        String authorType = (principal.hasRole("ADMIN") || principal.hasRole("SUPER_ADMIN"))
-                ? "ADMIN" : "RESIDENT";
+        String authorType = authorType(principal);
         return ResponseEntity.ok(communityService.replyToDiscussion(principal.societyId(), reply, principal.userId(), authorType));
     }
 

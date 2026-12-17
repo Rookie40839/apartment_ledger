@@ -9,6 +9,7 @@ import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.common.AppTime;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.temporal.ChronoUnit;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -16,8 +17,8 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * When a bill past its due date gets a late fee: at most one every 30 days, and none while a payment the
- * resident submitted waits for the committee (V4). The caller passes a bill that is unpaid and past due.
+ * When a bill past its due date gets a late fee: the night after the due date and then once a month, at most
+ * one per calendar month (IST), and none while a payment the resident submitted waits for the committee (V4). The caller passes a bill that is unpaid and past due.
  *
  * <p>The night a fee is held back is kept on the bill, so that
  * <ul>
@@ -104,18 +105,28 @@ public class LateFeeService {
     }
 
     /**
-     * Only if the bill had no LATE_FEE credit and no late fee waiver in the last 30 days. Comes from the
-     * ledger and the waivers, not from bill.lateFeePaise (a waiver resets that to 0). Never before lateFeeFrom.
+     * By date, not by time of day: no LATE_FEE credit and no late fee waiver on this bill this calendar month, nor
+     * since the last monthly turn of its due date. A bill due on the 28th is charged on the 29th of each month, not
+     * on the 29th and again on the 1st. Comes from the ledger and the waivers, not from bill.lateFeePaise (a waiver
+     * resets that to 0). Never before lateFeeFrom.
      */
     private boolean eligible(Bill bill) {
-        if (bill.getLateFeeFrom() != null && AppTime.today().isBefore(bill.getLateFeeFrom())) {
+        LocalDate today = AppTime.today();
+        if (bill.getLateFeeFrom() != null && today.isBefore(bill.getLateFeeFrom())) {
             return false;
         }
-        ZonedDateTime thirtyDaysAgo = AppTime.now().minusDays(30);
-        boolean recentFee = ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
+        LocalDate due = bill.getDueDate();
+        LocalDate turn = due.plusMonths(ChronoUnit.MONTHS.between(due, today.minusDays(1))).plusDays(1);
+        LocalDate monthStart = today.withDayOfMonth(1);
+        LocalDate since = turn.isBefore(monthStart) ? turn : monthStart;
+        return ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
                 .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
-                .anyMatch(e -> !e.getCreatedAt().isBefore(thirtyDaysAgo));
-        return !recentFee && lateFeeWaiverRepository.findByBillId(bill.getId()).stream()
-                .noneMatch(w -> !w.getCreatedAt().isBefore(thirtyDaysAgo));
+                .allMatch(e -> day(e.getCreatedAt()).isBefore(since))
+                && lateFeeWaiverRepository.findByBillId(bill.getId()).stream()
+                .allMatch(w -> day(w.getCreatedAt()).isBefore(since));
+    }
+
+    private static LocalDate day(ZonedDateTime at) {
+        return at.withZoneSameInstant(AppTime.ZONE).toLocalDate();
     }
 }

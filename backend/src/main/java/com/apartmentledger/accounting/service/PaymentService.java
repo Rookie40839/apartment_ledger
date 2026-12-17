@@ -42,6 +42,7 @@ public class PaymentService {
     private final NotificationService notificationService;
     private final AdminRepository adminRepository;
 
+    private static final String UTR_RECORDED = "This UTR is already on another recorded payment. Do not record it again.";
     private static final List<String> REVIEWER_ROLES = List.of("SUPER_ADMIN", "ADMIN");
     /** What can be a duplicate of a new payment. A rejected (FAILED) one cannot: re-entering it is the fix. */
     private static final List<String> DUPLICATE_STATUSES = List.of("CONFIRMED", "FLAGGED", "SUBMITTED");
@@ -69,7 +70,7 @@ public class PaymentService {
             throw new BadRequestException("Payment date cannot be in the future");
         }
 
-        String utr = SubmittedPaymentService.normalizeUtr(request.getReferenceId());
+        String utr = SubmittedPaymentService.offlineUtr(request.getPaymentMethod(), request.getReferenceId());
         if (utr != null) {
             submissionRepository.findFirstBySocietyIdAndUtrNormalizedAndStatusIn(
                     request.getSocietyId(), utr, SubmittedPaymentService.ACTIVE).ifPresent(s -> {
@@ -77,6 +78,9 @@ public class PaymentService {
                         ? "A resident already submitted this UTR. Confirm that submission instead of recording it again."
                         : "A resident submitted this UTR and it is already confirmed. Do not record it again.");
             });
+            if (paymentRepository.utrAlreadyUsed(request.getSocietyId(), utr)) {
+                throw new ConflictException(UTR_RECORDED);
+            }
         }
 
         Payment payment = new Payment();
@@ -88,6 +92,7 @@ public class PaymentService {
         payment.setPaymentMethod(request.getPaymentMethod());
         payment.setPaymentDate(request.getPaymentDate());
         payment.setReferenceId(request.getReferenceId());
+        payment.setUtrNormalized(utr);
         payment.setNotes(request.getNotes());
         payment.setStatus("CONFIRMED");
         payment.setRecordedBy(adminId);
@@ -98,7 +103,7 @@ public class PaymentService {
                 bill.getId(), request.getAmountPaise(), DUPLICATE_STATUSES, fiveMinsAgo)) {
             payment.setStatus("FLAGGED");
             payment.setNotes((payment.getNotes() != null ? payment.getNotes() + " " : "") + "[FLAGGED as possible duplicate]");
-            paymentRepository.save(payment);
+            saveUnlessUtrTaken(payment);
             log.warn("Flagged duplicate payment for Bill {} Amount {}", bill.getId(), request.getAmountPaise());
             return payment;
         }
@@ -106,7 +111,22 @@ public class PaymentService {
         // Recorded and confirmed in one step, by the same person.
         payment.setReviewedBy(adminId);
         payment.setReviewedAt(ZonedDateTime.now());
+        if (utr != null) {
+            saveUnlessUtrTaken(payment);
+        }
         return applyOfflinePayment(bill, payment, adminId);
+    }
+
+    /** Two people recording one UTR at the same moment both pass the check above; the unique index stops the second. */
+    private void saveUnlessUtrTaken(Payment payment) {
+        try {
+            paymentRepository.saveAndFlush(payment);
+        } catch (org.springframework.dao.DataIntegrityViolationException e) {
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("payments_society_utr_key")) {
+                throw new ConflictException(UTR_RECORDED);
+            }
+            throw e;
+        }
     }
 
     /** Offline payments the duplicate check held back, newest first. */
