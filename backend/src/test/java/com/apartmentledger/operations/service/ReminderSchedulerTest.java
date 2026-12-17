@@ -195,6 +195,23 @@ class ReminderSchedulerTest {
         sentTo(owner, "BILL_OVERDUE_REMINDER", d1.getId(), 1);
     }
 
+    /** V4: the resident has paid and waits for the committee; a reminder would be wrong. */
+    @Test
+    void noReminderWhileAPaymentWaits_andAgainAfterItIsRejected() {
+        Bill dueSoon = bill(TODAY.plusDays(3), "PENDING", 500_000L, 0L);
+        Bill overdue = bill(TODAY.minusDays(1), "OVERDUE", 500_000L, 0L);
+        when(paymentRepository.findWaitingBillIds(societyId)).thenReturn(Set.of(dueSoon.getId(), overdue.getId()));
+        scheduler.sendDueRemindersForSociety(societyId);
+        scheduler.sendOverdueRemindersForSociety(societyId);
+        verifyNoInteractions(notificationService);
+
+        // Rejected: nothing waits any more. The next reminder is the one for 7 days.
+        when(paymentRepository.findWaitingBillIds(societyId)).thenReturn(Set.of());
+        AppTime.useClock(Clock.fixed(EIGHT_AM_IST.plus(java.time.Duration.ofDays(6)), ZoneOffset.UTC));
+        scheduler.sendOverdueRemindersForSociety(societyId);
+        sentTo(owner, "BILL_OVERDUE_REMINDER", overdue.getId(), 1);
+    }
+
     // ---- MT-002 / NT-007 ----
 
     @Test
