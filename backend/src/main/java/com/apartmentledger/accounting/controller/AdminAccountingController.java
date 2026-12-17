@@ -60,7 +60,9 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
+import com.apartmentledger.accounting.dto.AdminPaymentDto;
 import com.apartmentledger.accounting.dto.PaymentReviewResponse;
+import com.apartmentledger.accounting.service.PaymentAuditTrail;
 import com.apartmentledger.config.security.SecurityUtils;
 
 // Baseline: any admin-tier role (including read-only AUDITOR) may hit this controller.
@@ -92,6 +94,7 @@ public class AdminAccountingController {
     private final AccountingScheduler accountingScheduler;
     private final RecurringExpenseTemplateRepository recurringTemplateRepository;
     private final RecurringExpenseService recurringExpenseService;
+    private final PaymentAuditTrail paymentAuditTrail;
     private final AuthService authService; // Assuming we can get currentUser
 
     @PostMapping("/bills/generate")
@@ -148,8 +151,14 @@ public class AdminAccountingController {
     
     // FLAGGED PAYMENT REVIEW (offline payments held back as possible duplicates)
     @GetMapping("/payments/flagged")
-    public ResponseEntity<List<Payment>> listFlaggedPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        return ResponseEntity.ok(paymentService.listFlagged(principal.societyId()));
+    public ResponseEntity<List<AdminPaymentDto>> listFlaggedPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(withActors(paymentService.listFlagged(principal.societyId())));
+    }
+
+    /** V3: each payment with who entered it and who confirmed or rejected it. */
+    private List<AdminPaymentDto> withActors(List<Payment> payments) {
+        PaymentAuditTrail.Trail trail = paymentAuditTrail.of(payments);
+        return payments.stream().map(p -> AdminPaymentDto.of(p, trail)).toList();
     }
 
     // B2: PAYMENTS SUBMITTED BY RESIDENTS WITH A UTR. Auditors may look; the actions below are not for them.
@@ -192,10 +201,10 @@ public class AdminAccountingController {
     }
 
     @GetMapping("/payments")
-    public ResponseEntity<List<Payment>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+    public ResponseEntity<List<AdminPaymentDto>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) UUID societyId) {
         SecurityUtils.validateSocietyAccess(principal, societyId);
-        return ResponseEntity.ok(paymentRepository.findBySocietyIdOrderByPaymentDateDesc(principal.societyId()));
+        return ResponseEntity.ok(withActors(paymentRepository.findBySocietyIdOrderByPaymentDateDesc(principal.societyId())));
     }
 
     @GetMapping(value = "/payments/{id}/receipt", produces = MediaType.APPLICATION_PDF_VALUE)

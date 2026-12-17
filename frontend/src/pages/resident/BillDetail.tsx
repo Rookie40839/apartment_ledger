@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PayToSociety } from '../../components/PayToSociety';
 import { Alert } from '../../components/ui/Kit';
-import { dues, monthLabel, rupees, type Bill, type Payment, type SocietyPaymentDetails } from '../../services/dues';
+import { committeeConfirmed, dues, monthLabel, rupees, type Bill, type Payment, type SocietyPaymentDetails } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { billSubmission, isPayable, MAX_PENDING_PER_BILL, outstandingPaise } from '../../services/utrPayment';
 import { StatusPill } from './MyDues';
@@ -97,6 +97,7 @@ export const BillDetail: React.FC = () => {
                       {p.referenceId && <> · <span className="font-mono text-xs">{p.referenceId}</span></>}
                     </p>
                     {p.status === 'FAILED' && p.reviewNote && <p className="text-[var(--color-danger)]">Rejected: {p.reviewNote}</p>}
+                    {committeeConfirmed(p) && <p className="text-[var(--color-neutral-600)]">{committeeConfirmed(p)}</p>}
                   </li>
                 ))}
               </ul>

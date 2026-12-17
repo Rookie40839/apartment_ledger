@@ -51,6 +51,22 @@ class Bill {
       );
 }
 
+/// V3: who did one step of a payment, and when. Only the admin lists carry it.
+class PaymentActor {
+  const PaymentActor({required this.name, this.role, this.at});
+  final String name;
+  final String? role; // RESIDENT, ADMIN, ACCOUNTANT, SUPER_ADMIN; null when the system did it
+  final DateTime? at;
+
+  static PaymentActor? fromJson(Object? json) => json is Map<String, dynamic>
+      ? PaymentActor(
+          name: jsonStr(json, 'name'),
+          role: jsonStrOrNull(json, 'role'),
+          at: DateTime.tryParse(jsonStrOrNull(json, 'at') ?? ''),
+        )
+      : null;
+}
+
 class Payment {
   const Payment({
     required this.id,
@@ -64,6 +80,10 @@ class Payment {
     this.notes,
     this.submittedAt,
     this.reviewNote,
+    this.reviewedAt,
+    this.enteredBy,
+    this.confirmedBy,
+    this.rejectedBy,
   });
 
   final String id;
@@ -77,6 +97,12 @@ class Payment {
   final String? notes;
   final DateTime? submittedAt; // set when the resident submitted it with a UTR
   final String? reviewNote; // why the committee rejected it
+  final DateTime? reviewedAt; // when the committee decided; the resident list has no names
+
+  // Admin lists only. Null on an old payment whose person was never stored.
+  final PaymentActor? enteredBy;
+  final PaymentActor? confirmedBy;
+  final PaymentActor? rejectedBy;
 
   bool get hasReceipt => status == 'CONFIRMED';
   bool get isWaiting => status == 'SUBMITTED';
@@ -95,6 +121,10 @@ class Payment {
         notes: jsonStrOrNull(j, 'notes'),
         submittedAt: DateTime.tryParse(jsonStrOrNull(j, 'submittedAt') ?? ''),
         reviewNote: jsonStrOrNull(j, 'reviewNote'),
+        reviewedAt: DateTime.tryParse(jsonStrOrNull(j, 'reviewedAt') ?? ''),
+        enteredBy: PaymentActor.fromJson(j['enteredBy']),
+        confirmedBy: PaymentActor.fromJson(j['confirmedBy']),
+        rejectedBy: PaymentActor.fromJson(j['rejectedBy']),
       );
 }
 

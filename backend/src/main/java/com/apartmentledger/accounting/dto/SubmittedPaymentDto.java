@@ -8,11 +8,12 @@ import java.util.UUID;
 /**
  * One transfer a resident submitted: a row of the committee's "to confirm" list. {@code id} is the
  * submission's, {@code amountPaise} the whole transfer, and {@code billId} the first bill, which app
- * builds from before split payments need.
+ * builds from before split payments need. {@code confirmedBy} is always empty here: the row is still waiting.
  */
 public record SubmittedPaymentDto(UUID id, String status, UUID billId, UUID flatId, String aptCode, String residentName,
                                   Long amountPaise, String paymentMethod, String utr, LocalDate paymentDate,
-                                  ZonedDateTime submittedAt, String notes, List<BillShare> allocations) {
+                                  ZonedDateTime submittedAt, String notes, List<BillShare> allocations,
+                                  PaymentActor enteredBy, PaymentActor confirmedBy) {
 
     /** The part of the transfer that pays one bill. */
     public record BillShare(UUID paymentId, UUID billId, String aptCode, LocalDate billingMonth, String billType,

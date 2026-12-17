@@ -3,6 +3,7 @@ package com.apartmentledger.accounting.service;
 import com.apartmentledger.accounting.dto.DefaulterReportResponse;
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
 import com.apartmentledger.accounting.dto.ExpenseReportResponse;
+import com.apartmentledger.accounting.dto.PaymentActor;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
@@ -37,6 +38,7 @@ public class ReportService {
 
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
+    private final PaymentAuditTrail auditTrail;
     private final FlatRepository flatRepository;
     private final ExpenseRepository expenseRepository;
     private final ExpenseCategoryRepository expenseCategoryRepository;
@@ -164,6 +166,11 @@ public class ReportService {
                 .collect(Collectors.toList());
     }
 
+    private static List<String> labels(List<Payment> payments, Function<Payment, PaymentActor> actor) {
+        return payments.stream().map(actor).filter(java.util.Objects::nonNull).map(PaymentActor::label)
+                .distinct().sorted().toList();
+    }
+
     public List<CollectionReportResponse> getCollectionReport(UUID societyId) {
         // Collected = CONFIRMED only. FLAGGED (possible duplicates) are shown separately so the
         // committee can review them; PENDING/FAILED are ignored.
@@ -171,6 +178,7 @@ public class ReportService {
                 .filter(p -> "CONFIRMED".equals(p.getStatus()) || "FLAGGED".equals(p.getStatus()))
                 .toList();
 
+        PaymentAuditTrail.Trail trail = auditTrail.of(allPayments);
         return allPayments.stream()
                 .collect(Collectors.groupingBy(Payment::getFlatId))
                 .entrySet().stream()
@@ -189,6 +197,8 @@ public class ReportService {
                     response.setFlatCode(flatCode);
                     response.setTotalCollectedPaise(totalCollected);
                     response.setPaymentsCount(flatPayments.size());
+                    response.setEnteredBy(labels(entry.getValue(), trail::enteredBy));
+                    response.setConfirmedBy(labels(entry.getValue(), trail::confirmedBy));
                     response.setFlaggedPaise(flaggedPayments.stream().mapToLong(Payment::getAmountPaise).sum());
                     
                     if (!flatPayments.isEmpty()) {

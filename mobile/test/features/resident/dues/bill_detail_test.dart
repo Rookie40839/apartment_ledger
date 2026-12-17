@@ -28,9 +28,9 @@ final _unpaid = Bill(id: 'b1', billingMonth: _month, baseAmountPaise: 350000, la
 const _paid = Bill(id: 'b2', billingMonth: '2026-11-01', baseAmountPaise: 350000, lateFeePaise: 0,
     totalPaise: 350000, amountPaidPaise: 350000, status: 'PAID', dueDate: '2026-11-10');
 
-Payment _payment(String status, {String? note, String id = 'p1', int amount = 100000}) => Payment(
+Payment _payment(String status, {String? note, String id = 'p1', int amount = 100000, DateTime? reviewedAt}) => Payment(
     id: id, billId: 'b1', amountPaise: amount, status: status, paymentMethod: 'UPI', referenceId: '412345678901',
-    submittedAt: DateTime(2026, 5, 1), reviewNote: note);
+    submittedAt: DateTime(2026, 5, 1), reviewNote: note, reviewedAt: reviewedAt);
 
 class _Repo extends Fake implements DuesRepository {
   _Repo({this.details = _upi, List<Payment>? payments}) : paymentList = payments ?? [];
@@ -196,6 +196,11 @@ void main() {
     await tester.tap(find.text('Submit again'));
     await tester.pumpAndSettle();
     expect(find.byType(SubmitPaymentScreen), findsOneWidget);
+  });
+
+  testWidgets('a confirmed payment says the committee confirmed it, with the time and no name', (tester) async {
+    await _open(tester, 'b1', repo: _Repo(payments: [_payment('CONFIRMED', reviewedAt: DateTime(2026, 5, 2, 15))]));
+    expect(find.text('Confirmed by your committee, 2 May 2026, 3:00 PM'), findsOneWidget);
   });
 
   testWidgets('nothing more to submit while the full amount, or three payments, wait', (tester) async {

@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ConfirmedBy, EnteredBy } from '../../components/PaymentActors';
 import { ToConfirm, type SubmittedPayment } from '../../components/ToConfirm';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Panel, Pill, ReasonDialog, Table, Tabs, Td, Th } from '../../components/ui/Kit';
@@ -8,7 +9,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { useFlatOptions } from '../../hooks/useFlatOptions';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
-import type { Payment } from '../../services/dues';
+import type { components } from '../../api/types';
 import { rupees } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { toPaise } from '../../services/money';
@@ -18,14 +19,16 @@ import { canSeeCredit, canWriteAccounts } from '../../services/permissions';
 
 const base = '/admin/accounting';
 
-type Tab = 'submitted' | 'flagged' | 'credit' | 'journal' | 'special' | 'waivers';
+type AdminPayment = components['schemas']['AdminPaymentDto'];
+
+type Tab = 'submitted' | 'flagged' | 'all' | 'credit' | 'journal' | 'special' | 'waivers';
 
 const JOURNAL_ACCOUNTS = ['BANK', 'ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE', 'MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'MANUAL'] as const;
 const NEEDS_FLAT = new Set(['ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE']);
 const label = (k: string) => k.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
 const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
-  const list = useLoad(async () => (await api.get<(Payment & { aptCode?: string })[]>(`${base}/payments/flagged`)).data);
+  const list = useLoad(async () => (await api.get<AdminPayment[]>(`${base}/payments/flagged`)).data);
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
@@ -53,7 +56,7 @@ const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
       </p>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {!list.data?.length ? <Empty>No flagged payments.</Empty> : (
-        <Table head={<><Th>Date</Th><Th>Flat</Th><Th right>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Note</Th>{write && <Th />}</>}>
+        <Table head={<><Th>Date</Th><Th>Flat</Th><Th right>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Entered by</Th><Th>Confirmed by</Th><Th>Note</Th>{write && <Th />}</>}>
           {list.data.map((p) => (
             <tr key={p.id}>
               <Td>{p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-IN') : '-'}</Td>
@@ -61,12 +64,14 @@ const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
               <Td right>{rupees(p.amountPaise)}</Td>
               <Td>{p.paymentMethod ?? '-'}</Td>
               <Td mono>{p.referenceId ?? '-'}</Td>
+              <Td><EnteredBy payment={p} /></Td>
+              <Td><ConfirmedBy payment={p} /></Td>
               <Td>{p.notes ?? ''}</Td>
               {write && (
                 <Td right>
                   <div className="flex gap-2 justify-end">
-                    <Button size="sm" isLoading={busy === p.id} onClick={() => confirm(p.id)}>Confirm</Button>
-                    <Button size="sm" variant="danger" disabled={!!busy} onClick={() => setRejecting(p.id)}>Reject</Button>
+                    <Button size="sm" isLoading={busy === p.id} onClick={() => confirm(p.id!)}>Confirm</Button>
+                    <Button size="sm" variant="danger" disabled={!!busy} onClick={() => setRejecting(p.id!)}>Reject</Button>
                   </div>
                 </Td>
               )}
@@ -88,6 +93,29 @@ const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
         }}
       />
     </>
+  );
+};
+
+/** V3: every payment, read only, with who entered it and who confirmed or rejected it. */
+const AllPayments: React.FC = () => {
+  const list = useLoad(async () => (await api.get<AdminPayment[]>(`${base}/payments`)).data);
+  if (list.loading) return <Loading />;
+  if (list.error) return <Alert>{list.error}</Alert>;
+  return !list.data?.length ? <Empty>No payments yet.</Empty> : (
+    <Table head={<><Th>Date</Th><Th>Flat</Th><Th right>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Status</Th><Th>Entered by</Th><Th>Confirmed by</Th></>}>
+      {list.data.map((p) => (
+        <tr key={p.id}>
+          <Td>{p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-IN') : '-'}</Td>
+          <Td>{p.aptCode ?? '-'}</Td>
+          <Td right>{rupees(p.amountPaise)}</Td>
+          <Td>{p.paymentMethod ? label(p.paymentMethod) : '-'}</Td>
+          <Td mono>{p.referenceId ?? '-'}</Td>
+          <Td>{p.status === 'FAILED' ? 'Rejected' : label(p.status ?? '-')}</Td>
+          <Td><EnteredBy payment={p} /></Td>
+          <Td><ConfirmedBy payment={p} /></Td>
+        </tr>
+      ))}
+    </Table>
   );
 };
 
@@ -324,7 +352,7 @@ export const MoneyDesk: React.FC = () => {
   const [params] = useSearchParams();
   const submitted = useLoad(async () => (await api.get<SubmittedPayment[]>(`${base}/payments/submitted`)).data);
   const count = submitted.data?.length ?? 0;
-  const tabs: [Tab, string][] = [['submitted', count ? `To confirm (${count})` : 'To confirm'], ['flagged', 'Flagged payments']];
+  const tabs: [Tab, string][] = [['submitted', count ? `To confirm (${count})` : 'To confirm'], ['flagged', 'Flagged payments'], ['all', 'All payments']];
   if (canSeeCredit(role)) tabs.push(['credit', 'Credit & refunds']);
   tabs.push(['journal', 'Manual journal']);
   if (write) tabs.push(['special', 'Special charge']);
@@ -338,6 +366,7 @@ export const MoneyDesk: React.FC = () => {
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       {tab === 'submitted' && <ToConfirm list={submitted} write={write} onAction={() => setTab('submitted')} />}
       {tab === 'flagged' && <Flagged write={write} />}
+      {tab === 'all' && <AllPayments />}
       {tab === 'credit' && <Credit write={write} />}
       {tab === 'journal' && <Journal write={write} />}
       {tab === 'special' && write && <SpecialCharge />}

@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.accounting.dto.PaymentActor;
 import com.apartmentledger.accounting.dto.SubmitPaymentRequest;
 import com.apartmentledger.accounting.dto.SubmittedPaymentDto;
 import com.apartmentledger.accounting.entity.Bill;
@@ -9,7 +10,6 @@ import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.repository.PaymentSubmissionRepository;
 import com.apartmentledger.auth.entity.Admin;
-import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.AdminRepository;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.AppTime;
@@ -70,6 +70,7 @@ public class SubmittedPaymentService {
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
 
     private final PaymentSubmissionRepository submissionRepository;
+    private final PaymentAuditTrail auditTrail;
     private final PaymentRepository paymentRepository;
     private final BillRepository billRepository;
     private final ResidentRepository residentRepository;
@@ -242,22 +243,22 @@ public class SubmittedPaymentService {
     public List<SubmittedPaymentDto> list(UUID societyId) {
         List<PaymentSubmission> submissions =
                 submissionRepository.findBySocietyIdAndStatusOrderBySubmittedAtAsc(societyId, SUBMITTED);
-        Map<UUID, List<Payment>> parts = paymentRepository
-                .findBySubmissionIdIn(submissions.stream().map(PaymentSubmission::getId).toList())
-                .stream().collect(Collectors.groupingBy(Payment::getSubmissionId));
+        List<Payment> payments = paymentRepository
+                .findBySubmissionIdIn(submissions.stream().map(PaymentSubmission::getId).toList());
+        Map<UUID, List<Payment>> parts = payments.stream().collect(Collectors.groupingBy(Payment::getSubmissionId));
         Map<UUID, Bill> bills = billRepository
-                .findAllById(parts.values().stream().flatMap(List::stream).map(Payment::getBillId).distinct().toList())
+                .findAllById(payments.stream().map(Payment::getBillId).distinct().toList())
                 .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
-        Map<UUID, String> names = residentRepository
-                .findAllById(submissions.stream().map(PaymentSubmission::getSubmittedBy).distinct().toList())
-                .stream().collect(Collectors.toMap(Resident::getId, Resident::getFullName));
-        return submissions.stream()
-                .map(s -> toDto(s, parts.get(s.getId()), bills, names.get(s.getSubmittedBy()))).toList();
+        PaymentAuditTrail.Trail trail = auditTrail.of(payments);
+        return submissions.stream().map(s -> {
+            List<Payment> own = parts.get(s.getId());
+            return toDto(s, own, bills, trail.enteredBy(own.get(0)));
+        }).toList();
     }
 
     /** Bills by month, oldest first, as a person would list them. */
     private static SubmittedPaymentDto toDto(PaymentSubmission s, List<Payment> parts, Map<UUID, Bill> bills,
-                                             String residentName) {
+                                             PaymentActor enteredBy) {
         List<SubmittedPaymentDto.BillShare> allocations = parts.stream().map(p -> {
             Bill bill = bills.get(p.getBillId());
             return new SubmittedPaymentDto.BillShare(p.getId(), p.getBillId(), p.getAptCode(), bill.getBillingMonth(),
@@ -266,8 +267,8 @@ public class SubmittedPaymentService {
                 .thenComparing(SubmittedPaymentDto.BillShare::billId)).toList();
         SubmittedPaymentDto.BillShare first = allocations.get(0);
         return new SubmittedPaymentDto(s.getId(), s.getStatus(), first.billId(), s.getFlatId(), first.aptCode(),
-                residentName, s.getTotalPaise(), s.getPaymentMethod(), s.getUtr(), s.getPaymentDate(),
-                s.getSubmittedAt(), s.getNote(), allocations);
+                enteredBy == null ? null : enteredBy.name(), s.getTotalPaise(), s.getPaymentMethod(), s.getUtr(), s.getPaymentDate(),
+                s.getSubmittedAt(), s.getNote(), allocations, enteredBy, null);
     }
 
     /**

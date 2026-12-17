@@ -9,7 +9,7 @@ import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_repository.dart';
-import '../../resident/dues/dues_screen.dart' show DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
+import '../../resident/dues/dues_screen.dart' show dateTimeLabel, DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
 import '../../resident/dues/utr_payment.dart' show maxPaymentNote;
 import '../admin_dashboard_repository.dart';
 import 'billing_repository.dart';
@@ -282,6 +282,15 @@ class _PaymentsTab extends ConsumerWidget {
   }
 }
 
+/// V3: "Entered by Asha Rao (Accountant), 5 Dec 2026, 3:00 PM". Says so when nobody was stored.
+String actorLine(String step, PaymentActor? by) {
+  if (by == null) return '$step by: not recorded';
+  final role = by.role?.replaceAll('_', ' ').toLowerCase();
+  return '$step by ${by.name}'
+      '${role == null || role.isEmpty ? '' : ' (${role[0].toUpperCase()}${role.substring(1)})'}'
+      '${by.at == null ? '' : ', ${dateTimeLabel(by.at!)}'}';
+}
+
 /// A payment a resident submitted with a UTR. Long-press the UTR to copy it.
 class SubmittedPaymentTile extends StatelessWidget {
   const SubmittedPaymentTile({super.key, required this.payment, required this.canWrite});
@@ -318,6 +327,7 @@ class SubmittedPaymentTile extends StatelessWidget {
             child: Padding(padding: const EdgeInsets.symmetric(vertical: 4), child: Text('UTR $utr')),
           ),
         if (p.notes != null && p.notes!.isNotEmpty) Text('Note: ${p.notes}'),
+        Text(actorLine('Entered', p.enteredBy)),
       ],
     );
   }
@@ -341,6 +351,7 @@ class FlaggedPaymentTile extends StatelessWidget {
       details: [
         Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'
             '${p.referenceId != null ? ' · Ref ${p.referenceId}' : ''}'),
+        Text(actorLine('Entered', p.enteredBy)),
       ],
     );
   }
@@ -457,7 +468,12 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
     return Card(
       child: ListTile(
         title: Text('${p.aptCode ?? 'Flat'} · ${formatPaise(p.amountPaise)}'),
-        subtitle: Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'),
+        subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod ?? '-'}'),
+          Text(actorLine('Entered', p.enteredBy)),
+          if (p.status == 'CONFIRMED') Text(actorLine('Confirmed', p.confirmedBy)),
+          if (p.isRejected) Text(actorLine('Rejected', p.rejectedBy)),
+        ]),
         trailing: p.hasReceipt
             ? TextButton(onPressed: _busy ? null : _receipt, child: Text(_busy ? '…' : 'Receipt'))
             : StatusChip(p.status),

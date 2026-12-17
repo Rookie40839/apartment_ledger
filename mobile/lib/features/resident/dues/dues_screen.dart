@@ -25,6 +25,8 @@ String dateLabel(String? iso) {
   return d == null ? '-' : DateFormat('d MMM y').format(d.toLocal());
 }
 
+String dateTimeLabel(DateTime at) => DateFormat('d MMM y, h:mm a').format(at.toLocal());
+
 class StatusChip extends StatelessWidget {
   const StatusChip(this.status, {super.key});
   final String status;

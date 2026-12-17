@@ -191,6 +191,8 @@ class _PaymentTileState extends ConsumerState<_PaymentTile> {
         title: AmountText(p.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
         subtitle: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text([dateLabel(p.paymentDate), p.paymentMethod ?? '-', if (p.referenceId != null) p.referenceId!].join(' · ')),
+          if (p.hasReceipt && p.reviewedAt != null)
+            Text('Confirmed by your committee, ${dateTimeLabel(p.reviewedAt!)}'),
           if (p.isRejected) ...[
             Text('Rejected: ${p.rejectionReason}', style: const TextStyle(color: AppColors.danger)),
             if (widget.onSubmitAgain != null)

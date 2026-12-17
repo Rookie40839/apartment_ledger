@@ -101,7 +101,8 @@ public class ReportPdfService {
 
     public byte[] collections(String societyName, String scope, List<CollectionReportResponse> rows) {
         return render("Collection report", societyName, scope, document -> {
-            PdfPTable table = table(new float[]{3, 3, 2, 3, 3}, "Flat", "Collected", "Payments", "Last payment", "Flagged");
+            PdfPTable table = table(new float[]{2, 3, 2, 3, 3, 4, 4}, "Flat", "Collected", "Payments", "Last payment", "Flagged",
+                    "Entered by", "Confirmed by");
             long total = 0;
             long flagged = 0;
             int count = 0;
@@ -114,6 +115,8 @@ public class ReportPdfService {
                 text(table, String.valueOf(payments), BODY);
                 text(table, IndianFormat.date(row.getLastPaymentDate()), BODY);
                 money(table, flaggedRow, BODY);
+                text(table, String.join(", ", row.getEnteredBy()), BODY);
+                text(table, String.join(", ", row.getConfirmedBy()), BODY);
                 total += collected;
                 flagged += flaggedRow;
                 count += payments;
@@ -123,6 +126,7 @@ public class ReportPdfService {
             text(table, String.valueOf(count), BOLD);
             blank(table, 1);
             money(table, flagged, BOLD);
+            blank(table, 2);
             document.add(table);
         });
     }

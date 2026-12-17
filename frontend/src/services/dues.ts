@@ -31,6 +31,8 @@ export interface Payment {
   submittedAt?: string | null;
   /** Why the committee rejected it. */
   reviewNote?: string | null;
+  /** When the committee confirmed or rejected it. Residents are not told who did. */
+  reviewedAt?: string | null;
 }
 
 export interface LedgerEntry {
@@ -60,6 +62,12 @@ export const dues = {
 
 export const rupees = (paise: number | null | undefined) =>
   `₹${((paise ?? 0) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** "Confirmed by your committee, 5/12/26, 3:00 pm"; empty for anything the committee did not confirm. */
+export const committeeConfirmed = (p: Pick<Payment, 'status' | 'reviewedAt'>) =>
+  p.status === 'CONFIRMED' && p.reviewedAt
+    ? `Confirmed by your committee, ${new Date(p.reviewedAt).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' })}`
+    : '';
 
 export const monthLabel = (isoDate: string) =>
   new Date(isoDate).toLocaleDateString('en-IN', { year: 'numeric', month: 'short' });

@@ -103,6 +103,9 @@ public class PaymentService {
             return payment;
         }
 
+        // Recorded and confirmed in one step, by the same person.
+        payment.setReviewedBy(adminId);
+        payment.setReviewedAt(ZonedDateTime.now());
         return applyOfflinePayment(bill, payment, adminId);
     }
 

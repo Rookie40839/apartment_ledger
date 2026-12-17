@@ -35,6 +35,9 @@ class ReportCorrectnessTest {
     @Mock private BillRepository billRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private LedgerEntryRepository ledgerEntryRepository;
+    @Mock private com.apartmentledger.auth.repository.AdminRepository adminRepository;
+    @Mock private com.apartmentledger.auth.repository.ResidentRepository residentRepository;
+    @org.mockito.InjectMocks private PaymentAuditTrail auditTrail;
 
     private final UUID societyId = UUID.randomUUID();
 
@@ -48,7 +51,7 @@ class ReportCorrectnessTest {
                 payment(flatId, 50_000L, "FAILED", LocalDate.of(2026, 11, 7)),
                 payment(flaggedOnlyFlat, 20_000L, "FLAGGED", LocalDate.of(2026, 11, 8))));
 
-        List<CollectionReportResponse> rows = new ReportService(billRepository, paymentRepository, null, null, null)
+        List<CollectionReportResponse> rows = new ReportService(billRepository, paymentRepository, auditTrail, null, null, null)
                 .getCollectionReport(societyId);
 
         CollectionReportResponse row = rows.stream().filter(r -> r.getFlatId().equals(flatId)).findFirst().orElseThrow();
@@ -74,7 +77,7 @@ class ReportCorrectnessTest {
                 bill(notDueFlat, today.plusDays(1), 500_000L, 0L),        // due tomorrow
                 bill(notDueFlat, today, 500_000L, 0L)));                  // due today, not yet late
 
-        List<DefaulterReportResponse> rows = new ReportService(billRepository, paymentRepository, null, null, null)
+        List<DefaulterReportResponse> rows = new ReportService(billRepository, paymentRepository, auditTrail, null, null, null)
                 .getDefaultersReport(societyId);
 
         assertEquals(1, rows.size());
