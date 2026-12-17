@@ -2645,6 +2645,12 @@ export interface components {
             /** Format: int64 */
             amountPaise?: number;
         };
+        PaymentActor: {
+            name?: string;
+            role?: string;
+            /** Format: date-time */
+            at?: string;
+        };
         SubmittedPaymentDto: {
             /** Format: uuid */
             id?: string;
@@ -2665,6 +2671,8 @@ export interface components {
             submittedAt?: string;
             notes?: string;
             allocations?: components["schemas"]["BillShare"][];
+            enteredBy?: components["schemas"]["PaymentActor"];
+            confirmedBy?: components["schemas"]["PaymentActor"];
         };
         RejectRequest: {
             reason?: string;
@@ -2721,8 +2729,8 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
             removed?: boolean;
-            closed?: boolean;
             pinned?: boolean;
+            closed?: boolean;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -2779,8 +2787,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            urgent?: boolean;
             archived?: boolean;
+            urgent?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -3501,6 +3509,8 @@ export interface components {
             paymentsCount?: number;
             /** Format: date */
             lastPaymentDate?: string;
+            enteredBy?: string[];
+            confirmedBy?: string[];
         };
         BalanceSheetResponse: {
             /** Format: int64 */
@@ -3519,6 +3529,33 @@ export interface components {
             liabilitiesPaise?: {
                 [key: string]: number;
             };
+        };
+        AdminPaymentDto: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            billId?: string;
+            /** Format: uuid */
+            flatId?: string;
+            aptCode?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+            paymentMethod?: string;
+            /** Format: date */
+            paymentDate?: string;
+            referenceId?: string;
+            status?: string;
+            notes?: string;
+            /** Format: uuid */
+            submissionId?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            reviewNote?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            enteredBy?: components["schemas"]["PaymentActor"];
+            confirmedBy?: components["schemas"]["PaymentActor"];
+            rejectedBy?: components["schemas"]["PaymentActor"];
         };
         TrialBalanceResponse: {
             /** Format: uuid */
@@ -6995,7 +7032,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment"][];
+                    "application/json": components["schemas"]["AdminPaymentDto"][];
                 };
             };
         };
@@ -7058,7 +7095,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment"][];
+                    "application/json": components["schemas"]["AdminPaymentDto"][];
                 };
             };
         };

@@ -4,6 +4,7 @@ import type { useLoad } from '../hooks/useLoad';
 import api from '../services/api';
 import { monthLabel, rupees } from '../services/dues';
 import { apiMessage, apiStatus } from '../services/errors';
+import { ConfirmedBy, EnteredBy } from './PaymentActors';
 import { Button } from './ui/Button';
 import { CopyButton } from './ui/CopyButton';
 import { Alert, Empty, Loading, ReasonDialog, Table, Td, Th } from './ui/Kit';
@@ -14,7 +15,6 @@ const base = '/admin/accounting/payments';
 const MAX_NOTE = 500;
 
 const day = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN') : '-');
-const moment = (iso?: string | null) => (iso ? new Date(iso).toLocaleString('en-IN', { dateStyle: 'short', timeStyle: 'short' }) : '-');
 
 /** W2: payments residents submitted with a UTR. Nothing reaches the bill or ledger until one is confirmed here. */
 export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPayment[]>>; write: boolean; onAction: () => void }> = ({
@@ -58,11 +58,10 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
       </p>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {list.error ? <Alert>{list.error}</Alert> : !list.data ? <Loading /> : !list.data.length ? <Empty>Nothing to confirm.</Empty> : (
-        <Table head={<><Th>Flat</Th><Th>Resident</Th><Th>Bills</Th><Th right>Amount</Th><Th>Method</Th><Th>UTR</Th><Th>Paid on</Th><Th>Submitted</Th><Th>Note</Th>{write && <Th />}</>}>
+        <Table head={<><Th>Flat</Th><Th>Bills</Th><Th right>Amount</Th><Th>Method</Th><Th>UTR</Th><Th>Paid on</Th><Th>Entered by</Th><Th>Confirmed by</Th><Th>Note</Th>{write && <Th />}</>}>
           {list.data.map((p) => (
             <tr key={p.id}>
               <Td>{p.aptCode ?? '-'}</Td>
-              <Td>{p.residentName ?? '-'}</Td>
               <Td>
                 <ul className="space-y-1">
                   {p.allocations?.map((a) => (
@@ -82,7 +81,8 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
                 </span>
               </Td>
               <Td>{day(p.paymentDate)}</Td>
-              <Td>{moment(p.submittedAt)}</Td>
+              <Td><EnteredBy payment={p} /></Td>
+              <Td><ConfirmedBy payment={p} /></Td>
               <Td className="max-w-48 break-words">{p.notes ?? ''}</Td>
               {write && (
                 <Td right>

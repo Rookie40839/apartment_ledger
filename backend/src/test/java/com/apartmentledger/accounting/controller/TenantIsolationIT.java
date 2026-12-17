@@ -39,6 +39,9 @@ public class TenantIsolationIT {
     private com.apartmentledger.accounting.service.SubmittedPaymentService submittedPaymentService;
 
     @MockBean
+    private com.apartmentledger.accounting.service.PaymentAuditTrail paymentAuditTrail;
+
+    @MockBean
     private BillingService billingService;
     @MockBean
     private PaymentService paymentService;

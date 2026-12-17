@@ -28,7 +28,7 @@ class PaymentSubmissionsMigrationIT extends PostgresRedisIT {
     void anEmptyDatabaseMigrates() throws Exception {
         String url = freshDatabase();
         flyway(url, BEFORE).migrate();
-        flyway(url, null).migrate();
+        flyway(url, "37").migrate();
         assertEquals(0, count(url, "SELECT count(*) FROM payment_submissions"));
     }
 
@@ -49,7 +49,7 @@ class PaymentSubmissionsMigrationIT extends PostgresRedisIT {
                     + "', 'MIG001', 400, 'CASH', DATE '2026-01-05', 'CASH 1', 'CONFIRMED', '" + admin + "')");
         }
 
-        flyway(url, null).migrate();
+        flyway(url, "37").migrate();
 
         assertEquals(3, count(url, "SELECT count(*) FROM payment_submissions"));
         for (UUID id : new UUID[] {waiting, confirmed, rejected}) {
@@ -66,6 +66,34 @@ class PaymentSubmissionsMigrationIT extends PostgresRedisIT {
                     + " utr_normalized, payment_method, payment_date, total_paise, submitted_by) VALUES ('" + society + "', '"
                     + flat + "', 'x', 'BBB111111111', 'UPI', DATE '2026-01-05', 1, '" + resident + "')"));
         }
+    }
+
+    /** V38: whoever recorded an old offline payment confirmed it, except where that is not known to be true. */
+    @Test
+    void oldOfflinePaymentsGetTheirReviewer() throws Exception {
+        String url = freshDatabase();
+        flyway(url, "37").migrate();
+        UUID cash;
+        try (Connection c = connect(url); Statement s = c.createStatement()) {
+            seed(s);
+            cash = offline(s, "CASH", "CONFIRMED", null);
+            offline(s, "CASH", "FLAGGED", null);
+            offline(s, "CASH", "CONFIRMED", "[FLAGGED as possible duplicate] [Confirmed after review]");
+            offline(s, "ADVANCE", "CONFIRMED", "Applied from advance balance");
+        }
+        flyway(url, "38").migrate();
+        assertEquals(1, count(url, "SELECT count(*) FROM payments WHERE reviewed_by IS NOT NULL OR reviewed_at IS NOT NULL"));
+        assertEquals(1, count(url, "SELECT count(*) FROM payments WHERE id = '" + cash
+                + "' AND reviewed_by = recorded_by AND reviewed_at = created_at"));
+    }
+
+    private UUID offline(Statement s, String method, String status, String notes) throws SQLException {
+        UUID id = UUID.randomUUID();
+        s.execute("INSERT INTO payments (id, society_id, bill_id, flat_id, apt_code, amount_paise, payment_method,"
+                + " payment_date, status, recorded_by, notes) VALUES ('" + id + "', '" + society + "', '" + bill + "', '" + flat
+                + "', 'MIG001', 100, '" + method + "', DATE '2026-01-05', '" + status + "', '" + admin + "', "
+                + (notes == null ? "NULL" : "'" + notes + "'") + ")");
+        return id;
     }
 
     private UUID submitted(Statement s, String status, String utr, int paise) throws SQLException {

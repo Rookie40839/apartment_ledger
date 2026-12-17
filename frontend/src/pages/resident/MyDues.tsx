@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { PaySeveralBills } from '../../components/PaySeveralBills';
 import { Button } from '../../components/ui/Button';
 import { Alert } from '../../components/ui/Kit';
-import { dues, monthLabel, rupees, saveBlob, type Bill, type LedgerEntry, type Payment } from '../../services/dues';
+import { committeeConfirmed, dues, monthLabel, rupees, saveBlob, type Bill, type LedgerEntry, type Payment } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { billsToPay, billSubmission, isPayable, outstandingPaise } from '../../services/utrPayment';
 
@@ -201,6 +201,7 @@ export const MyDues: React.FC = () => {
                       <td className="py-3">
                         <StatusPill status={p.status} />
                         {p.status === 'FAILED' && p.reviewNote && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {p.reviewNote}</p>}
+                        {committeeConfirmed(p) && <p className="text-xs text-[var(--color-neutral-600)] mt-1">{committeeConfirmed(p)}</p>}
                       </td>
                       <td className="py-3 text-right">
                         {p.status === 'CONFIRMED' && (

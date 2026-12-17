@@ -37,6 +37,7 @@ class SubmittedPayment {
     this.utr,
     this.paymentDate,
     this.notes,
+    this.enteredBy,
   });
 
   final String id;
@@ -48,6 +49,7 @@ class SubmittedPayment {
   final String? utr;
   final String? paymentDate;
   final String? notes;
+  final PaymentActor? enteredBy;
 
   factory SubmittedPayment.fromJson(Map<String, dynamic> j) => SubmittedPayment(
         id: jsonStr(j, 'id'),
@@ -61,6 +63,7 @@ class SubmittedPayment {
         utr: jsonStrOrNull(j, 'utr'),
         paymentDate: jsonStrOrNull(j, 'paymentDate'),
         notes: jsonStrOrNull(j, 'notes'),
+        enteredBy: PaymentActor.fromJson(j['enteredBy']),
       );
 }
 
