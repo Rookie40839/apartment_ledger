@@ -72,9 +72,12 @@ public class LateFeeService {
         }
     }
 
-    /** Zero when the society charges no late fee. */
+    /** Zero when the society charges no late fee, or the bill was due before late fees started. */
     private static long feeFor(Bill bill, BillingConfig config) {
         if (config == null || config.getLateFeeValuePaise() == null || config.getLateFeeValuePaise() <= 0) {
+            return 0;
+        }
+        if (config.getLateFeeEffectiveFrom() != null && bill.getDueDate().isBefore(config.getLateFeeEffectiveFrom())) {
             return 0;
         }
         if ("FLAT".equals(config.getLateFeeType())) {

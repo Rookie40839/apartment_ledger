@@ -4,6 +4,7 @@ import com.apartmentledger.accounting.dto.PaymentDetailsRequest;
 import com.apartmentledger.accounting.dto.PaymentDetailsResponse;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
+import com.apartmentledger.accounting.service.BillingConfigService;
 import com.apartmentledger.accounting.service.PaymentDetailsService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
@@ -24,6 +25,7 @@ import com.apartmentledger.config.security.SecurityUtils;
 public class AdminSettingsController {
 
     private final BillingConfigRepository billingConfigRepository;
+    private final BillingConfigService billingConfigService;
     private final PaymentDetailsService paymentDetailsService;
 
     /** B2: where residents pay. Every staff role can read it; only SUPER_ADMIN and ADMIN can change it. */
@@ -73,19 +75,7 @@ public class AdminSettingsController {
             SecurityUtils.validateSocietyAccess(principal, societyId);
         }
         SecurityUtils.validateSocietyAccess(principal, config.getSocietyId());
-        // NEVER trust config.getSocietyId() from the client — a caller could otherwise
-        // overwrite another society's late fee / due date configuration.
-        config.setSocietyId(principal.societyId());
-        Optional<BillingConfig> existing = billingConfigRepository.findBySocietyId(principal.societyId());
-        if (existing.isPresent()) {
-            BillingConfig c = existing.get();
-            c.setDefaultMaintenancePaise(config.getDefaultMaintenancePaise());
-            c.setDueDayOfMonth(config.getDueDayOfMonth());
-            c.setLateFeeType(config.getLateFeeType());
-            c.setLateFeeValuePaise(config.getLateFeeValuePaise());
-            c.setLateFeeEffectiveFrom(config.getLateFeeEffectiveFrom());
-            return ResponseEntity.ok(billingConfigRepository.save(c));
-        }
-        return ResponseEntity.ok(billingConfigRepository.save(config));
+        // The society is always the caller's: config.getSocietyId() from the client is never used to save.
+        return ResponseEntity.ok(billingConfigService.save(principal.societyId(), config));
     }
 }

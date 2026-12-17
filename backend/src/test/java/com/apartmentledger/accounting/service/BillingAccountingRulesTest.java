@@ -375,6 +375,28 @@ class BillingAccountingRulesTest {
         assertEquals(510_000L, bill.getTotalPaise());
     }
 
+    /** W1: turning late fees on must not charge bills from before. */
+    @Test
+    void billsDueBeforeTheStartDateGetNoLateFee() {
+        config.setLateFeeEffectiveFrom(DUE);
+        Bill before = billDue(DUE.minusDays(1), 0L, "PENDING");
+        Bill onTheDay = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        assertEquals("OVERDUE", before.getStatus());
+        assertEquals(0, lateFeeCredits(before));
+        assertEquals(1, lateFeeCredits(onTheDay));
+    }
+
+    /** W1: 2.5% is stored as 250 basis points. */
+    @Test
+    void aPercentageLateFeeIsInBasisPoints() {
+        config.setLateFeeType("PERCENTAGE");
+        config.setLateFeeValuePaise(250L);
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        assertEquals(12_500L, bill.getLateFeePaise());
+    }
+
     @Test
     void recentWaiverAlone_blocksLateFee() {
         Bill bill = generateOverdueBill();

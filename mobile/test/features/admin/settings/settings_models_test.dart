@@ -107,6 +107,8 @@ void main() {
 
     test('percentage is stored as basis points and capped at 100%', () {
       expect(check(type: 'PERCENTAGE', fee: '1.5').settings!.lateFeeValue, 150);
+      expect(check(type: 'PERCENTAGE', fee: '2.5').settings!.lateFeeValue, 250);
+      expect(hundredthsText(250), '2.50');
       expect(check(type: 'PERCENTAGE', fee: '100').settings!.lateFeeValue, 10000);
       expect(check(type: 'PERCENTAGE', fee: '100.01').error, contains('100%'));
       expect(check(type: 'PERCENTAGE', fee: '1.555').error, contains('percentage'));
