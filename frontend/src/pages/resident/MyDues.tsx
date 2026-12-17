@@ -1,9 +1,11 @@
 import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { PaySeveralBills } from '../../components/PaySeveralBills';
 import { Button } from '../../components/ui/Button';
+import { Alert } from '../../components/ui/Kit';
 import { dues, monthLabel, rupees, saveBlob, type Bill, type LedgerEntry, type Payment } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
-import { billSubmission, isPayable, outstandingPaise } from '../../services/utrPayment';
+import { billsToPay, billSubmission, isPayable, outstandingPaise } from '../../services/utrPayment';
 
 type Tab = 'bills' | 'payments' | 'statement';
 
@@ -34,6 +36,8 @@ export const MyDues: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
+  const [payingSeveral, setPayingSeveral] = useState(false);
+  const [justSubmitted, setJustSubmitted] = useState(false);
 
   const load = useCallback(async () => {
     setError('');
@@ -71,6 +75,14 @@ export const MyDues: React.FC = () => {
     }
   };
 
+  const toPay = billsToPay(bills, payments ?? []);
+
+  const submittedSeveral = async () => {
+    setPayingSeveral(false);
+    setJustSubmitted(true);
+    await load();
+  };
+
   const totalDue = bills.filter(isPayable).reduce((sum, b) => sum + outstandingPaise(b), 0);
 
   const tabClass = (t: Tab) =>
@@ -105,6 +117,16 @@ export const MyDues: React.FC = () => {
           <button className={tabClass('payments')} onClick={() => setTab('payments')}>Payments</button>
           <button className={tabClass('statement')} onClick={() => setTab('statement')}>Statement</button>
         </div>
+
+        {tab === 'bills' && justSubmitted && <Alert kind="success">Submitted. Your committee will confirm it.</Alert>}
+        {tab === 'bills' && !payingSeveral && toPay.length > 1 && (
+          <Button size="sm" variant="secondary" onClick={() => { setJustSubmitted(false); setPayingSeveral(true); }}>
+            Pay several bills
+          </Button>
+        )}
+        {tab === 'bills' && payingSeveral && (
+          <PaySeveralBills bills={toPay} onSubmitted={submittedSeveral} onCancel={() => setPayingSeveral(false)} />
+        )}
 
         {tab === 'bills' &&
           (loading ? (

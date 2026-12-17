@@ -12,6 +12,7 @@ import '../../../shared/eyebrow_label.dart';
 import '../../../shared/filter_chips.dart';
 import '../../../shared/page_header.dart';
 import 'dues_repository.dart';
+import 'pay_several_screen.dart';
 import 'utr_payment.dart';
 
 String monthLabel(String isoDate) {
@@ -75,6 +76,15 @@ class DuesScreen extends ConsumerStatefulWidget {
 class _DuesScreenState extends ConsumerState<DuesScreen> {
   DuesFilter _filter = DuesFilter.all;
 
+  Future<void> _paySeveral(List<BillToPay> bills) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final sent =
+        await Navigator.of(context).push<bool>(MaterialPageRoute(builder: (_) => PaySeveralScreen(bills: bills)));
+    if (sent == true) {
+      messenger.showSnackBar(const SnackBar(content: Text('Submitted. Your committee will confirm it.')));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final value = ref.watch(billsProvider);
@@ -86,6 +96,7 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
           final credit = ref.watch(advanceBalanceProvider).valueOrNull ?? 0;
           final payments = ref.watch(paymentsProvider).valueOrNull ?? const <Payment>[];
           final outstanding = bills.where((b) => b.isPayable).fold<int>(0, (sum, b) => sum + b.outstandingPaise);
+          final toPay = billsToPay(bills, payments);
           final shown = bills.where((b) => duesFilterMatches(b, _filter, DateTime.now())).toList();
           return RefreshIndicator(
             onRefresh: () async {
@@ -118,6 +129,10 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
                   ),
                 ),
                 if (credit > 0) AdvanceCreditCard(balancePaise: credit),
+                if (toPay.length > 1) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton(onPressed: () => _paySeveral(toPay), child: const Text('Pay several bills')),
+                ],
                 const SizedBox(height: 12),
                 FilterChips<DuesFilter>(
                   options: const [

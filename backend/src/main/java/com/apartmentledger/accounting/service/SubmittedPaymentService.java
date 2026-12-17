@@ -4,8 +4,10 @@ import com.apartmentledger.accounting.dto.SubmitPaymentRequest;
 import com.apartmentledger.accounting.dto.SubmittedPaymentDto;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
+import com.apartmentledger.accounting.entity.PaymentSubmission;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
+import com.apartmentledger.accounting.repository.PaymentSubmissionRepository;
 import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.AdminRepository;
@@ -19,9 +21,13 @@ import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.operations.service.NotificationService;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
 import java.util.function.Function;
@@ -34,8 +40,14 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 /**
- * B2: a resident pays the society's own UPI ID or bank account and submits the UTR. The payment
- * waits as SUBMITTED, with nothing on the bill or the ledger, until the committee confirms it.
+ * B2: a resident pays the society's own UPI ID or bank account and submits the UTR. It waits as
+ * SUBMITTED, with nothing on the bill or the ledger, until the committee confirms it.
+ *
+ * <p>V2: one transfer may pay several bills of the flat. It is one {@link PaymentSubmission} with one
+ * {@link Payment} per bill, submitted, confirmed and rejected together.
+ *
+ * <p>Locks: the submission first, then its bills in ascending id order, so two requests that touch
+ * the same bills cannot end up waiting for each other.
  */
 @Slf4j
 @Service
@@ -43,7 +55,10 @@ import org.springframework.transaction.annotation.Transactional;
 public class SubmittedPaymentService {
 
     public static final String SUBMITTED = "SUBMITTED";
+    /** A submission in one of these holds its UTR. A rejected one gives it back. */
+    static final List<String> ACTIVE = List.of(SUBMITTED, "CONFIRMED");
     static final int MAX_PENDING_PER_BILL = 3;
+    static final int MAX_BILLS = 12;
     static final int MAX_NOTE = 500;
     /** A resident may have paid a little before the bill's month began. */
     static final int MAX_DAYS_BEFORE_PERIOD = 31;
@@ -52,7 +67,9 @@ public class SubmittedPaymentService {
     private static final Set<String> NOT_PAYABLE = Set.of("PAID", "VOID", "CANCELLED");
     private static final Pattern UTR = Pattern.compile("^[A-Z0-9]{6,30}$");
     private static final List<String> CONFIRMER_ROLES = List.of("SUPER_ADMIN", "ADMIN", "ACCOUNTANT");
+    private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
 
+    private final PaymentSubmissionRepository submissionRepository;
     private final PaymentRepository paymentRepository;
     private final BillRepository billRepository;
     private final ResidentRepository residentRepository;
@@ -76,22 +93,39 @@ public class SubmittedPaymentService {
         return String.format(Locale.ROOT, "%d.%02d", paise / 100, paise % 100);
     }
 
+    /** How an error names one bill of several. */
+    private static String name(Bill bill) {
+        return "the " + MONTH.format(bill.getBillingMonth()) + " bill of " + bill.getAptCode();
+    }
+
     @Auditable(module = "ACCOUNTING", action = "SUBMIT_PAYMENT")
     @Transactional
-    public Payment submit(UUID societyId, UUID flatId, UUID residentId, SubmitPaymentRequest r) {
+    public SubmittedPaymentDto submit(UUID societyId, UUID flatId, UUID residentId, SubmitPaymentRequest r) {
         if (flatId == null) throw new BadRequestException("No flat associated with resident");
-        if (r.billId() == null) throw new BadRequestException("billId is required");
-        // Row lock: submissions and payments for one bill are checked one at a time (count and sum).
-        Bill bill = billRepository.findByIdForUpdate(r.billId())
-                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
-        if (!bill.getSocietyId().equals(societyId) || !bill.getFlatId().equals(flatId)) {
-            throw new ForbiddenException("Bill does not belong to your flat");
+        List<SubmitPaymentRequest.Allocation> requested = r.effectiveAllocations();
+        if (requested.isEmpty() || requested.size() > MAX_BILLS) {
+            throw new BadRequestException("One payment can cover 1 to " + MAX_BILLS + " bills");
+        }
+        if (requested.stream().anyMatch(a -> a == null || a.billId() == null)) {
+            throw new BadRequestException("billId is required");
+        }
+        if (requested.stream().map(SubmitPaymentRequest.Allocation::billId).distinct().count() != requested.size()) {
+            throw new BadRequestException("A bill can be listed only once");
+        }
+        List<SubmitPaymentRequest.Allocation> allocations = requested.stream()
+                .sorted(Comparator.comparing(SubmitPaymentRequest.Allocation::billId)).toList();
+
+        // Row locks: submissions and payments for one bill are checked one at a time (count and sum).
+        List<Bill> bills = new ArrayList<>();
+        for (SubmitPaymentRequest.Allocation a : allocations) {
+            Bill bill = lockBill(a.billId());
+            if (!bill.getSocietyId().equals(societyId) || !bill.getFlatId().equals(flatId)) {
+                throw new ForbiddenException("Bill does not belong to your flat");
+            }
+            bills.add(bill);
         }
         if (!paymentDetailsService.canReceivePayments(societyId)) {
             throw new BadRequestException("Your society has not added payment details yet");
-        }
-        if (!isPayable(bill)) {
-            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + ")");
         }
         if (r.paymentMethod() == null || !METHODS.contains(r.paymentMethod())) {
             throw new BadRequestException("Payment method must be UPI, NEFT, BANK_TRANSFER or CHEQUE");
@@ -100,49 +134,67 @@ public class SubmittedPaymentService {
         if (utr == null || !UTR.matcher(utr).matches()) {
             throw new BadRequestException("The UTR must be 6 to 30 letters and digits");
         }
-        checkDate(r.paymentDate(), bill);
         String note = r.note() == null || r.note().isBlank() ? null : r.note().trim();
         if (note != null && note.length() > MAX_NOTE) {
             throw new BadRequestException("The note must be at most " + MAX_NOTE + " characters");
         }
+        // Covers both kinds: a payment of an active submission, and one the committee recorded.
         if (paymentRepository.utrAlreadyUsed(societyId, utr)) {
             throw new ConflictException(DUPLICATE_UTR);
         }
-        if (paymentRepository.countByBillIdAndStatus(bill.getId(), SUBMITTED) >= MAX_PENDING_PER_BILL) {
-            throw new BadRequestException("This bill already has " + MAX_PENDING_PER_BILL
-                    + " payments waiting for confirmation");
-        }
-        long payable = Math.max(0L, bill.getTotalPaise() - bill.getAmountPaidPaise()
-                - paymentRepository.sumAmountByBillIdAndStatus(bill.getId(), SUBMITTED));
-        if (r.amountPaise() == null || r.amountPaise() <= 0 || r.amountPaise() > payable) {
-            throw new BadRequestException("The amount must be more than 0 and at most Rs. " + rupees(payable)
-                    + " (what the bill owes, less payments waiting for confirmation)");
+        long total = 0;
+        for (int i = 0; i < bills.size(); i++) {
+            checkAllocation(bills.get(i), allocations.get(i).amountPaise(), r.paymentDate());
+            total = Math.addExact(total, allocations.get(i).amountPaise());
         }
 
-        Payment payment = new Payment();
-        payment.setSocietyId(societyId);
-        payment.setBillId(bill.getId());
-        payment.setFlatId(bill.getFlatId());
-        payment.setAptCode(bill.getAptCode());
-        payment.setAmountPaise(r.amountPaise());
-        payment.setPaymentMethod(r.paymentMethod());
-        payment.setPaymentDate(r.paymentDate());
-        payment.setReferenceId(r.utr().trim());
-        payment.setUtrNormalized(utr);
-        payment.setNotes(note);
-        payment.setStatus(SUBMITTED);
-        payment.setSubmittedBy(residentId);
-        payment.setSubmittedAt(ZonedDateTime.now());
-        Payment saved = saveUnlessUtrTaken(payment);
+        PaymentSubmission submission = new PaymentSubmission();
+        submission.setSocietyId(societyId);
+        submission.setFlatId(flatId);
+        submission.setUtr(r.utr().trim());
+        submission.setUtrNormalized(utr);
+        submission.setPaymentMethod(r.paymentMethod());
+        submission.setPaymentDate(r.paymentDate());
+        submission.setTotalPaise(total);
+        submission.setStatus(SUBMITTED);
+        submission.setNote(note);
+        submission.setSubmittedBy(residentId);
+        submission.setSubmittedAt(ZonedDateTime.now());
+        submission = saveUnlessUtrTaken(submission);
 
-        String body = bill.getAptCode() + " submitted Rs. " + rupees(saved.getAmountPaise()) + ", UTR "
-                + saved.getReferenceId() + ". Check it against the bank statement.";
+        List<Payment> payments = new ArrayList<>();
+        for (int i = 0; i < bills.size(); i++) {
+            payments.add(paymentRepository.save(part(submission, bills.get(i), allocations.get(i).amountPaise())));
+        }
+
+        SubmittedPaymentDto dto = toDto(submission, payments,
+                bills.stream().collect(Collectors.toMap(Bill::getId, Function.identity())), null);
+        String body = dto.aptCode() + " submitted Rs. " + rupees(total)
+                + (bills.size() == 1 ? "" : " for " + bills.size() + " bills")
+                + ", UTR " + submission.getUtr() + ". Check it against the bank statement.";
         for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(
                 societyId, "ACTIVE", CONFIRMER_ROLES)) {
             notificationService.sendNotification(societyId, admin.getId(), "ADMIN", "PAYMENT_SUBMITTED",
                     "Payment to confirm", body, "/admin/accounting/payments/submitted", null);
         }
-        return saved;
+        return dto;
+    }
+
+    private void checkAllocation(Bill bill, Long amountPaise, LocalDate date) {
+        if (!isPayable(bill)) {
+            throw new BadRequestException("Bill is not payable (" + name(bill) + ", status: " + bill.getStatus() + ")");
+        }
+        checkDate(date, bill);
+        if (paymentRepository.countByBillIdAndStatus(bill.getId(), SUBMITTED) >= MAX_PENDING_PER_BILL) {
+            throw new BadRequestException("There are already " + MAX_PENDING_PER_BILL
+                    + " payments waiting for confirmation on " + name(bill));
+        }
+        long payable = Math.max(0L, bill.getTotalPaise() - bill.getAmountPaidPaise()
+                - paymentRepository.sumAmountByBillIdAndStatus(bill.getId(), SUBMITTED));
+        if (amountPaise == null || amountPaise <= 0 || amountPaise > payable) {
+            throw new BadRequestException("The amount for " + name(bill) + " must be more than 0 and at most Rs. "
+                    + rupees(payable) + " (what the bill owes, less payments waiting for confirmation)");
+        }
     }
 
     private static void checkDate(LocalDate date, Bill bill) {
@@ -150,16 +202,35 @@ public class SubmittedPaymentService {
         if (date.isAfter(AppTime.today())) throw new BadRequestException("Payment date cannot be in the future");
         LocalDate earliest = bill.getBillingMonth().withDayOfMonth(1).minusDays(MAX_DAYS_BEFORE_PERIOD);
         if (date.isBefore(earliest)) {
-            throw new BadRequestException("Payment date cannot be before " + earliest + " for this bill");
+            throw new BadRequestException("Payment date cannot be before " + earliest + " for " + name(bill));
         }
     }
 
+    private static Payment part(PaymentSubmission s, Bill bill, long amountPaise) {
+        Payment payment = new Payment();
+        payment.setSubmissionId(s.getId());
+        payment.setSocietyId(s.getSocietyId());
+        payment.setBillId(bill.getId());
+        payment.setFlatId(bill.getFlatId());
+        payment.setAptCode(bill.getAptCode());
+        payment.setAmountPaise(amountPaise);
+        payment.setPaymentMethod(s.getPaymentMethod());
+        payment.setPaymentDate(s.getPaymentDate());
+        payment.setReferenceId(s.getUtr());
+        payment.setUtrNormalized(s.getUtrNormalized());
+        payment.setNotes(s.getNote());
+        payment.setStatus(SUBMITTED);
+        payment.setSubmittedBy(s.getSubmittedBy());
+        payment.setSubmittedAt(s.getSubmittedAt());
+        return payment;
+    }
+
     /** Two flats can send the same UTR at once; the unique index stops the second. */
-    private Payment saveUnlessUtrTaken(Payment payment) {
+    private PaymentSubmission saveUnlessUtrTaken(PaymentSubmission submission) {
         try {
-            return paymentRepository.saveAndFlush(payment);
+            return submissionRepository.saveAndFlush(submission);
         } catch (DataIntegrityViolationException e) {
-            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("payments_society_utr_key")) {
+            if (String.valueOf(e.getMostSpecificCause().getMessage()).contains("payment_submissions_society_utr_key")) {
                 throw new ConflictException(DUPLICATE_UTR);
             }
             throw e;
@@ -169,82 +240,140 @@ public class SubmittedPaymentService {
     /** Waiting for the committee, oldest first. */
     @Transactional(readOnly = true)
     public List<SubmittedPaymentDto> list(UUID societyId) {
-        List<Payment> payments = paymentRepository.findBySocietyIdAndStatusOrderBySubmittedAtAsc(societyId, SUBMITTED);
-        Map<UUID, Bill> bills = billRepository.findAllById(payments.stream().map(Payment::getBillId).distinct().toList())
+        List<PaymentSubmission> submissions =
+                submissionRepository.findBySocietyIdAndStatusOrderBySubmittedAtAsc(societyId, SUBMITTED);
+        Map<UUID, List<Payment>> parts = paymentRepository
+                .findBySubmissionIdIn(submissions.stream().map(PaymentSubmission::getId).toList())
+                .stream().collect(Collectors.groupingBy(Payment::getSubmissionId));
+        Map<UUID, Bill> bills = billRepository
+                .findAllById(parts.values().stream().flatMap(List::stream).map(Payment::getBillId).distinct().toList())
                 .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
         Map<UUID, String> names = residentRepository
-                .findAllById(payments.stream().map(Payment::getSubmittedBy).distinct().toList())
+                .findAllById(submissions.stream().map(PaymentSubmission::getSubmittedBy).distinct().toList())
                 .stream().collect(Collectors.toMap(Resident::getId, Resident::getFullName));
-        return payments.stream().map(p -> {
+        return submissions.stream()
+                .map(s -> toDto(s, parts.get(s.getId()), bills, names.get(s.getSubmittedBy()))).toList();
+    }
+
+    /** Bills by month, oldest first, as a person would list them. */
+    private static SubmittedPaymentDto toDto(PaymentSubmission s, List<Payment> parts, Map<UUID, Bill> bills,
+                                             String residentName) {
+        List<SubmittedPaymentDto.BillShare> allocations = parts.stream().map(p -> {
             Bill bill = bills.get(p.getBillId());
-            return new SubmittedPaymentDto(p.getId(), p.getBillId(), p.getFlatId(), p.getAptCode(),
-                    names.get(p.getSubmittedBy()), bill.getBillingMonth(), bill.getBillType(), p.getAmountPaise(),
-                    p.getPaymentMethod(), p.getReferenceId(), p.getPaymentDate(), p.getSubmittedAt(), p.getNotes());
-        }).toList();
+            return new SubmittedPaymentDto.BillShare(p.getId(), p.getBillId(), p.getAptCode(), bill.getBillingMonth(),
+                    bill.getBillType(), p.getAmountPaise());
+        }).sorted(Comparator.comparing(SubmittedPaymentDto.BillShare::billingMonth)
+                .thenComparing(SubmittedPaymentDto.BillShare::billId)).toList();
+        SubmittedPaymentDto.BillShare first = allocations.get(0);
+        return new SubmittedPaymentDto(s.getId(), s.getStatus(), first.billId(), s.getFlatId(), first.aptCode(),
+                residentName, s.getTotalPaise(), s.getPaymentMethod(), s.getUtr(), s.getPaymentDate(),
+                s.getSubmittedAt(), s.getNote(), allocations);
     }
 
+    /**
+     * The submission {@code id} names: its own id, or the id of one of its payments, which is what app
+     * builds from before split payments send. Empty when it is neither.
+     */
     @Transactional(readOnly = true)
-    public boolean isSubmitted(UUID societyId, UUID paymentId) {
-        return paymentRepository.findById(paymentId)
-                .filter(p -> p.getSocietyId().equals(societyId) && SUBMITTED.equals(p.getStatus())).isPresent();
+    public Optional<UUID> submissionId(UUID societyId, UUID id) {
+        return submissionRepository.findById(id)
+                .filter(s -> s.getSocietyId().equals(societyId)).map(PaymentSubmission::getId)
+                .or(() -> paymentRepository.findById(id)
+                        .filter(p -> p.getSocietyId().equals(societyId)).map(Payment::getSubmissionId));
     }
 
-    /** The money is in the bank: apply it like an offline payment. The bill is re-checked under its lock. */
+    /**
+     * The money is in the bank: apply each part like an offline payment, or none of them. Every bill is
+     * checked again under its lock, because it may have been paid or voided since.
+     */
     @Auditable(module = "ACCOUNTING", action = "CONFIRM_SUBMITTED_PAYMENT")
     @Transactional
-    public Payment confirm(UUID societyId, UUID paymentId, UUID reviewerId) {
-        Payment payment = lockSubmitted(societyId, paymentId);
-        Bill bill = billRepository.findByIdForUpdate(payment.getBillId())
-                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
-        if (!isPayable(bill)) {
-            throw new BadRequestException("Bill is not payable (status: " + bill.getStatus()
-                    + "). Reject this payment instead.");
+    public void confirm(UUID societyId, UUID submissionId, UUID reviewerId) {
+        PaymentSubmission submission = lockSubmitted(societyId, submissionId);
+        List<Payment> payments = parts(submission);
+        List<Bill> bills = new ArrayList<>();
+        for (Payment payment : payments) {
+            Bill bill = lockBill(payment.getBillId());
+            if (!isPayable(bill)) {
+                throw new BadRequestException("Bill is not payable (" + name(bill) + ", status: " + bill.getStatus()
+                        + "). Nothing was confirmed. Reject this payment instead.");
+            }
+            long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+            if (payment.getAmountPaise() > outstanding) {
+                throw new BadRequestException("This payment puts Rs. " + rupees(payment.getAmountPaise()) + " on "
+                        + name(bill) + ", more than the bill still owes (Rs. " + rupees(outstanding)
+                        + "). Nothing was confirmed. Reject this payment instead.");
+            }
+            bills.add(bill);
         }
-        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
-        if (payment.getAmountPaise() > outstanding) {
-            throw new BadRequestException("This payment of Rs. " + rupees(payment.getAmountPaise())
-                    + " is more than the bill still owes (Rs. " + rupees(outstanding) + "). Reject this payment instead.");
+        ZonedDateTime now = ZonedDateTime.now();
+        review(submission, "CONFIRMED", null, reviewerId, now);
+        for (int i = 0; i < payments.size(); i++) {
+            Payment payment = payments.get(i);
+            payment.setStatus("CONFIRMED");
+            payment.setReviewedBy(reviewerId);
+            payment.setReviewedAt(now);
+            payment.setRecordedBy(reviewerId);
+            // PaymentReceivedEvent tells the resident, with the receipt for this bill.
+            paymentService.applyOfflinePayment(bills.get(i), payment, reviewerId);
         }
-        payment.setStatus("CONFIRMED");
-        payment.setReviewedBy(reviewerId);
-        payment.setReviewedAt(ZonedDateTime.now());
-        payment.setRecordedBy(reviewerId);
-        // PaymentReceivedEvent tells the resident, with the receipt.
-        return paymentService.applyOfflinePayment(bill, payment, reviewerId);
     }
 
     /** The money did not arrive: FAILED with a note the resident sees. Nothing reaches the ledger. */
     @Auditable(module = "ACCOUNTING", action = "REJECT_SUBMITTED_PAYMENT")
     @Transactional
-    public Payment reject(UUID societyId, UUID paymentId, String note, UUID reviewerId) {
+    public void reject(UUID societyId, UUID submissionId, String note, UUID reviewerId) {
         String reason = note == null ? "" : note.trim();
         if (reason.isEmpty()) throw new BadRequestException("A note is required to reject a payment");
         if (reason.length() > MAX_NOTE) {
             throw new BadRequestException("The note must be at most " + MAX_NOTE + " characters");
         }
-        Payment payment = lockSubmitted(societyId, paymentId);
-        payment.setStatus("FAILED");
-        payment.setReviewNote(reason);
-        payment.setReviewedBy(reviewerId);
-        payment.setReviewedAt(ZonedDateTime.now());
-        Payment saved = paymentRepository.save(payment);
-        String body = "Your payment of Rs. " + rupees(saved.getAmountPaise()) + " (UTR " + saved.getReferenceId()
+        PaymentSubmission submission = lockSubmitted(societyId, submissionId);
+        ZonedDateTime now = ZonedDateTime.now();
+        review(submission, "FAILED", reason, reviewerId, now);
+        List<Payment> payments = parts(submission);
+        for (Payment payment : payments) {
+            payment.setStatus("FAILED");
+            payment.setReviewNote(reason);
+            payment.setReviewedBy(reviewerId);
+            payment.setReviewedAt(now);
+            paymentRepository.save(payment);
+        }
+        String body = "Your payment of Rs. " + rupees(submission.getTotalPaise()) + " (UTR " + submission.getUtr()
                 + ") was rejected: " + reason;
-        residentRepository.findById(saved.getSubmittedBy()).filter(x -> "ACTIVE".equals(x.getStatus()))
+        String link = payments.size() == 1 ? "/resident/dues/bill/" + payments.get(0).getBillId() : "/resident/dues";
+        residentRepository.findById(submission.getSubmittedBy()).filter(x -> "ACTIVE".equals(x.getStatus()))
                 .ifPresent(x -> notificationService.sendNotification(societyId, x.getId(), "RESIDENT",
-                        "PAYMENT_REJECTED", "Payment not confirmed", body,
-                        "/resident/dues/bill/" + saved.getBillId(), x.getEmail()));
-        log.info("Submitted payment {} rejected by {}", paymentId, reviewerId);
-        return saved;
+                        "PAYMENT_REJECTED", "Payment not confirmed", body, link, x.getEmail()));
+        log.info("Payment submission {} rejected by {}", submissionId, reviewerId);
     }
 
-    private Payment lockSubmitted(UUID societyId, UUID paymentId) {
-        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
-                .filter(p -> p.getSocietyId().equals(societyId))
+    private void review(PaymentSubmission submission, String status, String note, UUID reviewerId, ZonedDateTime at) {
+        submission.setStatus(status);
+        submission.setReviewNote(note);
+        submission.setReviewedBy(reviewerId);
+        submission.setReviewedAt(at);
+        submissionRepository.save(submission);
+    }
+
+    /** In ascending bill id order: the order their bills are locked in. */
+    private List<Payment> parts(PaymentSubmission submission) {
+        return paymentRepository.findBySubmissionIdIn(List.of(submission.getId())).stream()
+                .sorted(Comparator.comparing(Payment::getBillId)).toList();
+    }
+
+    private Bill lockBill(UUID billId) {
+        return billRepository.findByIdForUpdate(billId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+    }
+
+    private PaymentSubmission lockSubmitted(UUID societyId, UUID submissionId) {
+        PaymentSubmission submission = submissionRepository.findByIdForUpdate(submissionId)
+                .filter(s -> s.getSocietyId().equals(societyId))
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
-        if (!SUBMITTED.equals(payment.getStatus())) {
-            throw new ConflictException("Payment is already " + payment.getStatus() + ", not waiting for confirmation");
+        if (!SUBMITTED.equals(submission.getStatus())) {
+            throw new ConflictException("Payment is already " + submission.getStatus() + ", not waiting for confirmation");
         }
-        return payment;
+        return submission;
     }
 }

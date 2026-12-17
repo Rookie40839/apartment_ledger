@@ -47,49 +47,82 @@ export const earliestPaymentDate = (billingMonth: string): string => {
   return new Date(Date.UTC(y, m - 1, 1 - MAX_DAYS_BEFORE_PERIOD)).toISOString().slice(0, 10);
 };
 
+/** The first payment date that suits every bill: the latest month decides. */
+export const earliestDateFor = (bills: readonly BillToPay[]): string =>
+  bills.map((b) => earliestPaymentDate(b.billingMonth)).sort().at(-1) ?? '';
+
 /** Paise as an amount a person can edit: 125050 -> "1250.50". */
 export const paiseToInput = (paise: number): string =>
   `${Math.floor(paise / 100)}.${String(paise % 100).padStart(2, '0')}`;
 
+/** A bill a transfer can pay. payablePaise is outstanding minus what already waits for the committee. */
+export interface BillToPay {
+  id: string;
+  billingMonth: string;
+  payablePaise: number;
+}
+
+/** The most bills one UTR can cover on the server. */
+export const MAX_BILLS = 12;
+
+/** The bills the server would take a payment for now, oldest month first. */
+export const billsToPay = (
+  bills: readonly (BillLike & { billingMonth: string })[],
+  payments: readonly (PaymentLike & { amountPaise: number })[],
+): BillToPay[] =>
+  bills
+    .filter(isPayable)
+    .flatMap((b) => {
+      const waiting = payments.filter((p) => p.billId === b.id && p.status === 'SUBMITTED');
+      const payablePaise = outstandingPaise(b) - waiting.reduce((sum, p) => sum + p.amountPaise, 0);
+      return payablePaise > 0 && waiting.length < MAX_PENDING_PER_BILL ? [{ id: b.id, billingMonth: b.billingMonth, payablePaise }] : [];
+    })
+    .sort((a, b) => a.billingMonth.localeCompare(b.billingMonth));
+
 export interface UtrForm {
-  amount: string;
+  /** What was paid towards each bill, by bill id. */
+  amounts: Record<string, string>;
   method: string;
   utr: string;
   paymentDate: string;
   note: string;
 }
 
-export type UtrFormErrors = Partial<Record<keyof UtrForm, string>>;
+export type UtrFormErrors = Partial<Record<Exclude<keyof UtrForm, 'amounts'>, string>> & { amounts?: Record<string, string> };
 
 export const checkUtrForm = (
   form: UtrForm,
-  bill: { id: string; billingMonth: string; payablePaise: number },
+  bills: readonly BillToPay[],
   today = todayInIndia(),
 ): { errors: UtrFormErrors; request: SubmitPaymentRequest | null } => {
   const errors: UtrFormErrors = {};
 
-  const amountPaise = toPaise(form.amount);
-  if (amountPaise === null || amountPaise <= 0) errors.amount = 'Enter the amount you paid, for example 2500 or 2500.50.';
-  else if (amountPaise > bill.payablePaise) errors.amount = `This bill only needs ₹${paiseToInput(bill.payablePaise)} more.`;
+  const allocations = bills.map((bill) => {
+    const amountPaise = toPaise(form.amounts[bill.id] ?? '');
+    let error = '';
+    if (amountPaise === null || amountPaise <= 0) error = 'Enter the amount you paid, for example 2500 or 2500.50.';
+    else if (amountPaise > bill.payablePaise) error = `This bill only needs ₹${paiseToInput(bill.payablePaise)} more.`;
+    if (error) errors.amounts = { ...errors.amounts, [bill.id]: error };
+    return { billId: bill.id, amountPaise: amountPaise ?? 0 };
+  });
 
   if (!PAYMENT_METHODS.some(([key]) => key === form.method)) errors.method = 'Choose how you paid.';
 
   if (!/^[A-Z0-9]{6,30}$/.test(normalizeUtr(form.utr))) errors.utr = 'Enter the UTR: 6 to 30 letters and digits.';
 
-  const earliest = earliestPaymentDate(bill.billingMonth);
+  const earliest = earliestDateFor(bills);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(form.paymentDate)) errors.paymentDate = 'Choose the date you paid.';
   else if (form.paymentDate > today) errors.paymentDate = 'The payment date cannot be in the future.';
-  else if (form.paymentDate < earliest) errors.paymentDate = 'That date is too long before this bill.';
+  else if (form.paymentDate < earliest) errors.paymentDate = bills.length > 1 ? 'That date is too long before the latest of these bills.' : 'That date is too long before this bill.';
 
   const note = form.note.trim();
   if (note.length > MAX_NOTE) errors.note = `Keep the note to ${MAX_NOTE} characters.`;
 
-  if (Object.keys(errors).length > 0 || amountPaise === null) return { errors, request: null };
+  if (Object.keys(errors).length > 0) return { errors, request: null };
   return {
     errors,
     request: {
-      billId: bill.id,
-      amountPaise,
+      allocations,
       paymentMethod: form.method,
       utr: form.utr.trim(),
       paymentDate: form.paymentDate,

@@ -12,7 +12,8 @@ import '../../../helpers/session_override.dart';
 
 class _Repo extends Fake implements BillingRepository {
   List<SubmittedPayment> waiting = const [
-    SubmittedPayment(id: 's1', amountPaise: 100000, aptCode: 'A-101', residentName: 'Asha Rao', billingMonth: '2026-12-01',
+    SubmittedPayment(id: 's1', amountPaise: 100000, aptCode: 'A-101', residentName: 'Asha Rao',
+        bills: [SubmittedBill(billingMonth: '2026-12-01', amountPaise: 100000)],
         paymentMethod: 'UPI', utr: '412345678901', paymentDate: '2026-12-10', notes: 'Paid from GPay'),
   ];
   ApiError? failWith;
@@ -80,6 +81,26 @@ void main() {
     expect(find.text('UTR 412345678901'), findsOneWidget);
     expect(find.text('Note: Paid from GPay'), findsOneWidget);
     expect(find.text('A-102 · ₹50.00'), findsOneWidget);
+  });
+
+  testWidgets('one transfer for several bills is one entry that lists them', (tester) async {
+    final repo = _Repo()
+      ..waiting = [
+        SubmittedPayment.fromJson(const {
+          'id': 's2', 'amountPaise': 150000, 'aptCode': 'A-101', 'residentName': 'Asha Rao',
+          'allocations': [
+            {'billingMonth': '2026-11-01', 'amountPaise': 50000},
+            {'billingMonth': '2026-12-01', 'amountPaise': 100000},
+          ],
+        }),
+      ];
+    await _open(tester, AppRole.admin, repo);
+    expect(find.text('To confirm (1)'), findsOneWidget);
+    expect(find.text('Asha Rao · 2 bills'), findsOneWidget);
+    expect(find.text('November 2026: ₹500.00'), findsOneWidget);
+    expect(find.text('December 2026: ₹1,000.00'), findsOneWidget);
+    await _confirm(tester);
+    expect(repo.confirmed, ['s2']);
   });
 
   testWidgets('long-press copies the UTR', (tester) async {

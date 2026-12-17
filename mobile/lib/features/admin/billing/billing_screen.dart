@@ -297,12 +297,16 @@ class SubmittedPaymentTile extends StatelessWidget {
       aptCode: p.aptCode,
       amountPaise: p.amountPaise,
       status: 'SUBMITTED',
+      billCount: p.bills.length,
       canWrite: canWrite,
       details: [
         Text([
           if (p.residentName != null) p.residentName!,
-          if (p.billingMonth != null) '${monthLabel(p.billingMonth!)} bill',
+          if (p.bills.length == 1) '${monthLabel(p.bills.first.billingMonth)} bill',
+          if (p.bills.length > 1) '${p.bills.length} bills',
         ].join(' · ')),
+        if (p.bills.length > 1)
+          for (final b in p.bills) Text('${monthLabel(b.billingMonth)}: ${formatPaise(b.amountPaise)}'),
         Text('${dateLabel(p.paymentDate)} · ${p.paymentMethod?.replaceAll('_', ' ') ?? '-'}'),
         if (utr != null)
           InkWell(
@@ -351,6 +355,7 @@ class _ReviewTile extends ConsumerWidget {
     required this.status,
     required this.details,
     required this.canWrite,
+    this.billCount = 1,
   });
 
   final String paymentId;
@@ -359,6 +364,7 @@ class _ReviewTile extends ConsumerWidget {
   final String status;
   final List<Widget> details;
   final bool canWrite;
+  final int billCount;
 
   /// Reloads after a failure too: on a 409 someone else already handled this payment.
   Future<void> _run(BuildContext context, WidgetRef ref, Future<void> Function(BillingRepository) action) async {
@@ -372,7 +378,7 @@ class _ReviewTile extends ConsumerWidget {
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Confirm this payment?'),
-        content: Text('${formatPaise(amountPaise)} from ${aptCode ?? 'the flat'} will be applied to the bill '
+        content: Text('${formatPaise(amountPaise)} from ${aptCode ?? 'the flat'} will be applied to ${billCount > 1 ? '$billCount bills' : 'the bill'} '
             'and recorded in the books.'),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

@@ -64,6 +64,7 @@ class RazorpayWebhookControllerTest {
 
     @Mock private RazorpayService razorpayService;
     @Mock private PaymentRepository paymentRepository;
+    @Mock private com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     @Mock private PaymentOrderRepository paymentOrderRepository;
     @Mock private BillRepository billRepository;
     @Mock private ResidentRepository residentRepository;
@@ -107,7 +108,7 @@ class RazorpayWebhookControllerTest {
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
         advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
-        paymentService = new PaymentService(paymentRepository, paymentOrderRepository, billRepository, ledgerService,
+        paymentService = new PaymentService(paymentRepository, submissionRepository, paymentOrderRepository, billRepository, ledgerService,
                 residentRepository, eventPublisher, advanceService, notificationService, adminRepository);
         controller = new RazorpayWebhookController(razorpayService, paymentService, paymentRepository, paymentOrderRepository);
     }

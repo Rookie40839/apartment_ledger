@@ -104,6 +104,35 @@ class UtrPaymentsIT extends PostgresRedisIT {
                 .andReturn().getResponse().getContentAsString()).get("id").asText();
     }
 
+    private String allocations(Bill[] bills, long paise) {
+        return java.util.Arrays.stream(bills).map(b -> "{\"billId\":\"" + b.getId() + "\",\"amountPaise\":" + paise + "}")
+                .collect(java.util.stream.Collectors.joining(","));
+    }
+
+    private ResultActions submitSplit(String token, String utr, long paiseEach, Bill... bills) throws Exception {
+        return call(post(RESIDENT + "/payments/submit"), token, """
+                {"paymentMethod":"NEFT","utr":"%s","paymentDate":"%s","allocations":[%s]}"""
+                .formatted(utr, AppTime.today(), allocations(bills, paiseEach)));
+    }
+
+    private com.fasterxml.jackson.databind.JsonNode body(ResultActions r) throws Exception {
+        return json.readTree(r.andReturn().getResponse().getContentAsString());
+    }
+
+    /** The payments row of a submission for one bill. */
+    private String part(String submissionId, Bill bill) {
+        return asSystem(() -> jdbc.queryForObject("SELECT id FROM payments WHERE submission_id = ?::uuid AND bill_id = ?",
+                String.class, submissionId, bill.getId()));
+    }
+
+    private Bill[] monthlyBills(Tenant t, int count) {
+        Bill[] bills = new Bill[count];
+        for (int i = 0; i < count; i++) {
+            bills[i] = fixtures.bill(t, 300_000L, AppTime.today().withDayOfMonth(1).minusMonths(i));
+        }
+        return bills;
+    }
+
     private long ledgerRows(String paymentId, String account, String side) {
         return asSystem(() -> jdbc.queryForObject("""
                 SELECT COALESCE(SUM(amount_paise), 0) FROM ledger_entries
@@ -121,10 +150,11 @@ class UtrPaymentsIT extends PostgresRedisIT {
 
         String utr = utr();
         String id = submitted(t, bill, 300_000L, utr);
+        String payment = part(id, bill);
 
         assertEquals("PENDING", fixtures.reload(bill).getStatus(), "nothing is applied before the committee confirms");
-        assertEquals(0, ledgerRows(id, "BANK", "DEBIT"));
-        call(get(RESIDENT + "/payments/" + id + "/receipt"), resident(t), null).andExpect(status().isBadRequest());
+        assertEquals(0, ledgerRows(payment, "BANK", "DEBIT"));
+        call(get(RESIDENT + "/payments/" + payment + "/receipt"), resident(t), null).andExpect(status().isBadRequest());
         call(get("/api/v1/dashboard/admin"), admin(t, "ADMIN"), null).andExpect(jsonPath("$.submittedPayments").value(1));
         call(get(ADMIN + "/submitted"), admin(t, "AUDITOR"), null).andExpect(status().isOk())
                 .andExpect(jsonPath("$[0].id").value(id))
@@ -138,11 +168,11 @@ class UtrPaymentsIT extends PostgresRedisIT {
         Bill after = fixtures.reload(bill);
         assertEquals("PAID", after.getStatus());
         assertEquals(300_000L, after.getAmountPaidPaise());
-        assertEquals(300_000L, ledgerRows(id, "BANK", "DEBIT"));
-        assertEquals(300_000L, ledgerRows(id, "ACCOUNTS_RECEIVABLE", "CREDIT"));
+        assertEquals(300_000L, ledgerRows(payment, "BANK", "DEBIT"));
+        assertEquals(300_000L, ledgerRows(payment, "ACCOUNTS_RECEIVABLE", "CREDIT"));
         verify(sesEmailService, timeout(10_000)).sendEmailWithAttachment(
                 eq(t.resident().getEmail()), eq("Payment Received"), anyString(), any());
-        call(get(RESIDENT + "/payments/" + id + "/receipt"), resident(t), null).andExpect(status().isOk());
+        call(get(RESIDENT + "/payments/" + payment + "/receipt"), resident(t), null).andExpect(status().isOk());
         call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isConflict());
     }
 
@@ -229,10 +259,18 @@ class UtrPaymentsIT extends PostgresRedisIT {
         assertEquals(1, asTenant(a.id(), () -> jdbc.queryForObject("SELECT count(*) FROM society_payment_details", Integer.class)));
         assertEquals(0, asTenant(b.id(), () -> jdbc.queryForObject("SELECT count(*) FROM society_payment_details", Integer.class)));
         assertEquals(0, asTenant(b.id(), () -> jdbc.queryForObject(
-                "SELECT count(*) FROM payments WHERE id = ?::uuid", Integer.class, id)));
+                "SELECT count(*) FROM payments WHERE submission_id = ?::uuid", Integer.class, id)));
         assertEquals(0, asTenant(b.id(), () -> jdbc.update("UPDATE society_payment_details SET upi_vpa = 'thief@okaxis'")));
         assertThrows(DataAccessException.class, () -> asTenant(b.id(), () -> jdbc.update(
                 "INSERT INTO society_payment_details (society_id, updated_by) VALUES (?, ?)", UUID.randomUUID(), UUID.randomUUID())));
+
+        assertEquals(1, asTenant(a.id(), () -> jdbc.queryForObject("SELECT count(*) FROM payment_submissions", Integer.class)));
+        assertEquals(0, asTenant(b.id(), () -> jdbc.queryForObject("SELECT count(*) FROM payment_submissions", Integer.class)));
+        assertEquals(0, asTenant(b.id(), () -> jdbc.update("UPDATE payment_submissions SET status = 'CONFIRMED'")));
+        assertThrows(DataAccessException.class, () -> asTenant(b.id(), () -> jdbc.update("""
+                INSERT INTO payment_submissions (society_id, flat_id, utr, utr_normalized, payment_method, payment_date,
+                    total_paise, submitted_by) VALUES (?, ?, 'X12345', 'X12345', 'UPI', current_date, 1, ?)""",
+                a.id(), a.flat().getId(), a.resident().getId())));
 
         call(get(DETAILS), admin(b, "ADMIN"), null).andExpect(jsonPath("$.configured").value(false));
         call(get(ADMIN + "/submitted"), admin(b, "ADMIN"), null).andExpect(jsonPath("$.length()").value(0));
@@ -259,6 +297,101 @@ class UtrPaymentsIT extends PostgresRedisIT {
         }
     }
 
+    // ---- V2: one transfer, several bills ----
+
+    @org.junit.jupiter.params.ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(ints = {2, 3})
+    void oneTransferPaysSeveralBills(int count) throws Exception {
+        Tenant t = configured();
+        Bill[] bills = monthlyBills(t, count);
+        String utr = utr();
+        String id = body(submitSplit(resident(t), utr, 300_000L, bills).andExpect(status().isOk())
+                .andExpect(jsonPath("$.amountPaise").value(300_000L * count))).get("id").asText();
+        submitSplit(resident(t), utr, 1L, fixtures.bill(t, 100L, AppTime.today().withDayOfMonth(1).minusMonths(6)))
+                .andExpect(status().isConflict());
+
+        call(get(ADMIN + "/submitted"), admin(t, "AUDITOR"), null)
+                .andExpect(jsonPath("$.length()").value(1))
+                .andExpect(jsonPath("$[0].id").value(id))
+                .andExpect(jsonPath("$[0].allocations.length()").value(count))
+                .andExpect(jsonPath("$[0].allocations[0].billId").value(bills[count - 1].getId().toString()))
+                .andExpect(jsonPath("$[0].allocations[0].aptCode").value(t.resident().getAptCode()))
+                .andExpect(jsonPath("$[0].allocations[0].amountPaise").value(300_000));
+        call(get("/api/v1/dashboard/admin"), admin(t, "ADMIN"), null).andExpect(jsonPath("$.submittedPayments").value(1));
+
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isOk());
+        for (Bill bill : bills) {
+            assertEquals("PAID", fixtures.reload(bill).getStatus());
+            String payment = part(id, bill);
+            assertEquals(2, (int) asSystem(() -> jdbc.queryForObject(
+                    "SELECT count(*) FROM ledger_entries WHERE reference_id = ?::uuid", Integer.class, payment)));
+            assertEquals(300_000L, ledgerRows(payment, "BANK", "DEBIT"));
+            assertEquals(300_000L, ledgerRows(payment, "ACCOUNTS_RECEIVABLE", "CREDIT"));
+            call(get(RESIDENT + "/payments/" + payment + "/receipt"), resident(t), null).andExpect(status().isOk());
+        }
+        call(post(ADMIN + "/offline"), admin(t, "ADMIN"), """
+                {"billId":"%s","amountPaise":100,"paymentMethod":"UPI","paymentDate":"%s","referenceId":"%s"}"""
+                .formatted(fixtures.bill(t, 100L, AppTime.today().withDayOfMonth(1).minusMonths(8)).getId(), AppTime.today(), utr))
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString("already confirmed")));
+    }
+
+    @Test
+    void aSplitIsRefusedWholeForAnotherFlatsBillOrTooMuch() throws Exception {
+        Tenant t = configured();
+        Bill[] mine = monthlyBills(t, 2);
+        Bill theirs = bill(configured(), 300_000L);
+        submitSplit(resident(t), utr(), 100L, mine[0], theirs).andExpect(status().isNotFound());
+        submitSplit(resident(t), utr(), 300_001L, mine).andExpect(status().isBadRequest());
+        submitSplit(resident(t), utr(), 100L, mine[0], mine[0]).andExpect(status().isBadRequest());
+        // What already waits counts against the next one.
+        submitSplit(resident(t), utr(), 200_000L, mine).andExpect(status().isOk());
+        submitSplit(resident(t), utr(), 100_001L, mine).andExpect(status().isBadRequest());
+        assertEquals(2, (int) asSystem(() -> jdbc.queryForObject(
+                "SELECT count(*) FROM payments WHERE society_id = ?", Integer.class, t.id())));
+    }
+
+    @Test
+    void confirmChangesNothingIfOneBillWasPaidMeanwhile() throws Exception {
+        Tenant t = configured();
+        Bill[] bills = monthlyBills(t, 2);
+        String id = body(submitSplit(resident(t), utr(), 300_000L, bills).andExpect(status().isOk())).get("id").asText();
+        call(post(ADMIN + "/offline"), admin(t, "ADMIN"), """
+                {"billId":"%s","amountPaise":1000,"paymentMethod":"CASH","paymentDate":"%s"}"""
+                .formatted(bills[1].getId(), AppTime.today())).andExpect(status().isOk());
+
+        String month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)
+                .format(bills[1].getBillingMonth());
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message", containsString(month)));
+        assertEquals(0L, fixtures.reload(bills[0]).getAmountPaidPaise());
+        assertEquals(1_000L, fixtures.reload(bills[1]).getAmountPaidPaise());
+        assertEquals(2, (int) asSystem(() -> jdbc.queryForObject(
+                "SELECT count(*) FROM payments WHERE submission_id = ?::uuid AND status = 'SUBMITTED'", Integer.class, id)));
+
+        // Rejecting by the id of one of its payments, as an older app would, rejects the whole transfer.
+        call(post(ADMIN + "/" + part(id, bills[0]) + "/reject"), admin(t, "ADMIN"), "{\"note\":\"Paid twice\"}")
+                .andExpect(status().isOk());
+        assertEquals(2, (int) asSystem(() -> jdbc.queryForObject(
+                "SELECT count(*) FROM payments WHERE submission_id = ?::uuid AND status = 'FAILED'", Integer.class, id)));
+    }
+
+    /** Two transfers over the same two bills, listed in opposite orders, confirmed at once: no deadlock, each applied once. */
+    @Test
+    void concurrentConfirmsOfOverlappingSplits() throws Exception {
+        Tenant t = configured();
+        Bill[] bills = monthlyBills(t, 2);
+        String token = admin(t, "ADMIN");
+        List<String> ids = new ArrayList<>();
+        for (Bill[] order : List.of(bills, new Bill[] {bills[1], bills[0]})) {
+            ids.add(body(submitSplit(resident(t), utr(), 100_000L, order).andExpect(status().isOk())).get("id").asText());
+        }
+        java.util.concurrent.atomic.AtomicInteger n = new java.util.concurrent.atomic.AtomicInteger();
+        List<Integer> statuses = atOnce(4, () -> call(post(ADMIN + "/" + ids.get(n.getAndIncrement() % 2) + "/confirm"), token, null)
+                .andReturn().getResponse().getStatus());
+        assertEquals(List.of(200, 200, 409, 409), statuses);
+        for (Bill bill : bills) assertEquals(200_000L, fixtures.reload(bill).getAmountPaidPaise());
+    }
+
     @Test
     void concurrentConfirmsApplyOnce() throws Exception {
         Tenant t = configured();
@@ -271,7 +404,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
 
         assertEquals(List.of(200, 409, 409, 409), statuses);
         assertEquals(100_000L, fixtures.reload(bill).getAmountPaidPaise());
-        assertEquals(100_000L, ledgerRows(id, "BANK", "DEBIT"));
+        assertEquals(100_000L, ledgerRows(part(id, bill), "BANK", "DEBIT"));
     }
 
     @Test

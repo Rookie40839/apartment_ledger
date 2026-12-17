@@ -121,7 +121,9 @@ class _Detail extends ConsumerWidget {
   Future<void> _submit(BuildContext context, int payablePaise) async {
     final messenger = ScaffoldMessenger.of(context);
     final sent = await Navigator.of(context).push<bool>(
-        MaterialPageRoute(builder: (_) => SubmitPaymentScreen(bill: bill, payablePaise: payablePaise)));
+        MaterialPageRoute(
+            builder: (_) => SubmitPaymentScreen(
+                bills: [BillToPay(id: bill.id, billingMonth: bill.billingMonth, payablePaise: payablePaise)])));
     if (sent == true) {
       messenger.showSnackBar(const SnackBar(content: Text('Submitted. Your committee will confirm it.')));
     }

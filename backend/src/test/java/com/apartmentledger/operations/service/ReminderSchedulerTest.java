@@ -61,6 +61,7 @@ class ReminderSchedulerTest {
     @Mock SocietyRepository societyRepository;
     @Mock BillRepository billRepository;
     @Mock PaymentRepository paymentRepository;
+    @Mock com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     @Mock ComplaintRepository complaintRepository;
     @Mock MeetingRepository meetingRepository;
     @Mock MeetingRsvpRepository meetingRsvpRepository;
@@ -81,7 +82,8 @@ class ReminderSchedulerTest {
     @BeforeEach
     void setUp() {
         AppTime.useClock(Clock.fixed(EIGHT_AM_IST, ZoneOffset.UTC));
-        scheduler = new ReminderScheduler(societyRepository, billRepository, paymentRepository, complaintRepository,
+        scheduler = new ReminderScheduler(societyRepository, billRepository, paymentRepository,
+                submissionRepository, complaintRepository,
                 meetingRepository, meetingRsvpRepository, residentRepository, adminRepository, notificationService,
                 dispatchLog, transactionTemplate);
         lenient().doAnswer(i -> {
@@ -276,7 +278,7 @@ class ReminderSchedulerTest {
         when(adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ReminderScheduler.DIGEST_ROLES))
                 .thenReturn(List.of(admin));
         when(paymentRepository.findConfirmedSince(any(), any())).thenReturn(List.of());
-        when(paymentRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED")).thenReturn(2L);
+        when(submissionRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED")).thenReturn(2L);
 
         scheduler.sendAdminDigestForSociety(societyId);
 

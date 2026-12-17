@@ -11,19 +11,21 @@ import 'utr_payment.dart';
 
 /// M1: the UTR of a payment already made to the society. Pops with true once the server has it.
 class SubmitPaymentScreen extends ConsumerStatefulWidget {
-  const SubmitPaymentScreen({super.key, required this.bill, required this.payablePaise});
-  final Bill bill;
+  const SubmitPaymentScreen({super.key, required this.bills});
 
-  /// Outstanding minus what already waits for the committee.
-  final int payablePaise;
+  /// The bills this one transfer pays. Not empty.
+  final List<BillToPay> bills;
 
   @override
   ConsumerState<SubmitPaymentScreen> createState() => _SubmitPaymentScreenState();
 }
 
 class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
-  late final _amount = TextEditingController(
-      text: '${widget.payablePaise ~/ 100}.${(widget.payablePaise % 100).toString().padLeft(2, '0')}');
+  late final _amounts = {
+    for (final b in widget.bills)
+      b.id: TextEditingController(
+          text: '${b.payablePaise ~/ 100}.${(b.payablePaise % 100).toString().padLeft(2, '0')}'),
+  };
   final _utr = TextEditingController();
   final _note = TextEditingController();
   String _method = 'UPI';
@@ -34,7 +36,9 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
 
   @override
   void dispose() {
-    _amount.dispose();
+    for (final c in _amounts.values) {
+      c.dispose();
+    }
     _utr.dispose();
     _note.dispose();
     super.dispose();
@@ -42,7 +46,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
 
   Future<void> _pickDate() async {
     final today = indiaToday();
-    final earliest = earliestPaymentDate(widget.bill.billingMonth);
+    final earliest = earliestDateFor(widget.bills);
     final picked = await showDatePicker(
       context: context,
       initialDate: _date,
@@ -55,12 +59,11 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   Future<void> _submit() async {
     if (_busy) return;
     final check = checkUtrForm(
-      amountText: _amount.text,
+      bills: widget.bills,
+      amountTexts: {for (final e in _amounts.entries) e.key: e.value.text},
       utr: _utr.text,
       date: _date,
       note: _note.text,
-      payablePaise: widget.payablePaise,
-      billingMonth: widget.bill.billingMonth,
     );
     setState(() {
       _check = check;
@@ -71,8 +74,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
     final note = _note.text.trim();
     try {
       await ref.read(duesRepositoryProvider).submitPayment(
-            billId: widget.bill.id,
-            amountPaise: check.amountPaise!,
+            allocations: check.allocations,
             method: _method,
             utr: _utr.text.trim(),
             paymentDate: DateFormat('yyyy-MM-dd').format(_date),
@@ -96,17 +98,28 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   @override
   Widget build(BuildContext context) {
     final error = Theme.of(context).colorScheme.error;
+    final several = widget.bills.length > 1;
     return Scaffold(
       appBar: AppBar(),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-        PageHeader(title: 'Submit payment', subtitle: 'Bill for ${monthLabel(widget.bill.billingMonth)}'),
-        TextField(
-          controller: _amount,
-          enabled: !_busy,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: 'Amount paid (₹)', errorText: _check.amountError),
+        PageHeader(
+          title: 'Submit payment',
+          subtitle: several
+              ? 'One transfer for ${widget.bills.length} bills'
+              : 'Bill for ${monthLabel(widget.bills.first.billingMonth)}',
         ),
-        const SizedBox(height: 12),
+        for (final b in widget.bills) ...[
+          TextField(
+            controller: _amounts[b.id],
+            enabled: !_busy,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              labelText: several ? '${monthLabel(b.billingMonth)} (₹)' : 'Amount paid (₹)',
+              errorText: _check.amountErrors[b.id],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
         InputDecorator(
           decoration: const InputDecoration(labelText: 'Paid by'),
           child: DropdownButtonHideUnderline(

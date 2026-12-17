@@ -30,7 +30,7 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
     setMsg(null);
     try {
       await api.post(`${base}/${p.id}/confirm`);
-      setMsg({ kind: 'success', text: `Confirmed ${rupees(p.amountPaise)} from ${p.aptCode}. The bill is updated.` });
+      setMsg({ kind: 'success', text: `Confirmed ${rupees(p.amountPaise)} from ${p.aptCode}. ${(p.allocations?.length ?? 1) > 1 ? 'The bills are' : 'The bill is'} updated.` });
     } catch (e) {
       setMsg({ kind: 'error', text: apiMessage(e, 'Could not confirm the payment.') });
     }
@@ -54,16 +54,25 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
   return (
     <>
       <p className="text-sm text-[var(--color-neutral-600)]">
-        Find each UTR in your bank or UPI statement before confirming. Confirm applies the payment to the bill; reject leaves the bill unpaid.
+        Find each UTR in your bank or UPI statement before confirming. Confirm applies the payment to every bill listed with it; reject leaves them unpaid.
       </p>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {list.error ? <Alert>{list.error}</Alert> : !list.data ? <Loading /> : !list.data.length ? <Empty>Nothing to confirm.</Empty> : (
-        <Table head={<><Th>Flat</Th><Th>Resident</Th><Th>Bill</Th><Th right>Amount</Th><Th>Method</Th><Th>UTR</Th><Th>Paid on</Th><Th>Submitted</Th><Th>Note</Th>{write && <Th />}</>}>
+        <Table head={<><Th>Flat</Th><Th>Resident</Th><Th>Bills</Th><Th right>Amount</Th><Th>Method</Th><Th>UTR</Th><Th>Paid on</Th><Th>Submitted</Th><Th>Note</Th>{write && <Th />}</>}>
           {list.data.map((p) => (
             <tr key={p.id}>
               <Td>{p.aptCode ?? '-'}</Td>
               <Td>{p.residentName ?? '-'}</Td>
-              <Td>{p.billingMonth ? monthLabel(p.billingMonth) : '-'}</Td>
+              <Td>
+                <ul className="space-y-1">
+                  {p.allocations?.map((a) => (
+                    <li key={a.billId} className="whitespace-nowrap">
+                      {a.billingMonth ? monthLabel(a.billingMonth) : '-'}
+                      {p.allocations!.length > 1 && <span className="text-[var(--color-neutral-600)]"> · {rupees(a.amountPaise)}</span>}
+                    </li>
+                  ))}
+                </ul>
+              </Td>
               <Td right>{rupees(p.amountPaise)}</Td>
               <Td>{p.paymentMethod?.replace('_', ' ') ?? '-'}</Td>
               <Td>
