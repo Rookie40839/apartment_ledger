@@ -222,7 +222,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
     @Test
     void anotherSocietySeesNeitherDetailsNorSubmissions() throws Exception {
         Tenant a = configured();
-        Tenant b = fixtures.tenant();
+        Tenant b = fixtures.tenantWithoutPaymentDetails();
         String id = submitted(a, bill(a, 300_000L), 100_000L, utr());
 
         // Through the application's restricted role, so this is the database policy, not the service.

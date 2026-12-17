@@ -62,6 +62,7 @@ class BillingAccountingRulesTest {
     @Mock private FlatRepository flatRepository;
     @Mock private ResidentRepository residentRepository;
     @Mock private LateFeeWaiverRepository lateFeeWaiverRepository;
+    @Mock private PaymentDetailsService paymentDetailsService;
     @Mock private LedgerEntryRepository ledgerEntryRepository;
     @Mock private PaymentRepository paymentRepository;
     @Mock private SocietyRepository societyRepository;
@@ -135,7 +136,8 @@ class BillingAccountingRulesTest {
         advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
         billingService = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
-                flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository, eventPublisher);
+                flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository,
+                paymentDetailsService, eventPublisher);
         scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
                 societyRepository, transactionTemplate, lateFeeWaiverRepository, adminRepository, notificationService,
                 dispatchLog);

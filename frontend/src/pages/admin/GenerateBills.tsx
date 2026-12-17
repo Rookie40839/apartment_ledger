@@ -1,9 +1,17 @@
 import React, { useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Alert } from '../../components/ui/Kit';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
+import { apiCode, apiMessage } from '../../services/errors';
+import { billsBlocked, PAYMENT_DETAILS_LINK, type PaymentDetails } from '../../services/paymentDetails';
+import { canEditPaymentDetails } from '../../services/permissions';
 
 export const GenerateBills: React.FC = () => {
-  const { societyId } = useAuth();
+  const { societyId, role } = useAuth();
+  const details = useLoad(async () => (await api.get<PaymentDetails>('/admin/settings/payment-details')).data);
+  const blocked = billsBlocked(details.data);
   const [billingMonth, setBillingMonth] = useState('');
   const [description, setDescription] = useState('Monthly Maintenance Bill');
   const [loading, setLoading] = useState(false);
@@ -21,14 +29,13 @@ export const GenerateBills: React.FC = () => {
         societyId,
         billingMonth: `${billingMonth}-01`,
         description
-      }).catch(() => {
-        throw new Error('Failed to generate bills');
       });
 
       const data = response.data;
       setMessage(`Successfully generated ${data.created} bills (${data.skippedExisting} skipped) for ${billingMonth}.`);
-    } catch (err: any) {
-      setError(err.message || 'An error occurred while generating bills.');
+    } catch (err) {
+      if (apiCode(err) === 'PAYMENT_DETAILS_MISSING') await details.reload(); // shows the notice with the link
+      else setError(apiMessage(err, 'Could not generate the bills.'));
     } finally {
       setLoading(false);
     }
@@ -41,6 +48,16 @@ export const GenerateBills: React.FC = () => {
       </div>
 
       <div className="p-6">
+        {blocked && (
+          <div className="mb-6">
+            <Alert kind="warning">
+              Residents could not pay these bills yet: your society has not saved a UPI ID or bank account.{' '}
+              {canEditPaymentDetails(role)
+                ? <Link to={PAYMENT_DETAILS_LINK} className="font-semibold underline">Add payment details</Link>
+                : 'Ask a society admin to add one in Settings > Payment details.'}
+            </Alert>
+          </div>
+        )}
         {message && (
           <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg">
             {message}
@@ -80,7 +97,7 @@ export const GenerateBills: React.FC = () => {
           
           <button
             type="submit"
-            disabled={loading}
+            disabled={loading || blocked}
             className="w-full bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-700)] text-white font-medium py-2 px-4 rounded-lg transition-colors focus:ring-4 focus:ring-[var(--color-primary-100)] disabled:opacity-50"
           >
             {loading ? 'Generating...' : 'Generate Bills'}

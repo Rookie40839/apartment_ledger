@@ -29,7 +29,29 @@ public class ItFixtures {
     @Autowired private ResidentRepository residentRepository;
     @Autowired private BillRepository billRepository;
 
-    /** One society with an active admin and one occupied flat with an active resident. */
+    @Autowired private com.apartmentledger.accounting.repository.SocietyPaymentDetailsRepository paymentDetailsRepository;
+
+    /** Where residents pay. Without it no bill can be created. */
+    public void paymentDetails(UUID societyId, UUID adminId) {
+        var d = new com.apartmentledger.accounting.entity.SocietyPaymentDetails();
+        d.setSocietyId(societyId);
+        d.setUpiVpa("society@okaxis");
+        d.setUpdatedBy(adminId);
+        d.setUpdatedAt(java.time.ZonedDateTime.now());
+        asSystem(() -> paymentDetailsRepository.save(d));
+    }
+
+    /** A {@link #tenant()} that has not saved a UPI ID or bank account yet. */
+    public Tenant tenantWithoutPaymentDetails() {
+        Tenant t = tenant();
+        asSystem(() -> {
+            paymentDetailsRepository.deleteById(t.id());
+            return null;
+        });
+        return t;
+    }
+
+    /** One society with payment details, an active admin and one occupied flat with an active resident. */
     public record Tenant(Society society, Admin admin, Flat flat, Resident resident) {
         public UUID id() {
             return society.getId();
@@ -58,6 +80,7 @@ public class ItFixtures {
             Admin admin = adminRepository.save(Admin.builder()
                     .societyId(society.getId()).fullName("Admin " + tag).email("admin_" + tag + "@it.test")
                     .mobile(randomMobile()).passwordHash("hash").role("ADMIN").status("ACTIVE").build());
+            paymentDetails(society.getId(), admin.getId());
             Flat flat = flatRepository.save(Flat.builder()
                     .societyId(society.getId()).flatNumber("101").block("A").floor(1).status("OCCUPIED").build());
             Resident resident = residentRepository.save(Resident.builder()
