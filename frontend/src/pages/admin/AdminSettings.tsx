@@ -1,7 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { PaymentDetailsSettings } from '../../components/PaymentDetailsSettings';
 import { useAuth } from '../../contexts/AuthContext';
+import { Alert } from '../../components/ui/Kit';
 import api from '../../services/api';
+import { apiMessage } from '../../services/errors';
 import { canWriteAccounts } from '../../services/permissions';
 
 export const AdminSettings: React.FC = () => {
@@ -11,6 +13,8 @@ export const AdminSettings: React.FC = () => {
 
   const [loading, setLoading] = useState(false);
   const [success, setSuccess] = useState('');
+  const [error, setError] = useState('');
+  const [loadError, setLoadError] = useState('');
 
   const [config, setConfig] = useState({
     defaultMaintenancePaise: 0,
@@ -22,6 +26,7 @@ export const AdminSettings: React.FC = () => {
   useEffect(() => {
     const fetchConfig = async () => {
       setSocietyId(authSocietyId || '');
+      setLoadError('');
 
       try {
         const url = authSocietyId ? `/admin/settings/billing/${authSocietyId}` : '/admin/settings/billing';
@@ -36,7 +41,7 @@ export const AdminSettings: React.FC = () => {
           });
         }
       } catch (e) {
-        console.error(e);
+        setLoadError(apiMessage(e, 'Could not load the billing settings.'));
       }
     };
     fetchConfig();
@@ -45,6 +50,7 @@ export const AdminSettings: React.FC = () => {
   const handleSave = async () => {
     setLoading(true);
     setSuccess('');
+    setError('');
     try {
       await api.post('/admin/settings/billing', {
         societyId,
@@ -52,7 +58,7 @@ export const AdminSettings: React.FC = () => {
       });
       setSuccess('Settings saved successfully!');
     } catch (e) {
-      console.error(e);
+      setError(apiMessage(e, 'Could not save the billing settings.'));
     } finally {
       setLoading(false);
     }
@@ -71,7 +77,9 @@ export const AdminSettings: React.FC = () => {
         <h3 className="text-lg font-medium text-gray-800 mb-4 border-b pb-2">Billing Configuration</h3>
 
         {!write && <p className="mb-4 text-sm text-[var(--color-neutral-600)]">Read only: your role can see these settings but not change them.</p>}
-        <fieldset disabled={!write} className="space-y-4">
+        {loadError && <div className="mb-4"><Alert>{loadError} Reload the page before changing these settings.</Alert></div>}
+        {/* Without the saved values the form shows defaults, and saving would overwrite the real ones. */}
+        <fieldset disabled={!write || !!loadError} className="space-y-4">
           <div>
             <label className="block text-sm font-medium text-gray-700 mb-1">Default Maintenance Fee (₹)</label>
             <input
@@ -120,6 +128,7 @@ export const AdminSettings: React.FC = () => {
             </div>
           </div>
 
+          {error && <Alert>{error}</Alert>}
           {write && <div className="pt-4 border-t mt-6">
             <button
               onClick={handleSave}
