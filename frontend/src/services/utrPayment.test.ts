@@ -1,21 +1,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  billSubmission, checkUtrForm, earliestPaymentDate, isPaid, isPayable, normalizeUtr, paiseToInput, todayInIndia, type UtrForm,
+  billsToPay, billSubmission, checkUtrForm, earliestDateFor, earliestPaymentDate, isPaid, isPayable, normalizeUtr, paiseToInput, todayInIndia, type UtrForm,
 } from './utrPayment.ts';
 
 const today = '2026-05-20';
 const bill = { id: 'b1', billingMonth: '2026-05-01', payablePaise: 250050 };
 const form = (over: Partial<UtrForm> = {}): UtrForm => ({
-  amount: '2500.50', method: 'UPI', utr: '4123 4567 8901', paymentDate: today, note: '', ...over,
+  amounts: { b1: '2500.50' }, method: 'UPI', utr: '4123 4567 8901', paymentDate: today, note: '', ...over,
 });
-const errorsFor = (over: Partial<UtrForm>) => Object.keys(checkUtrForm(form(over), bill, today).errors);
+const errorsFor = (over: Partial<UtrForm>) => Object.keys(checkUtrForm(form(over), [bill], today).errors);
 
 test('a valid form becomes the request, in paise', () => {
-  const { errors, request } = checkUtrForm(form({ note: '  May dues ' }), bill, today);
+  const { errors, request } = checkUtrForm(form({ note: '  May dues ' }), [bill], today);
   assert.deepEqual(errors, {});
   assert.deepEqual(request, {
-    billId: 'b1', amountPaise: 250050, paymentMethod: 'UPI', utr: '4123 4567 8901', paymentDate: today, note: 'May dues',
+    allocations: [{ billId: 'b1', amountPaise: 250050 }], paymentMethod: 'UPI', utr: '4123 4567 8901', paymentDate: today, note: 'May dues',
   });
 });
 
@@ -26,9 +26,31 @@ test('the UTR is compared without spaces and in capitals', () => {
 });
 
 test('the amount is above zero and at most what is left to pay', () => {
-  for (const bad of ['', '0', '-1', 'abc', '2500.51', '1.234']) assert.deepEqual(errorsFor({ amount: bad }), ['amount'], bad);
-  assert.deepEqual(errorsFor({ amount: '0.01' }), []);
-  assert.deepEqual(errorsFor({ amount: '2,500.50' }), []);
+  for (const bad of ['', '0', '-1', 'abc', '2500.51', '1.234']) assert.deepEqual(errorsFor({ amounts: { b1: bad } }), ['amounts'], bad);
+  assert.deepEqual(errorsFor({ amounts: { b1: '0.01' } }), []);
+  assert.deepEqual(errorsFor({ amounts: { b1: '2,500.50' } }), []);
+});
+
+test('one UTR over several bills: each amount is checked against its own bill', () => {
+  const older = { id: 'b0', billingMonth: '2026-04-01', payablePaise: 1000 };
+  const ok = checkUtrForm(form({ amounts: { b0: '10', b1: '2500.50' } }), [older, bill], today);
+  assert.deepEqual(ok.request?.allocations, [{ billId: 'b0', amountPaise: 1000 }, { billId: 'b1', amountPaise: 250050 }]);
+  const bad = checkUtrForm(form({ amounts: { b0: '10.01', b1: '2500.50' } }), [older, bill], today);
+  assert.equal(bad.request, null);
+  assert.deepEqual(Object.keys(bad.errors.amounts ?? {}), ['b0']);
+  // The latest bill decides the first date the server takes.
+  assert.equal(earliestDateFor([bill, older]), '2026-03-31');
+});
+
+test('bills to pay: oldest first, less what waits, without full queues', () => {
+  const b = (id: string, billingMonth: string, status = 'PENDING') => ({ id, billingMonth, status, totalPaise: 1000, amountPaidPaise: 200 });
+  const p = (billId: string, amountPaise: number, status = 'SUBMITTED') => ({ id: 'p', billId, amountPaise, status });
+  const bills = [b('may', '2026-05-01'), b('apr', '2026-04-01', 'OVERDUE'), b('void', '2026-03-01', 'VOID'), b('full', '2026-02-01'), b('three', '2026-01-01')];
+  const payments = [p('may', 300), p('may', 100, 'FAILED'), p('full', 800), p('three', 1), p('three', 1), p('three', 1)];
+  assert.deepEqual(billsToPay(bills, payments), [
+    { id: 'apr', billingMonth: '2026-04-01', payablePaise: 800 },
+    { id: 'may', billingMonth: '2026-05-01', payablePaise: 500 },
+  ]);
 });
 
 test('the date is not in the future and not more than 31 days before the bill month', () => {

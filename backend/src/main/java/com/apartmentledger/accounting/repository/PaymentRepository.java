@@ -16,11 +16,9 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     boolean existsByBillIdAndAmountPaiseAndStatusInAndCreatedAtAfter(UUID billId, Long amountPaise,
             java.util.Collection<String> statuses, java.time.ZonedDateTime after);
     List<Payment> findBySocietyIdAndStatusOrderByCreatedAtDesc(UUID societyId, String status);
-    List<Payment> findBySocietyIdAndStatusOrderBySubmittedAtAsc(UUID societyId, String status);
+    List<Payment> findBySubmissionIdIn(java.util.Collection<UUID> submissionIds);
     boolean existsByFlatIdAndStatus(UUID flatId, String status);
-    boolean existsBySocietyIdAndStatusAndUtrNormalized(UUID societyId, String status, String utrNormalized);
     long countByBillIdAndStatus(UUID billId, String status);
-    long countBySocietyIdAndStatus(UUID societyId, String status);
 
     /** Confirmed since [from]: by its review time, or when it was recorded if it needed no review. */
     @org.springframework.data.jpa.repository.Query("""

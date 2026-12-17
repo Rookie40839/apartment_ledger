@@ -52,7 +52,7 @@ export const dues = {
     (await api.get<SocietyPaymentDetails>(`${base}/payment-details`, { params: { billId } })).data,
   /** Waits for the committee; the bill does not change until they confirm it. */
   submitPayment: async (request: SubmitPaymentRequest) =>
-    (await api.post<Payment>(`${base}/payments/submit`, request)).data,
+    (await api.post<components['schemas']['SubmittedPaymentDto']>(`${base}/payments/submit`, request)).data,
   receiptPdf: async (paymentId: string) =>
     (await api.get<Blob>(`${base}/payments/${paymentId}/receipt`, { responseType: 'blob' })).data,
   ledgerPdf: async () => (await api.get<Blob>(`${base}/ledger/pdf`, { responseType: 'blob' })).data,

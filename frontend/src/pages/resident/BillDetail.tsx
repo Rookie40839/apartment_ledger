@@ -116,7 +116,12 @@ export const BillDetail: React.FC = () => {
                   <Alert kind="warning">Rejected: {submission.note}. Check the details and submit again.</Alert>
                 )}
                 {/* The key starts a fresh form, with the new amount, after each submission. */}
-                <PayToSociety key={payments.length} bill={bill} details={details} onSubmitted={submitted} />
+                <PayToSociety
+                  key={payments.length}
+                  bills={[{ id: bill.id, billingMonth: bill.billingMonth, payablePaise: payable }]}
+                  details={details}
+                  onSubmitted={submitted}
+                />
               </>
             )
           )}

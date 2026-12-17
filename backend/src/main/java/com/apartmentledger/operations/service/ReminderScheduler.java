@@ -56,6 +56,7 @@ public class ReminderScheduler {
     private final SocietyRepository societyRepository;
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
+    private final com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     private final ComplaintRepository complaintRepository;
     private final MeetingRepository meetingRepository;
     private final MeetingRsvpRepository meetingRsvpRepository;
@@ -175,7 +176,7 @@ public class ReminderScheduler {
         ZonedDateTime startOfDay = today.atStartOfDay(AppTime.ZONE);
         transactionTemplate.executeWithoutResult(status -> {
             List<Payment> payments = paymentRepository.findConfirmedSince(societyId, startOfDay);
-            long toConfirm = paymentRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED");
+            long toConfirm = submissionRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED");
             long paidPaise = payments.stream().mapToLong(Payment::getAmountPaise).sum();
             long complaints = complaintRepository.countBySocietyIdAndCreatedAtGreaterThanEqual(
                     societyId, startOfDay.toOffsetDateTime());

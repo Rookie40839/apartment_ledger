@@ -115,9 +115,9 @@ public class ResidentAccountingController {
         return ResponseEntity.ok(paymentDetailsService.forResident(principal.societyId(), principal.flatId(), billId));
     }
 
-    /** B2: the resident paid outside the app and gives the UTR. Waits for the committee to confirm. */
+    /** B2: the resident paid outside the app and gives the UTR, for one or more bills. The committee then confirms it. */
     @PostMapping("/payments/submit")
-    public ResponseEntity<Payment> submitPayment(
+    public ResponseEntity<com.apartmentledger.accounting.dto.SubmittedPaymentDto> submitPayment(
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal,
             @RequestBody com.apartmentledger.accounting.dto.SubmitPaymentRequest request) {
         return ResponseEntity.ok(submittedPaymentService.submit(

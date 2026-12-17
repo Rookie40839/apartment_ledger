@@ -32,6 +32,7 @@ import java.util.UUID;
 public class PaymentService {
 
     private final PaymentRepository paymentRepository;
+    private final com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     private final PaymentOrderRepository paymentOrderRepository;
     private final BillRepository billRepository;
     private final LedgerService ledgerService;
@@ -69,10 +70,13 @@ public class PaymentService {
         }
 
         String utr = SubmittedPaymentService.normalizeUtr(request.getReferenceId());
-        if (utr != null && paymentRepository.existsBySocietyIdAndStatusAndUtrNormalized(
-                request.getSocietyId(), SubmittedPaymentService.SUBMITTED, utr)) {
-            throw new ConflictException(
-                    "A resident already submitted this UTR. Confirm that submission instead of recording it again.");
+        if (utr != null) {
+            submissionRepository.findFirstBySocietyIdAndUtrNormalizedAndStatusIn(
+                    request.getSocietyId(), utr, SubmittedPaymentService.ACTIVE).ifPresent(s -> {
+                throw new ConflictException(SubmittedPaymentService.SUBMITTED.equals(s.getStatus())
+                        ? "A resident already submitted this UTR. Confirm that submission instead of recording it again."
+                        : "A resident submitted this UTR and it is already confirmed. Do not record it again.");
+            });
         }
 
         Payment payment = new Payment();

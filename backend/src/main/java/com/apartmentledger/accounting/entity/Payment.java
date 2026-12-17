@@ -63,6 +63,10 @@ public class Payment {
     @Column(name = "notes")
     private String notes;
 
+    /** V2: the resident's transfer this payment is a part of. Null for anything a resident did not submit. */
+    @Column(name = "submission_id")
+    private UUID submissionId;
+
     /** B2: set when a resident submitted this payment with its UTR. */
     @Column(name = "submitted_by")
     private UUID submittedBy;
@@ -80,7 +84,7 @@ public class Payment {
     @Column(name = "review_note", length = 500)
     private String reviewNote;
 
-    /** referenceId without spaces, uppercased. Only on submitted payments; unique per society unless rejected. */
+    /** referenceId without spaces, uppercased. Only on submitted payments; the parts of one submission share it. */
     @Column(name = "utr_normalized", length = 40)
     private String utrNormalized;
 

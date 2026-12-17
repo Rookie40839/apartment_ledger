@@ -46,6 +46,7 @@ import org.springframework.context.ApplicationEventPublisher;
 class FlaggedPaymentReviewTest {
 
     @Mock PaymentRepository paymentRepository;
+    @Mock private com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     @Mock PaymentOrderRepository paymentOrderRepository;
     @Mock BillRepository billRepository;
     @Mock ResidentRepository residentRepository;
@@ -87,7 +88,7 @@ class FlaggedPaymentReviewTest {
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
         AdvanceService advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
-        service = new PaymentService(paymentRepository, paymentOrderRepository, billRepository, ledgerService,
+        service = new PaymentService(paymentRepository, submissionRepository, paymentOrderRepository, billRepository, ledgerService,
                 residentRepository, eventPublisher, advanceService, notificationService, adminRepository);
     }
 

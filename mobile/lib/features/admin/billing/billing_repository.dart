@@ -14,14 +14,25 @@ class GenerateResult {
   final int skippedExisting;
 }
 
-/// A payment a resident submitted with its UTR (B2). Nothing is in the books until it is confirmed.
+/// The part of a resident's transfer that pays one bill.
+class SubmittedBill {
+  const SubmittedBill({required this.billingMonth, required this.amountPaise});
+  final String billingMonth;
+  final int amountPaise;
+
+  factory SubmittedBill.fromJson(Map<String, dynamic> j) =>
+      SubmittedBill(billingMonth: jsonStr(j, 'billingMonth'), amountPaise: jsonInt(j, 'amountPaise'));
+}
+
+/// One transfer a resident submitted with its UTR (B2), for one or more bills (V2). Nothing is in the
+/// books until it is confirmed.
 class SubmittedPayment {
   const SubmittedPayment({
     required this.id,
     required this.amountPaise,
     this.aptCode,
     this.residentName,
-    this.billingMonth,
+    this.bills = const [],
     this.paymentMethod,
     this.utr,
     this.paymentDate,
@@ -32,7 +43,7 @@ class SubmittedPayment {
   final int amountPaise;
   final String? aptCode;
   final String? residentName;
-  final String? billingMonth;
+  final List<SubmittedBill> bills;
   final String? paymentMethod;
   final String? utr;
   final String? paymentDate;
@@ -43,7 +54,9 @@ class SubmittedPayment {
         amountPaise: jsonInt(j, 'amountPaise'),
         aptCode: jsonStrOrNull(j, 'aptCode'),
         residentName: jsonStrOrNull(j, 'residentName'),
-        billingMonth: jsonStrOrNull(j, 'billingMonth'),
+        bills: [
+          for (final b in j['allocations'] as List<dynamic>? ?? const []) SubmittedBill.fromJson(b as Map<String, dynamic>),
+        ],
         paymentMethod: jsonStrOrNull(j, 'paymentMethod'),
         utr: jsonStrOrNull(j, 'utr'),
         paymentDate: jsonStrOrNull(j, 'paymentDate'),

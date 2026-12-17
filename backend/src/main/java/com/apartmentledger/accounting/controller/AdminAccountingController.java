@@ -60,6 +60,7 @@ import org.springframework.web.bind.annotation.*;
 import java.util.List;
 import java.util.UUID;
 
+import com.apartmentledger.accounting.dto.PaymentReviewResponse;
 import com.apartmentledger.config.security.SecurityUtils;
 
 // Baseline: any admin-tier role (including read-only AUDITOR) may hit this controller.
@@ -158,27 +159,36 @@ public class AdminAccountingController {
         return ResponseEntity.ok(submittedPaymentService.list(principal.societyId()));
     }
 
-    /** Confirms a SUBMITTED payment (a resident's UTR) or a FLAGGED one; each service method re-checks under a lock. */
+    /**
+     * Confirms a resident's submission (all its bills or none) or a FLAGGED payment; each service method
+     * re-checks under a lock. {@code id} is the submission's, or a payment's.
+     */
     @PostMapping("/payments/{id}/confirm")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
-    public ResponseEntity<Payment> confirmPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                  @PathVariable UUID id) {
-        if (submittedPaymentService.isSubmitted(principal.societyId(), id)) {
-            return ResponseEntity.ok(submittedPaymentService.confirm(principal.societyId(), id, principal.userId()));
+    public ResponseEntity<PaymentReviewResponse> confirmPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                                @PathVariable UUID id) {
+        java.util.Optional<UUID> submission = submittedPaymentService.submissionId(principal.societyId(), id);
+        if (submission.isPresent()) {
+            submittedPaymentService.confirm(principal.societyId(), submission.get(), principal.userId());
+        } else {
+            paymentService.confirmFlagged(principal.societyId(), id, principal.userId());
         }
-        return ResponseEntity.ok(paymentService.confirmFlagged(principal.societyId(), id, principal.userId()));
+        return ResponseEntity.ok(new PaymentReviewResponse(id, "CONFIRMED"));
     }
 
     @PostMapping("/payments/{id}/reject")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
-    public ResponseEntity<Payment> rejectPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                 @PathVariable UUID id,
-                                                 @RequestBody(required = false) java.util.Map<String, String> body) {
+    public ResponseEntity<PaymentReviewResponse> rejectPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                               @PathVariable UUID id,
+                                                               @RequestBody(required = false) java.util.Map<String, String> body) {
         String note = body == null ? null : body.get("note");
-        if (submittedPaymentService.isSubmitted(principal.societyId(), id)) {
-            return ResponseEntity.ok(submittedPaymentService.reject(principal.societyId(), id, note, principal.userId()));
+        java.util.Optional<UUID> submission = submittedPaymentService.submissionId(principal.societyId(), id);
+        if (submission.isPresent()) {
+            submittedPaymentService.reject(principal.societyId(), submission.get(), note, principal.userId());
+        } else {
+            paymentService.rejectFlagged(principal.societyId(), id, note, principal.userId());
         }
-        return ResponseEntity.ok(paymentService.rejectFlagged(principal.societyId(), id, note, principal.userId()));
+        return ResponseEntity.ok(new PaymentReviewResponse(id, "FAILED"));
     }
 
     @GetMapping("/payments")

@@ -107,7 +107,7 @@ public class AdminDashboardQueries {
                 SELECT COUNT(*) FROM payments pm WHERE pm.society_id = :s AND pm.status = 'FLAGGED'
                 """, p));
         res.setSubmittedPayments(count("""
-                SELECT COUNT(*) FROM payments pm WHERE pm.society_id = :s AND pm.status = 'SUBMITTED'
+                SELECT COUNT(*) FROM payment_submissions ps WHERE ps.society_id = :s AND ps.status = 'SUBMITTED'
                 """, p));
     }
 

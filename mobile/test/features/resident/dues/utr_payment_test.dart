@@ -10,10 +10,15 @@ import '../../../helpers/fake_adapter.dart';
 
 final _today = DateTime(2026, 5, 20);
 
+const _may = BillToPay(id: 'b1', billingMonth: '2026-05-01', payablePaise: 250050);
+const _april = BillToPay(id: 'b0', billingMonth: '2026-04-01', payablePaise: 1000);
+
+Bill _bill(String id, String month, {String status = 'PENDING'}) => Bill(
+    id: id, billingMonth: month, baseAmountPaise: 1000, lateFeePaise: 0, totalPaise: 1000, amountPaidPaise: 200, status: status);
+
 UtrFormCheck _check({String amount = '2500.50', String utr = '4123 4567 8901', DateTime? date, String note = ''}) =>
     checkUtrForm(
-        amountText: amount, utr: utr, date: date ?? _today, note: note,
-        payablePaise: 250050, billingMonth: '2026-05-01', today: _today);
+        bills: [_may], amountTexts: {'b1': amount}, utr: utr, date: date ?? _today, note: note, today: _today);
 
 Payment _p(String status, String? at, {String? note, String bill = 'b1'}) => Payment(
     id: '$status$at', billId: bill, amountPaise: 1, status: status,
@@ -23,12 +28,12 @@ void main() {
   group('checkUtrForm', () {
     test('a valid form gives the amount in paise', () {
       expect(_check().ok, isTrue);
-      expect(_check().amountPaise, 250050);
+      expect(_check().allocations, [(billId: 'b1', amountPaise: 250050)]);
     });
 
     test('the amount is above zero and at most what the bill needs', () {
       for (final bad in ['', '0', '-1', 'abc', '2500.51', '1.234']) {
-        expect(_check(amount: bad).amountError, isNotNull, reason: bad);
+        expect(_check(amount: bad).amountErrors.keys, ['b1'], reason: bad);
       }
       expect(_check(amount: '0.01').ok, isTrue);
     });
@@ -48,11 +53,31 @@ void main() {
       expect(_check(date: DateTime(2026, 3, 30)).dateError, isNotNull);
     });
 
+    test('several bills: each amount is checked against its own bill, and the latest month decides the date', () {
+      UtrFormCheck check(String april, {DateTime? date}) => checkUtrForm(
+          bills: const [_april, _may], amountTexts: {'b0': april, 'b1': '2500.50'}, utr: '412345678901',
+          date: date ?? _today, note: '', today: _today);
+      expect(check('10').ok, isTrue);
+      expect(check('10').allocations, [(billId: 'b0', amountPaise: 1000), (billId: 'b1', amountPaise: 250050)]);
+      expect(check('10.01').amountErrors.keys, ['b0']);
+      expect(check('10', date: DateTime(2026, 3, 30)).dateError, contains('the latest of these bills'));
+    });
+
     test('the note has a limit', () => expect(_check(note: 'x' * 501).noteError, isNotNull));
   });
 
   test('today is the date in India', () {
     expect(indiaToday(DateTime.utc(2026, 5, 19, 20)), DateTime(2026, 5, 20));
+  });
+
+  test('bills to pay: oldest first, less what waits, without full queues', () {
+    Payment p(String bill, int paise, [String status = 'SUBMITTED']) =>
+        Payment(id: 'p', billId: bill, amountPaise: paise, status: status);
+    final list = billsToPay([
+      _bill('may', '2026-05-01'), _bill('apr', '2026-04-01'), _bill('void', '2026-03-01', status: 'VOID'),
+      _bill('full', '2026-02-01'), _bill('three', '2026-01-01'),
+    ], [p('may', 300), p('may', 100, 'FAILED'), p('full', 800), p('three', 1), p('three', 1), p('three', 1)]);
+    expect([for (final b in list) (b.id, b.payablePaise)], [('apr', 800), ('may', 500)]);
   });
 
   test('a waiting payment wins; else the latest one decides', () {
@@ -75,19 +100,17 @@ void main() {
       return (DioDuesRepository(Dio()..httpClientAdapter = adapter), adapter);
     }
 
-    Future<Payment> submit(DuesRepository r) => r.submitPayment(
-        billId: 'b1', amountPaise: 250050, method: 'UPI', utr: '412345678901', paymentDate: '2026-05-20');
+    Future<void> submit(DuesRepository r) => r.submitPayment(
+        allocations: [(billId: 'b1', amountPaise: 250050)], method: 'UPI', utr: '412345678901', paymentDate: '2026-05-20');
 
     test('sends paise and leaves out an empty note', () async {
       final (r, a) = repo((_) => FakeResponse(200,
           '{"id":"p1","billId":"b1","amountPaise":250050,"status":"SUBMITTED","submittedAt":"2026-05-20T10:00:00Z"}'));
-      final p = await submit(r);
-      expect(p.isWaiting, isTrue);
-      expect(p.submittedAt, isNotNull);
+      await submit(r);
       expect(a.calls.single.path, '/resident/accounting/payments/submit');
       final sent = a.calls.single.data;
       expect(sent is String ? jsonDecode(sent) : sent, {
-        'billId': 'b1', 'amountPaise': 250050, 'paymentMethod': 'UPI', 'utr': '412345678901', 'paymentDate': '2026-05-20',
+        'allocations': [{'billId': 'b1', 'amountPaise': 250050}], 'paymentMethod': 'UPI', 'utr': '412345678901', 'paymentDate': '2026-05-20',
       });
     });
 

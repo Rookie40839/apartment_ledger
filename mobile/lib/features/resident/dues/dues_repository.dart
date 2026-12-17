@@ -149,6 +149,19 @@ class SocietyPaymentDetails {
   final String? upiLink;
   final int payablePaise;
 
+  /// For one transfer of [paise] over several bills. [upiLink] carries one bill's amount, so it is left out.
+  SocietyPaymentDetails forTotal(int paise) => SocietyPaymentDetails(
+        configured: configured,
+        upiVpa: upiVpa,
+        payeeName: payeeName,
+        bankAccountName: bankAccountName,
+        bankAccountNumber: bankAccountNumber,
+        ifsc: ifsc,
+        bankName: bankName,
+        upiQrUrl: upiQrUrl,
+        payablePaise: paise,
+      );
+
   factory SocietyPaymentDetails.fromJson(Map<String, dynamic> j) => SocietyPaymentDetails(
         configured: jsonBool(j, 'configured'),
         upiVpa: jsonStrOrNull(j, 'upiVpa'),
@@ -163,16 +176,18 @@ class SocietyPaymentDetails {
       );
 }
 
+/// The part of one transfer that pays one bill.
+typedef Allocation = ({String billId, int amountPaise});
+
 abstract class DuesRepository {
   Future<List<Bill>> bills();
   Future<List<Payment>> payments();
   Future<List<LedgerEntry>> ledger();
   Future<SocietyPaymentDetails> paymentDetails(String billId);
 
-  /// Waits for the committee; the bill does not change until they confirm it.
-  Future<Payment> submitPayment({
-    required String billId,
-    required int amountPaise,
+  /// One transfer for one or more bills. Waits for the committee; no bill changes until they confirm it.
+  Future<void> submitPayment({
+    required List<Allocation> allocations,
     required String method,
     required String utr,
     required String paymentDate, // yyyy-MM-dd
@@ -229,24 +244,23 @@ class DioDuesRepository implements DuesRepository {
       });
 
   @override
-  Future<Payment> submitPayment({
-    required String billId,
-    required int amountPaise,
+  Future<void> submitPayment({
+    required List<Allocation> allocations,
     required String method,
     required String utr,
     required String paymentDate,
     String? note,
   }) =>
       _run(() async {
-        final res = await _dio.post<Map<String, dynamic>>('$_base/payments/submit', data: {
-          'billId': billId,
-          'amountPaise': amountPaise,
+        await _dio.post<void>('$_base/payments/submit', data: {
+          'allocations': [
+            for (final a in allocations) {'billId': a.billId, 'amountPaise': a.amountPaise},
+          ],
           'paymentMethod': method,
           'utr': utr,
           'paymentDate': paymentDate,
           if (note != null) 'note': note,
         });
-        return Payment.fromJson(res.data!);
       });
 
   @override

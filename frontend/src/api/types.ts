@@ -2615,6 +2615,12 @@ export interface components {
             /** Format: date-time */
             updatedAt?: string;
         };
+        Allocation: {
+            /** Format: uuid */
+            billId?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+        };
         SubmitPaymentRequest: {
             /** Format: uuid */
             billId?: string;
@@ -2625,44 +2631,40 @@ export interface components {
             /** Format: date */
             paymentDate?: string;
             note?: string;
+            allocations?: components["schemas"]["Allocation"][];
         };
-        Payment: {
+        BillShare: {
+            /** Format: uuid */
+            paymentId?: string;
+            /** Format: uuid */
+            billId?: string;
+            aptCode?: string;
+            /** Format: date */
+            billingMonth?: string;
+            billType?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+        };
+        SubmittedPaymentDto: {
             /** Format: uuid */
             id?: string;
-            /** Format: uuid */
-            societyId?: string;
+            status?: string;
             /** Format: uuid */
             billId?: string;
             /** Format: uuid */
             flatId?: string;
             aptCode?: string;
+            residentName?: string;
             /** Format: int64 */
             amountPaise?: number;
             paymentMethod?: string;
+            utr?: string;
             /** Format: date */
             paymentDate?: string;
-            referenceId?: string;
-            razorpayOrderId?: string;
-            razorpayPaymentId?: string;
-            status?: string;
-            receiptS3Key?: string;
-            /** Format: date-time */
-            receiptSentAt?: string;
-            /** Format: uuid */
-            recordedBy?: string;
-            notes?: string;
-            /** Format: uuid */
-            submittedBy?: string;
             /** Format: date-time */
             submittedAt?: string;
-            /** Format: uuid */
-            reviewedBy?: string;
-            /** Format: date-time */
-            reviewedAt?: string;
-            reviewNote?: string;
-            utrNormalized?: string;
-            /** Format: date-time */
-            createdAt?: string;
+            notes?: string;
+            allocations?: components["schemas"]["BillShare"][];
         };
         RejectRequest: {
             reason?: string;
@@ -2718,8 +2720,8 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
-            closed?: boolean;
             removed?: boolean;
+            closed?: boolean;
             pinned?: boolean;
         };
         DiscussionReply: {
@@ -2916,6 +2918,11 @@ export interface components {
             /** Format: int32 */
             floor?: number;
         };
+        PaymentReviewResponse: {
+            /** Format: uuid */
+            id?: string;
+            status?: string;
+        };
         RecordPaymentRequest: {
             /** Format: uuid */
             societyId?: string;
@@ -2928,6 +2935,46 @@ export interface components {
             paymentDate?: string;
             referenceId?: string;
             notes?: string;
+        };
+        Payment: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            societyId?: string;
+            /** Format: uuid */
+            billId?: string;
+            /** Format: uuid */
+            flatId?: string;
+            aptCode?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+            paymentMethod?: string;
+            /** Format: date */
+            paymentDate?: string;
+            referenceId?: string;
+            razorpayOrderId?: string;
+            razorpayPaymentId?: string;
+            status?: string;
+            receiptS3Key?: string;
+            /** Format: date-time */
+            receiptSentAt?: string;
+            /** Format: uuid */
+            recordedBy?: string;
+            notes?: string;
+            /** Format: uuid */
+            submissionId?: string;
+            /** Format: uuid */
+            submittedBy?: string;
+            /** Format: date-time */
+            submittedAt?: string;
+            /** Format: uuid */
+            reviewedBy?: string;
+            /** Format: date-time */
+            reviewedAt?: string;
+            reviewNote?: string;
+            utrNormalized?: string;
+            /** Format: date-time */
+            createdAt?: string;
         };
         ManualJournalRequest: {
             /** Format: uuid */
@@ -3473,28 +3520,6 @@ export interface components {
                 [key: string]: number;
             };
         };
-        SubmittedPaymentDto: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            billId?: string;
-            /** Format: uuid */
-            flatId?: string;
-            aptCode?: string;
-            residentName?: string;
-            /** Format: date */
-            billingMonth?: string;
-            billType?: string;
-            /** Format: int64 */
-            amountPaise?: number;
-            paymentMethod?: string;
-            utr?: string;
-            /** Format: date */
-            paymentDate?: string;
-            /** Format: date-time */
-            submittedAt?: string;
-            notes?: string;
-        };
         TrialBalanceResponse: {
             /** Format: uuid */
             societyId?: string;
@@ -3980,7 +4005,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment"];
+                    "application/json": components["schemas"]["SubmittedPaymentDto"];
                 };
             };
         };
@@ -5326,7 +5351,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment"];
+                    "application/json": components["schemas"]["PaymentReviewResponse"];
                 };
             };
         };
@@ -5348,7 +5373,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": components["schemas"]["Payment"];
+                    "application/json": components["schemas"]["PaymentReviewResponse"];
                 };
             };
         };

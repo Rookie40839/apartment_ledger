@@ -52,15 +52,15 @@ class _Repo extends Fake implements DuesRepository {
   @override
   Future<SocietyPaymentDetails> paymentDetails(String billId) async => details;
   @override
-  Future<Payment> submitPayment({required String billId, required int amountPaise, required String method,
+  Future<void> submitPayment({required List<Allocation> allocations, required String method,
       required String utr, required String paymentDate, String? note}) async {
+    final (:billId, :amountPaise) = allocations.single;
     sent.add({'billId': billId, 'amountPaise': amountPaise, 'method': method, 'utr': utr, 'date': paymentDate, 'note': note});
     await hold?.future;
     if (failWith != null) throw failWith!;
     final p = _payment('SUBMITTED', amount: amountPaise);
     paymentList = [...paymentList, p];
     details = SocietyPaymentDetails(configured: true, upiVpa: details.upiVpa, payablePaise: details.payablePaise - amountPaise);
-    return p;
   }
 }
 

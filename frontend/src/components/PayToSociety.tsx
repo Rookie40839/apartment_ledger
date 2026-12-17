@@ -3,10 +3,10 @@ import { Button } from './ui/Button';
 import { CopyButton } from './ui/CopyButton';
 import { Alert, Field } from './ui/Kit';
 import { inputCls } from './ui/styles';
-import { dues, rupees, type Bill, type SocietyPaymentDetails } from '../services/dues';
+import { dues, monthLabel, rupees, type SocietyPaymentDetails } from '../services/dues';
 import { apiMessage } from '../services/errors';
 import {
-  checkUtrForm, earliestPaymentDate, paiseToInput, PAYMENT_METHODS, todayInIndia, type UtrForm, type UtrFormErrors,
+  checkUtrForm, earliestDateFor, paiseToInput, PAYMENT_METHODS, todayInIndia, type BillToPay, type UtrForm, type UtrFormErrors,
 } from '../services/utrPayment';
 
 const Detail: React.FC<{ label: string; value?: string | null; copy?: boolean }> = ({ label, value, copy }) =>
@@ -25,13 +25,15 @@ const isPhone = () => /Android|iPhone|iPod/i.test(navigator.userAgent);
 /**
  * W1: pay the society's own UPI ID or bank account, then submit the UTR. The bill changes only
  * when the committee confirms the payment, so a submission never shows the bill as paid.
+ * V2: one transfer, so one UTR, may pay several bills.
  */
-export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails; onSubmitted: () => Promise<void> }> = ({
-  bill, details, onSubmitted,
+export const PayToSociety: React.FC<{ bills: BillToPay[]; details: SocietyPaymentDetails; onSubmitted: () => Promise<void> }> = ({
+  bills, details, onSubmitted,
 }) => {
-  const payablePaise = details.payablePaise ?? 0;
+  const several = bills.length > 1;
+  const payablePaise = bills.reduce((sum, b) => sum + b.payablePaise, 0);
   const [form, setForm] = useState<UtrForm>({
-    amount: paiseToInput(payablePaise), method: 'UPI', utr: '', paymentDate: todayInIndia(), note: '',
+    amounts: Object.fromEntries(bills.map((b) => [b.id, paiseToInput(b.payablePaise)])), method: 'UPI', utr: '', paymentDate: todayInIndia(), note: '',
   });
   const [errors, setErrors] = useState<UtrFormErrors>({});
   const [error, setError] = useState('');
@@ -45,12 +47,13 @@ export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails
     );
   }
 
-  const set = (key: keyof UtrForm) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  type Key = Exclude<keyof UtrForm, 'amounts'>;
+  const set = (key: Key) => (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
     setForm((f) => ({ ...f, [key]: e.target.value }));
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
-    const checked = checkUtrForm(form, { id: bill.id, billingMonth: bill.billingMonth, payablePaise });
+    const checked = checkUtrForm(form, bills);
     setErrors(checked.errors);
     setError('');
     if (!checked.request) return;
@@ -65,7 +68,21 @@ export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails
     await onSubmitted();
   };
 
-  const field = (key: keyof UtrForm, label: string, control: React.ReactNode, hint?: string) => (
+  const amountField = (b: BillToPay) => (
+    <div key={b.id}>
+      <Field label={several ? `${monthLabel(b.billingMonth)} (₹)` : 'Amount (₹)'}>
+        <input
+          className={inputCls}
+          inputMode="decimal"
+          value={form.amounts[b.id] ?? ''}
+          onChange={(e) => setForm((f) => ({ ...f, amounts: { ...f.amounts, [b.id]: e.target.value } }))}
+        />
+      </Field>
+      {errors.amounts?.[b.id] && <p className="text-xs text-[var(--color-danger)] mt-1" role="alert">{errors.amounts[b.id]}</p>}
+    </div>
+  );
+
+  const field = (key: Key, label: string, control: React.ReactNode, hint?: string) => (
     <div>
       <Field label={label} hint={hint}>{control}</Field>
       {errors[key] && <p className="text-xs text-[var(--color-danger)] mt-1" role="alert">{errors[key]}</p>}
@@ -77,7 +94,7 @@ export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails
       <div>
         <h3 className="text-base font-semibold text-[var(--color-neutral-900)]">Pay to society</h3>
         <p className="text-sm text-[var(--color-neutral-600)] mt-1">
-          Pay {rupees(payablePaise)} to your society from any UPI or bank app, then enter the UTR below.
+          Pay {rupees(payablePaise)} to your society {several ? 'in one transfer ' : ''}from any UPI or bank app, then enter the UTR below.
         </p>
       </div>
 
@@ -94,7 +111,8 @@ export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails
         <img src={details.upiQrUrl} alt="UPI QR code for your society" className="w-48 h-48 object-contain mx-auto border border-[var(--color-border)] rounded-lg" />
       )}
 
-      {details.upiLink && isPhone() && (
+      {/* The link carries one bill's amount, so it would be wrong for several. */}
+      {!several && details.upiLink && isPhone() && (
         <a
           href={details.upiLink}
           className="flex items-center justify-center h-12 rounded-[var(--radius-button)] border border-[var(--color-border)] font-semibold text-[var(--color-forest)] hover:bg-[var(--color-action-soft)]"
@@ -107,7 +125,7 @@ export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails
         <h4 className="text-sm font-semibold text-[var(--color-neutral-900)]">Already paid? Enter the details</h4>
         {error && <Alert>{error}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
-          {field('amount', 'Amount (₹)', <input className={inputCls} inputMode="decimal" value={form.amount} onChange={set('amount')} />)}
+          {bills.map(amountField)}
           {field('method', 'Paid by', (
             <select className={inputCls} value={form.method} onChange={set('method')}>
               {PAYMENT_METHODS.map(([key, text]) => <option key={key} value={key}>{text}</option>)}
@@ -118,7 +136,7 @@ export const PayToSociety: React.FC<{ bill: Bill; details: SocietyPaymentDetails
           <input className={inputCls} value={form.utr} onChange={set('utr')} autoComplete="off" maxLength={60} />,
           '12-digit UTR from your UPI app or bank SMS')}
         {field('paymentDate', 'Payment date',
-          <input className={inputCls} type="date" value={form.paymentDate} min={earliestPaymentDate(bill.billingMonth)} max={todayInIndia()} onChange={set('paymentDate')} />)}
+          <input className={inputCls} type="date" value={form.paymentDate} min={earliestDateFor(bills)} max={todayInIndia()} onChange={set('paymentDate')} />)}
         {field('note', 'Note (optional)', <textarea className={inputCls} rows={2} value={form.note} onChange={set('note')} />)}
         <Button type="submit" className="w-full" isLoading={busy}>Submit payment</Button>
       </form>
