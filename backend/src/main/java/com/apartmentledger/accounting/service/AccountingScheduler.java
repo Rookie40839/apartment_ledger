@@ -7,11 +7,7 @@ import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.dto.TrialBalanceResponse;
-import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Society;
-import com.apartmentledger.auth.repository.AdminRepository;
-import com.apartmentledger.operations.service.NotificationDispatchLog;
-import com.apartmentledger.operations.service.NotificationService;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.config.rls.TenantContext;
@@ -37,12 +33,9 @@ public class AccountingScheduler {
     private final LateFeeService lateFeeService;
     private final SocietyRepository societyRepository;
     private final TransactionTemplate transactionTemplate;
-    private final AdminRepository adminRepository;
-    private final NotificationService notificationService;
-    private final NotificationDispatchLog dispatchLog;
+    private final CommitteeAlerts committeeAlerts;
 
     private static final List<String> UNPAID = List.of("PENDING", "PARTIALLY_PAID", "OVERDUE");
-    static final List<String> ALERT_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
     // Runs every day at 2:00 AM IST
     @Scheduled(cron = "0 0 2 * * ?", zone = AppTime.ZONE_ID)
@@ -56,10 +49,11 @@ public class AccountingScheduler {
             UUID societyId = society.getId();
             TenantContext.setTenantId(societyId.toString());
             try {
-                processLateFeesForSociety(societyId);
-                checkTrialBalance(societyId);
-            } catch (RuntimeException e) {
-                log.error("Nightly accounting job failed for society {}", societyId, e);
+                nightly(societyId, "LATE_FEE_RUN_FAILED", "late fee run", () -> processLateFeesForSociety(societyId) == 0);
+                nightly(societyId, "TRIAL_BALANCE_RUN_FAILED", "check of the books", () -> {
+                    checkTrialBalance(societyId);
+                    return true;
+                });
             } finally {
                 TenantContext.clear();
             }
@@ -67,27 +61,44 @@ public class AccountingScheduler {
         log.info("Finished Late Fee Processing Job");
     }
 
+    /** Runs one job for one society; a failure is logged and the committee told, and the rest goes on. */
+    private void nightly(UUID societyId, String kind, String job, java.util.function.BooleanSupplier run) {
+        boolean ok = false;
+        try {
+            ok = run.getAsBoolean();
+        } catch (RuntimeException e) {
+            log.error("Nightly {} failed for society {}", job, societyId, e);
+        }
+        if (!ok) {
+            committeeAlerts.jobFailed(societyId, kind, job);
+        }
+    }
+
     /**
      * Overdue status and late fees for one society. Does not touch TenantContext: the nightly
      * loop sets it per society, and a request already carries the caller's society.
      * Every unpaid bill past its due date (IST) becomes OVERDUE whether or not the society
      * charges late fees (MB-006); {@link LateFeeService} then decides on a fee.
+     * Returns how many bills could not be processed.
      */
-    public void processLateFeesForSociety(UUID societyId) {
+    public int processLateFeesForSociety(UUID societyId) {
         LocalDate today = AppTime.today();
         BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
         List<UUID> candidates = billRepository.findBySocietyIdAndStatusIn(societyId, UNPAID).stream()
                 .filter(bill -> isPastDue(bill, today))
                 .map(Bill::getId)
                 .toList();
+        int failed = 0;
         // One short transaction per bill: one bad bill does not undo the others, and no bill stays locked for long.
         for (UUID billId : candidates) {
             try {
                 transactionTemplate.executeWithoutResult(status -> processOverdueBill(billId, config, today));
             } catch (RuntimeException e) {
                 log.error("Nightly overdue run failed for bill {} of society {}", billId, societyId, e);
+                failed++;
             }
         }
+        return failed;
     }
 
     /** The list above was read without a lock, so the bill may have been paid or voided since. */
@@ -113,7 +124,6 @@ public class AccountingScheduler {
      * ADMIN and SUPER_ADMIN, once per day (notification_dispatch).
      */
     public void checkTrialBalance(UUID societyId) {
-        LocalDate today = AppTime.today();
         transactionTemplate.executeWithoutResult(status -> {
             TrialBalanceResponse tb = ledgerService.generateTrialBalance(societyId);
             long difference = tb.getTotalDebits() - tb.getTotalCredits();
@@ -125,11 +135,7 @@ public class AccountingScheduler {
             String body = String.format("Total debits (Rs. %s) and credits (Rs. %s) differ by Rs. %s. "
                             + "Check the ledger and the latest manual journals.",
                     rupees(tb.getTotalDebits()), rupees(tb.getTotalCredits()), rupees(Math.abs(difference)));
-            for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ALERT_ROLES)) {
-                if (!dispatchLog.claim(societyId, "TRIAL_BALANCE_ALERT", societyId, admin.getId(), today)) continue;
-                notificationService.sendNotification(societyId, admin.getId(), "ADMIN", "TRIAL_BALANCE_ALERT",
-                        "The books do not balance", body, "/admin/ledger", admin.getEmail());
-            }
+            committeeAlerts.send(societyId, "TRIAL_BALANCE_ALERT", societyId, "The books do not balance", body, "/admin/ledger");
         });
     }
 

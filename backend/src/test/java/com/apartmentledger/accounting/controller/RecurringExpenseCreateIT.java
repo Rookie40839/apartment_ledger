@@ -3,7 +3,6 @@ package com.apartmentledger.accounting.controller;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
 import com.apartmentledger.auth.entity.Society;
-import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.config.rls.TestScopes;
 import com.apartmentledger.config.security.JwtService;
 import org.junit.jupiter.api.Test;
@@ -13,7 +12,6 @@ import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.http.MediaType;
 import org.springframework.test.web.servlet.MockMvc;
 
-import java.math.BigDecimal;
 import java.util.List;
 import java.util.UUID;
 
@@ -25,27 +23,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 /** The Android app never sends a description, and the API marks it optional. */
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(com.apartmentledger.support.ItFixtures.class)
 public class RecurringExpenseCreateIT extends com.apartmentledger.support.PostgresRedisIT {
 
     @Autowired private MockMvc mockMvc;
     @Autowired private JwtService jwtService;
-    @Autowired private SocietyRepository societyRepository;
+    @Autowired private com.apartmentledger.support.ItFixtures fixtures;
     @Autowired private ExpenseCategoryRepository categoryRepository;
 
     @Test
     void recurringExpenseWithoutDescriptionIsSaved() throws Exception {
-        String prefix = UUID.randomUUID().toString().replace("-", "").substring(0, 3).toUpperCase();
-        Society society = TestScopes.asSystem(() -> societyRepository.save(Society.builder()
-                .name("Society " + prefix).aptCodePrefix(prefix).lastAptCodeSeq(0L).lastTicketSeq(0)
-                .addressStreet("1 St").addressCity("Hyderabad").addressState("TS").addressPin("500001")
-                .lat(new BigDecimal("17.3850000")).lng(new BigDecimal("78.4867000"))
-                .locationAccuracyM(10).flatCountApprox(1).status("ACTIVE").build()));
+        var t = fixtures.tenant();
+        Society society = t.society();
         ExpenseCategory category = new ExpenseCategory();
         category.setSocietyId(society.getId());
-        category.setName("Security " + prefix);
+        category.setName("Security");
         UUID categoryId = TestScopes.asSystem(() -> categoryRepository.save(category)).getId();
         String token = jwtService.generateAccessToken(
-                UUID.randomUUID(), society.getId(), List.of("ADMIN"), "ADMIN", null);
+                t.admin().getId(), society.getId(), List.of("ADMIN"), "ADMIN", null);
 
         mockMvc.perform(post("/api/v1/admin/accounting/expenses/recurring")
                         .header("Authorization", "Bearer " + token)
@@ -55,6 +50,7 @@ public class RecurringExpenseCreateIT extends com.apartmentledger.support.Postgr
                                  "cronExpression":"0 0 0 5 * *"}""".formatted(categoryId)))
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.title").value("Guard salary"))
-                .andExpect(jsonPath("$.description").value(nullValue()));
+                .andExpect(jsonPath("$.description").value(nullValue()))
+                .andExpect(jsonPath("$.createdBy").value(t.admin().getId().toString()));
     }
 }
