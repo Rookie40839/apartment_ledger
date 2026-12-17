@@ -142,7 +142,8 @@ class BillingAccountingRulesTest {
         lateFeeService = new LateFeeService(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
                 lateFeeWaiverRepository);
         scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, paymentRepository,
-                lateFeeService, societyRepository, transactionTemplate, adminRepository, notificationService, dispatchLog);
+                lateFeeService, societyRepository, transactionTemplate,
+                new CommitteeAlerts(adminRepository, notificationService, dispatchLog, transactionTemplate));
     }
 
     private Bill generateOverdueBill() {

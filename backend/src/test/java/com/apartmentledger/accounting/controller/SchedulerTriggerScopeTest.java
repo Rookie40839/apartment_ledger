@@ -41,6 +41,8 @@ import java.util.function.Consumer;
 
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.contains;
+import static org.mockito.ArgumentMatchers.eq;
 import static org.mockito.Mockito.*;
 
 /**
@@ -110,12 +112,18 @@ class SchedulerTriggerScopeTest {
         });
 
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
+        var alerts = new com.apartmentledger.accounting.service.CommitteeAlerts(adminRepository, notificationService,
+                dispatchLog, transactionTemplate);
+        when(templateRepository.findByIdForUpdate(any())).thenAnswer(i -> templates.stream()
+                .filter(t -> t.getId().equals(i.getArgument(0))).findFirst());
+        when(adminRepository.findById(any())).thenAnswer(i -> Optional.of(
+                com.apartmentledger.auth.entity.Admin.builder().id(i.getArgument(0)).status("ACTIVE").build()));
         AccountingScheduler scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService,
                 paymentRepository, new com.apartmentledger.accounting.service.LateFeeService(billRepository,
                         billingConfigRepository, ledgerService, ledgerEntryRepository, lateFeeWaiverRepository),
-                societyRepository, transactionTemplate, adminRepository, notificationService, dispatchLog);
+                societyRepository, transactionTemplate, alerts);
         RecurringExpenseService recurring = new RecurringExpenseService(templateRepository, expenseRepository,
-                ledgerService, societyRepository, transactionTemplate);
+                ledgerService, societyRepository, adminRepository, alerts, transactionTemplate);
         ReflectionTestUtils.setField(controller, "accountingScheduler", scheduler);
         ReflectionTestUtils.setField(controller, "recurringExpenseService", recurring);
 
@@ -191,11 +199,33 @@ class SchedulerTriggerScopeTest {
         t.setId(UUID.randomUUID());
         t.setSocietyId(societyId);
         t.setTitle("Security");
+        t.setCreatedBy(UUID.randomUUID());
         t.setAmountPaise(100_000L);
         t.setCronExpression("0 0 1 1 * *");
         t.setNextRunAt(ZonedDateTime.now().minusDays(1));
         t.setActive(true);
         return t;
+    }
+
+    /** W3: one society's failure is reported to it and does not stop the next one. */
+    @Test
+    void aFailingSocietyDoesNotStopTheNextOne() {
+        TenantContext.clear();
+        templates.add(template(societyB));
+        doThrow(new IllegalStateException("broken")).when(templateRepository)
+                .findBySocietyIdAndActiveTrueAndNextRunAtBefore(eq(societyA), any());
+        UUID adminId = UUID.randomUUID();
+        when(adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(eq(societyA), any(), any())).thenReturn(
+                List.of(com.apartmentledger.auth.entity.Admin.builder().id(adminId).email("a@it.test").build()));
+        when(dispatchLog.claim(any(), any(), any(), any(), any())).thenReturn(true);
+
+        ((RecurringExpenseService) ReflectionTestUtils.getField(controller, "recurringExpenseService")).generateRecurringExpenses();
+
+        assertEquals(1, expenses.size());
+        assertEquals(societyB, expenses.get(0).getSocietyId());
+        verify(notificationService).sendNotification(eq(societyA), eq(adminId), eq("ADMIN"), eq("RECURRING_EXPENSES_FAILED"),
+                any(), contains("recurring expenses run failed"), eq("/admin"), eq("a@it.test"));
+        verifyNoMoreInteractions(notificationService);
     }
 
     private static Society society(UUID id) {

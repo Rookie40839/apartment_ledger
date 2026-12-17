@@ -44,6 +44,19 @@ public class RecurringExpenseTemplate {
     @Column(name = "is_active", nullable = false)
     private boolean active = true;
 
+    /** The admin who set it up, and the author of its expenses. Null only where the society had no SUPER_ADMIN. */
+    @Column(name = "created_by")
+    private UUID createdBy;
+
+    /** Nights in a row the job could not post it. At 3 the template is switched off. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "failed_nights", nullable = false)
+    private int failedNights;
+
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "last_failed_on")
+    private java.time.LocalDate lastFailedOn;
+
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private ZonedDateTime createdAt;

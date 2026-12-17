@@ -368,6 +368,7 @@ public class AdminAccountingController {
         SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
         RecurringExpenseTemplate template = new RecurringExpenseTemplate();
         template.setSocietyId(principal.societyId());
+        template.setCreatedBy(principal.userId());
         template.setCategoryId(request.getCategoryId());
         template.setTitle(request.getTitle());
         template.setDescription(request.getDescription());
@@ -393,8 +394,9 @@ public class AdminAccountingController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<String> triggerRecurringExpenses(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         // Only the caller's society; the request already carries its tenant context.
-        recurringExpenseService.generateRecurringExpensesForSociety(principal.societyId());
-        return ResponseEntity.ok("Recurring expenses processed successfully");
+        int failed = recurringExpenseService.generateRecurringExpensesForSociety(principal.societyId());
+        return ResponseEntity.ok(failed == 0 ? "Recurring expenses processed successfully"
+                : "Recurring expenses processed, but " + failed + " could not be posted");
     }
 
     // MANUAL JOURNAL
@@ -568,7 +570,8 @@ public class AdminAccountingController {
     @PreAuthorize("hasRole('SUPER_ADMIN')")
     public ResponseEntity<String> triggerLateFees(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         // Only the caller's society; the request already carries its tenant context.
-        accountingScheduler.processLateFeesForSociety(principal.societyId());
-        return ResponseEntity.ok("Late fees processed successfully");
+        int failed = accountingScheduler.processLateFeesForSociety(principal.societyId());
+        return ResponseEntity.ok(failed == 0 ? "Late fees processed successfully"
+                : "Late fees processed, but " + failed + " bills failed");
     }
 }
