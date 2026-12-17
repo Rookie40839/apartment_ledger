@@ -15,7 +15,7 @@
   },
   "dependencies": {
     "axios": "^1.19.0",
-    "firebase": "^12.19.0",
+    "firebase": "^13.5.1",
     "lucide-react": "^1.33.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
@@ -39,5 +39,10 @@
     "workbox-precaching": "^7.4.1",
     "workbox-routing": "^7.4.1",
     "workbox-window": "^7.4.1"
+  },
+  "overrides": {
+    "workbox-build": {
+      "glob": "^15.0.5"
+    }
   }
 }
