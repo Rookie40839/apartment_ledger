@@ -5,28 +5,35 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
 class _Repo extends Fake implements PeopleRepository {
-  _Repo(this.current);
-  FlatBilling? current;
+  _Repo(this.changes);
+  List<FlatBilling> changes;
   final saved = <(String, int, String)>[];
-  int cleared = 0;
+  final cleared = <String>[];
+  final cancelled = <String>[];
 
   @override
-  Future<FlatBilling?> flatBilling(String flatId) async => current;
+  Future<List<FlatBilling>> flatBilling(String flatId) async => changes;
 
   @override
   Future<void> setFlatBilling(String flatId, {required int customAmountPaise, required String effectiveFrom}) async {
     saved.add((flatId, customAmountPaise, effectiveFrom));
-    current = FlatBilling(customAmountPaise: customAmountPaise, effectiveFrom: effectiveFrom);
+    changes = [...changes, FlatBilling(customAmountPaise: customAmountPaise, effectiveFrom: effectiveFrom)];
   }
 
   @override
-  Future<void> clearFlatBilling(String flatId) async {
-    cleared++;
-    current = null;
+  Future<void> clearFlatBilling(String flatId, {required String from}) async {
+    cleared.add(from);
+    changes = [...changes, FlatBilling(customAmountPaise: null, effectiveFrom: from)];
+  }
+
+  @override
+  Future<void> cancelFlatBilling(String flatId, String effectiveFrom) async {
+    cancelled.add(effectiveFrom);
+    changes = [for (final c in changes) if (c.effectiveFrom != effectiveFrom) c];
   }
 }
 
-Future<_Repo> _open(WidgetTester tester, FlatBilling? current) async {
+Future<_Repo> _open(WidgetTester tester, List<FlatBilling> current) async {
   final repo = _Repo(current);
   await tester.pumpWidget(ProviderScope(
     overrides: [peopleRepositoryProvider.overrideWithValue(repo)],
@@ -43,13 +50,13 @@ void main() {
   });
 
   testWidgets('a flat on the default says so and has nothing to remove', (tester) async {
-    await _open(tester, null);
+    await _open(tester, const []);
     expect(find.textContaining('Uses the society default'), findsOneWidget);
     expect(find.text('Use default'), findsNothing);
   });
 
   testWidgets('rupees are saved as paise from the first of the chosen month', (tester) async {
-    final repo = await _open(tester, null);
+    final repo = await _open(tester, const []);
     await tester.enterText(find.byKey(const ValueKey('flat-amount')), '3250.75');
     await tester.tap(find.text('Save amount'));
     await tester.pumpAndSettle();
@@ -59,7 +66,7 @@ void main() {
   });
 
   testWidgets('bad amounts are refused and never sent', (tester) async {
-    final repo = await _open(tester, null);
+    final repo = await _open(tester, const []);
     for (final bad in ['', '0', '-10', '12.345', 'abc']) {
       await tester.enterText(find.byKey(const ValueKey('flat-amount')), bad);
       await tester.tap(find.text('Save amount'));
@@ -69,14 +76,23 @@ void main() {
     expect(repo.saved, isEmpty);
   });
 
-  testWidgets('an existing amount is shown and can be removed', (tester) async {
-    final repo = await _open(tester, const FlatBilling(customAmountPaise: 300000, effectiveFrom: '2027-01-01'));
-    expect(find.widgetWithText(TextField, '3000.00'), findsOneWidget);
-    expect(find.textContaining('₹3,000.00'), findsOneWidget);
+  testWidgets('the schedule is shown; the amount can be ended and an upcoming change cancelled', (tester) async {
+    final repo = await _open(tester, const [
+      FlatBilling(customAmountPaise: 300000, effectiveFrom: '2026-04-01'),
+      FlatBilling(customAmountPaise: 350000, effectiveFrom: '2030-07-01', upcoming: true),
+    ]);
+    expect(find.textContaining('its own amount, ₹3,000.00'), findsOneWidget);
+    expect(find.text('₹3,500.00'), findsOneWidget);
+
+    await tester.tap(find.text('Cancel change')); // only the upcoming one has it
+    await tester.pumpAndSettle();
+    expect(repo.cancelled, ['2030-07-01']);
+    expect(find.text('₹3,500.00'), findsNothing);
 
     await tester.tap(find.text('Use default'));
     await tester.pumpAndSettle();
-    expect(repo.cleared, 1);
+    final now = DateTime.now();
+    expect(repo.cleared, [firstOfMonth(DateTime(now.year, now.month))]);
     expect(find.textContaining('Uses the society default'), findsOneWidget);
   });
 }

@@ -141,7 +141,7 @@ class BillingLedgerGapsIT extends PostgresRedisIT {
         Tenant t = fixtures.tenantWithoutPaymentDetails();
         call(post("/api/v1/admin/settings/billing"), staff(t, "ADMIN"),
                 "{\"defaultMaintenancePaise\":250000,\"dueDayOfMonth\":10,\"lateFeeType\":\"FLAT\"}", 200);
-        String month = "{\"societyId\":\"" + t.id() + "\",\"billingMonth\":\"" + AppTime.today().withDayOfMonth(1) + "\"}";
+        String month = "{\"societyId\":\"" + t.id() + "\",\"billingMonth\":\"" + AppTime.today().withDayOfMonth(1).plusMonths(1) + "\"}";
         String charge = special(t, 10_000L, AppTime.today());
 
         JsonNode refused = call(post("/api/v1/admin/accounting/bills/generate"), staff(t, "ADMIN"), month, 400);

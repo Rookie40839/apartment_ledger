@@ -41,16 +41,16 @@ class FlatBillingServiceTest {
     final UUID societyId = UUID.randomUUID();
     final UUID flatId = UUID.randomUUID();
     final UUID foreignFlatId = UUID.randomUUID();
-    final LocalDate jan = LocalDate.of(2027, 1, 1);
+    final LocalDate now = BillingMonths.current();
 
     @BeforeEach
     void setUp() {
         service = new FlatBillingService(repository, flatRepository);
         when(flatRepository.findById(flatId)).thenReturn(Optional.of(flat(flatId, societyId)));
         when(flatRepository.findById(foreignFlatId)).thenReturn(Optional.of(flat(foreignFlatId, UUID.randomUUID())));
-        when(repository.findBySocietyIdAndFlatId(any(), any())).thenAnswer(i -> rows.stream()
+        when(repository.findBySocietyIdAndFlatIdOrderByEffectiveFrom(any(), any())).thenAnswer(i -> rows.stream()
                 .filter(r -> r.getSocietyId().equals(i.getArgument(0)) && r.getFlatId().equals(i.getArgument(1)))
-                .findFirst());
+                .sorted(java.util.Comparator.comparing(FlatBillingConfig::getEffectiveFrom)).toList());
         when(repository.save(any(FlatBillingConfig.class))).thenAnswer(i -> {
             FlatBillingConfig c = i.getArgument(0);
             if (!rows.contains(c)) rows.add(c);
@@ -66,44 +66,82 @@ class FlatBillingServiceTest {
         return f;
     }
 
-    @Test
-    void setCreatesThenReplacesOneRowPerFlat() {
-        service.set(societyId, flatId, new FlatBillingRequest(300_000L, jan));
-        FlatBillingResponse updated = service.set(societyId, flatId, new FlatBillingRequest(350_000L, jan.plusMonths(2)));
+    private List<String> schedule() {
+        return service.schedule(societyId, flatId).stream()
+                .map(r -> java.time.temporal.ChronoUnit.MONTHS.between(now, r.effectiveFrom()) + ":" + r.customAmountPaise()).toList();
+    }
 
-        assertEquals(1, rows.size());
-        assertEquals(350_000L, updated.customAmountPaise());
-        assertEquals(jan.plusMonths(2), updated.effectiveFrom());
-        assertEquals(350_000L, service.get(societyId, flatId).orElseThrow().customAmountPaise());
+    @Test
+    void aFutureChangeKeepsTheCurrentAmountUntilThen() {
+        service.set(societyId, flatId, new FlatBillingRequest(300_000L, now));
+        service.set(societyId, flatId, new FlatBillingRequest(350_000L, now.plusMonths(3)));
+
+        assertEquals(List.of("0:300000", "3:350000"), schedule());
+        assertEquals(300_000L, service.get(societyId, flatId).orElseThrow().customAmountPaise());
+
+        service.set(societyId, flatId, new FlatBillingRequest(360_000L, now.plusMonths(3)));
+        assertEquals(List.of("0:300000", "3:360000"), schedule(), "the same month is corrected, not added twice");
+    }
+
+    @Test
+    void onlyAChangeThatHasNotStartedCanBeCancelled() {
+        service.set(societyId, flatId, new FlatBillingRequest(300_000L, now));
+        service.set(societyId, flatId, new FlatBillingRequest(350_000L, now.plusMonths(1)));
+
+        assertThrows(BadRequestException.class, () -> service.cancel(societyId, flatId, now));
+        assertThrows(ResourceNotFoundException.class, () -> service.cancel(societyId, flatId, now.plusMonths(2)));
+        service.cancel(societyId, flatId, now.plusMonths(1));
+        assertEquals(List.of("0:300000"), schedule());
+    }
+
+    @Test
+    void aMonthThatCanNoLongerBeBilledKeepsItsAmount() {
+        assertThrows(BadRequestException.class,
+                () -> service.set(societyId, flatId, new FlatBillingRequest(300_000L, now.minusMonths(3))));
+        assertThrows(BadRequestException.class, () -> service.remove(societyId, flatId, now.minusMonths(3)));
+        service.set(societyId, flatId, new FlatBillingRequest(300_000L, now.minusMonths(2)));
+        assertEquals(List.of("-2:300000"), schedule());
     }
 
     @Test
     void effectiveFromMustBeTheFirstOfAMonth() {
         assertThrows(BadRequestException.class,
-                () -> service.set(societyId, flatId, new FlatBillingRequest(300_000L, jan.plusDays(14))));
+                () -> service.set(societyId, flatId, new FlatBillingRequest(300_000L, now.plusDays(14))));
         assertTrue(rows.isEmpty());
     }
 
     @Test
     void amountMustBePositive() {
-        assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(0L, jan)));
-        assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(-1L, jan)));
-        assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(null, jan)));
+        assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(0L, now)));
+        assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(-1L, now)));
+        assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(null, now)));
         assertThrows(BadRequestException.class, () -> service.set(societyId, flatId, new FlatBillingRequest(1L, null)));
         assertTrue(rows.isEmpty());
     }
 
     @Test
-    void removeGoesBackToTheDefault() {
-        service.set(societyId, flatId, new FlatBillingRequest(300_000L, jan));
-        service.remove(societyId, flatId);
-        assertTrue(rows.isEmpty());
+    void removeEndsTheAmountAndKeepsTheHistory() {
+        service.set(societyId, flatId, new FlatBillingRequest(300_000L, now.minusMonths(1)));
+        service.set(societyId, flatId, new FlatBillingRequest(350_000L, now.plusMonths(2)));
+
+        service.remove(societyId, flatId, null);
+
+        assertEquals(List.of("-1:300000", "0:null"), schedule());
         assertTrue(service.get(societyId, flatId).isEmpty());
     }
 
     @Test
+    void removeFromALaterMonthKeepsTheAmountUntilThen() {
+        service.set(societyId, flatId, new FlatBillingRequest(300_000L, now));
+        service.remove(societyId, flatId, now.plusMonths(2));
+        assertEquals(List.of("0:300000", "2:null"), schedule());
+        assertEquals(300_000L, service.get(societyId, flatId).orElseThrow().customAmountPaise());
+    }
+
+    @Test
     void removeWithNothingSetIsFine() {
-        service.remove(societyId, flatId);
+        service.remove(societyId, flatId, null);
+        assertTrue(rows.isEmpty());
         verify(repository, never()).delete(any());
     }
 
@@ -111,14 +149,14 @@ class FlatBillingServiceTest {
     void aFlatOfAnotherSocietyIsNotFoundForEveryOperation() {
         assertThrows(ResourceNotFoundException.class, () -> service.get(societyId, foreignFlatId));
         assertThrows(ResourceNotFoundException.class,
-                () -> service.set(societyId, foreignFlatId, new FlatBillingRequest(300_000L, jan)));
-        assertThrows(ResourceNotFoundException.class, () -> service.remove(societyId, foreignFlatId));
+                () -> service.set(societyId, foreignFlatId, new FlatBillingRequest(300_000L, now)));
+        assertThrows(ResourceNotFoundException.class, () -> service.remove(societyId, foreignFlatId, null));
         assertTrue(rows.isEmpty());
     }
 
     @Test
     void anUnknownFlatIsNotFound() {
         assertThrows(ResourceNotFoundException.class,
-                () -> service.set(societyId, UUID.randomUUID(), new FlatBillingRequest(300_000L, jan)));
+                () -> service.set(societyId, UUID.randomUUID(), new FlatBillingRequest(300_000L, now)));
     }
 }

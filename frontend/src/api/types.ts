@@ -1828,6 +1828,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/flats/{flatId}/billing/schedule": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["schedule"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/audit": {
         parameters: {
             query?: never;
@@ -2415,6 +2431,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["revokeInvite"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/flats/{flatId}/billing/schedule/{effectiveFrom}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["cancel"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3199,6 +3231,7 @@ export interface components {
             /** Format: date */
             billingMonth?: string;
             description?: string;
+            confirmPastDue?: boolean;
         };
         GenerateBillsResponse: {
             /** Format: int32 */
@@ -3206,6 +3239,14 @@ export interface components {
             /** Format: int32 */
             skippedExisting?: number;
             bills?: components["schemas"]["Bill"][];
+            skipped?: components["schemas"]["SkippedFlat"][];
+        };
+        SkippedFlat: {
+            /** Format: uuid */
+            flatId?: string;
+            flat?: string;
+            /** Format: uuid */
+            billId?: string;
         };
         AdvanceRefundRequest: {
             /** Format: uuid */
@@ -3469,6 +3510,13 @@ export interface components {
             };
             /** Format: double */
             averageResolutionTimeHours?: number;
+        };
+        FlatBillingChange: {
+            /** Format: date */
+            effectiveFrom?: string;
+            /** Format: int64 */
+            customAmountPaise?: number;
+            upcoming?: boolean;
         };
         AuditLog: {
             /** Format: uuid */
@@ -3923,7 +3971,9 @@ export interface operations {
     };
     remove_1: {
         parameters: {
-            query?: never;
+            query?: {
+                from?: string;
+            };
             header?: never;
             path: {
                 flatId: string;
@@ -6724,6 +6774,28 @@ export interface operations {
             };
         };
     };
+    schedule: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flatId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlatBillingChange"][];
+                };
+            };
+        };
+    };
     getAuditLogs: {
         parameters: {
             query?: {
@@ -7541,6 +7613,27 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                flatId: string;
+                effectiveFrom: string;
             };
             cookie?: never;
         };

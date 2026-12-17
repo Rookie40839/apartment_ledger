@@ -1,3 +1,4 @@
+import 'package:apartment_ledger/core/api_error.dart';
 import 'package:apartment_ledger/features/admin/billing/billing_repository.dart';
 import 'package:apartment_ledger/features/admin/billing/generate_bills_screen.dart';
 import 'package:apartment_ledger/core/role.dart';
@@ -18,15 +19,53 @@ class _Settings extends Fake implements SettingsRepository {
 }
 
 class _Repo extends Fake implements BillingRepository {
+  _Repo({this.pastDue = false});
+  final bool pastDue;
   final calls = <(String, String?)>[];
+  final confirmed = <bool>[];
   @override
-  Future<GenerateResult> generate({required String billingMonth, String? description}) async {
+  Future<GenerateResult> generate({required String billingMonth, String? description, bool confirmPastDue = false}) async {
     calls.add((billingMonth, description));
+    confirmed.add(confirmPastDue);
+    if (pastDue && !confirmPastDue) throw const ApiError('The due date has already passed.', code: ApiError.billsPastDue);
     return const GenerateResult(created: 118, skippedExisting: 2);
   }
 }
 
 void main() {
+  test('two months back to the next one', () {
+    expect(billableMonths(DateTime(2026, 12, 17)), [for (final m in [13, 12, 11, 10]) DateTime(2026, m)]);
+  });
+
+  for (final anyway in [true, false]) {
+    testWidgets('past-due bills are made only after a confirmation (${anyway ? 'given' : 'refused'})', (tester) async {
+      tester.view.physicalSize = const Size(800, 1600);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _Repo(pastDue: true);
+      await tester.pumpWidget(ProviderScope(
+        overrides: [
+          billingRepositoryProvider.overrideWithValue(repo),
+          settingsRepositoryProvider.overrideWithValue(_Settings(true)),
+          sessionOverride(AppRole.admin),
+        ],
+        child: const MaterialApp(home: GenerateBillsScreen()),
+      ));
+      await tester.pumpAndSettle();
+      for (var i = 0; i < 2; i++) {
+        await tester.tap(find.text('Next').hitTestable());
+        await tester.pumpAndSettle();
+      }
+      await tester.tap(find.text('Generate').hitTestable());
+      await tester.pumpAndSettle();
+      expect(find.text('The due date has already passed.'), findsOneWidget);
+      await tester.tap(find.text(anyway ? 'Make them anyway' : 'Cancel'));
+      await tester.pumpAndSettle();
+      expect(repo.confirmed, anyway ? [false, true] : [false]);
+      expect(find.textContaining('Created 118 bills'), anyway ? findsOneWidget : findsNothing);
+    });
+  }
+
   testWidgets('three steps: month, note, review; Generate sends what was chosen', (tester) async {
     tester.view.physicalSize = const Size(800, 1600);
     tester.view.devicePixelRatio = 1;

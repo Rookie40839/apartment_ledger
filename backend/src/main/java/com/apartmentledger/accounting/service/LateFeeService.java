@@ -105,9 +105,12 @@ public class LateFeeService {
 
     /**
      * Only if the bill had no LATE_FEE credit and no late fee waiver in the last 30 days. Comes from the
-     * ledger and the waivers, not from bill.lateFeePaise (a waiver resets that to 0).
+     * ledger and the waivers, not from bill.lateFeePaise (a waiver resets that to 0). Never before lateFeeFrom.
      */
     private boolean eligible(Bill bill) {
+        if (bill.getLateFeeFrom() != null && AppTime.today().isBefore(bill.getLateFeeFrom())) {
+            return false;
+        }
         ZonedDateTime thirtyDaysAgo = AppTime.now().minusDays(30);
         boolean recentFee = ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
                 .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))

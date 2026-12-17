@@ -3,6 +3,7 @@ import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { FlatAmounts } from '../../components/FlatAmounts';
 
 interface FlatResident {
   id: string;
@@ -31,6 +32,8 @@ export const FlatManagement: React.FC = () => {
   
   const [isAdding, setIsAdding] = useState(false);
   const [newFlat, setNewFlat] = useState({ flatNumber: '', block: '', floor: '' });
+
+  const [amountsOf, setAmountsOf] = useState<{ id: string; code: string } | null>(null);
 
   const fetchFlats = async () => {
     try {
@@ -82,6 +85,8 @@ export const FlatManagement: React.FC = () => {
       {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">{error}</div>}
       {success && <div className="mb-4 p-3 bg-green-50 text-green-700 text-sm rounded-lg border border-green-200">{success}</div>}
 
+      {amountsOf && <FlatAmounts key={amountsOf.id} flat={amountsOf} onClose={() => setAmountsOf(null)} />}
+
       {isAdding && (
         <form onSubmit={handleAddFlat} className="mb-8 p-4 bg-[var(--color-neutral-50)] rounded-lg border border-[var(--color-neutral-200)]">
           <h3 className="font-semibold text-lg mb-4">New Flat Details</h3>
@@ -127,6 +132,7 @@ export const FlatManagement: React.FC = () => {
                 <th className="py-3 px-4 font-medium">Floor</th>
                 <th className="py-3 px-4 font-medium">Status</th>
                 <th className="py-3 px-4 font-medium">Resident(s)</th>
+                <th className="py-3 px-4" />
               </tr>
             </thead>
             <tbody>
@@ -153,6 +159,11 @@ export const FlatManagement: React.FC = () => {
                     ) : (
                       <span className="text-xs text-[var(--color-neutral-400)]">No resident mapped</span>
                     )}
+                  </td>
+                  <td className="py-3 px-4 text-right whitespace-nowrap">
+                    <Button size="sm" variant="secondary" onClick={() => setAmountsOf({ id: flat.id, code: `${flat.block ? `${flat.block}-` : ''}${flat.flatNumber}` })}>
+                      Monthly amount
+                    </Button>
                   </td>
                 </tr>
               ))}

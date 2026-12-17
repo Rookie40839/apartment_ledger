@@ -3,7 +3,10 @@ import { Link } from 'react-router-dom';
 import { Alert } from '../../components/ui/Kit';
 import { useAuth } from '../../contexts/AuthContext';
 import { useLoad } from '../../hooks/useLoad';
+import type { components } from '../../api/types';
+import { Button } from '../../components/ui/Button';
 import api from '../../services/api';
+import { billableRange } from '../../services/billingMonths';
 import { apiCode, apiMessage } from '../../services/errors';
 import { billsBlocked, PAYMENT_DETAILS_LINK, type PaymentDetails } from '../../services/paymentDetails';
 import { canEditPaymentDetails } from '../../services/permissions';
@@ -17,24 +20,29 @@ export const GenerateBills: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [message, setMessage] = useState('');
   const [error, setError] = useState('');
+  const [pastDue, setPastDue] = useState(''); // the server's question before making bills that are already due
+  const { min, max } = billableRange();
 
-  const handleGenerate = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const generate = async (confirmPastDue: boolean) => {
     setLoading(true);
     setMessage('');
     setError('');
+    setPastDue('');
 
     try {
-      const response = await api.post('/admin/accounting/bills/generate', {
+      const response = await api.post<components['schemas']['GenerateBillsResponse']>('/admin/accounting/bills/generate', {
         societyId,
         billingMonth: `${billingMonth}-01`,
-        description
+        description,
+        confirmPastDue,
       });
 
       const data = response.data;
-      setMessage(`Successfully generated ${data.created} bills (${data.skippedExisting} skipped) for ${billingMonth}.`);
+      const had = (data.skipped ?? []).map((s) => s.flat).join(', ');
+      setMessage(`Generated ${data.created} bills for ${billingMonth}.${had ? ` Already billed: ${had}.` : ''}`);
     } catch (err) {
       if (apiCode(err) === 'PAYMENT_DETAILS_MISSING') await details.reload(); // shows the notice with the link
+      else if (apiCode(err) === 'BILLS_PAST_DUE') setPastDue(apiMessage(err, 'The due date has already passed.'));
       else setError(apiMessage(err, 'Could not generate the bills.'));
     } finally {
       setLoading(false);
@@ -69,7 +77,19 @@ export const GenerateBills: React.FC = () => {
           </div>
         )}
 
-        <form onSubmit={handleGenerate} className="max-w-md space-y-4">
+        {pastDue && (
+          <div className="mb-6">
+            <Alert kind="warning">
+              <p>{pastDue}</p>
+              <div className="mt-3 flex gap-2">
+                <Button size="sm" isLoading={loading} onClick={() => generate(true)}>Make them anyway</Button>
+                <Button size="sm" variant="ghost" onClick={() => setPastDue('')}>Cancel</Button>
+              </div>
+            </Alert>
+          </div>
+        )}
+
+        <form onSubmit={(e) => { e.preventDefault(); void generate(false); }} className="max-w-md space-y-4">
           <div>
             <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">
               Billing Month (YYYY-MM)
@@ -77,8 +97,10 @@ export const GenerateBills: React.FC = () => {
             <input
               type="month"
               required
+              min={min}
+              max={max}
               value={billingMonth}
-              onChange={(e) => setBillingMonth(e.target.value)}
+              onChange={(e) => { setBillingMonth(e.target.value); setPastDue(''); }}
               className="w-full px-4 py-2 bg-[var(--color-neutral-50)] border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent outline-none transition-all"
             />
           </div>

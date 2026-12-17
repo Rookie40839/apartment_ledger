@@ -88,7 +88,7 @@ class BillWriteOff {
 abstract class BillingRepository {
   Future<List<Bill>> bills();
   Future<List<Payment>> payments();
-  Future<GenerateResult> generate({required String billingMonth, String? description});
+  Future<GenerateResult> generate({required String billingMonth, String? description, bool confirmPastDue = false});
   Future<void> voidBill(String billId, String reason);
   Future<void> waiveLateFee(String billId, String reason);
   Future<void> writeOff(String billId, int amountPaise, String reason);
@@ -146,10 +146,11 @@ class DioBillingRepository implements BillingRepository {
   Future<List<Payment>> payments() => _list('/payments', Payment.fromJson);
 
   @override
-  Future<GenerateResult> generate({required String billingMonth, String? description}) => _run(() async {
+  Future<GenerateResult> generate({required String billingMonth, String? description, bool confirmPastDue = false}) => _run(() async {
         final res = await _dio.post<Map<String, dynamic>>('$_base/bills/generate', data: {
           'billingMonth': billingMonth,
           'description': description,
+          'confirmPastDue': confirmPastDue,
         });
         return GenerateResult(
           created: jsonInt(res.data!, 'created'),
