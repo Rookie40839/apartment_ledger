@@ -173,7 +173,7 @@ export const AdminDashboard: React.FC = () => {
             </svg>
             <span>You have <strong>{data.pendingApprovalCount}</strong> pending resident registrations requiring approval.</span>
           </div>
-          <Link to="/admin/invites" className="px-4 py-2 bg-white border border-[var(--color-warning-300)] text-[var(--color-warning-800)] rounded-lg hover:bg-[var(--color-warning-100)] text-sm font-medium transition-colors">
+          <Link to="/admin/approvals" className="px-4 py-2 bg-white border border-[var(--color-warning-300)] text-[var(--color-warning-800)] rounded-lg hover:bg-[var(--color-warning-100)] text-sm font-medium transition-colors">
             Review Now
           </Link>
         </div>
