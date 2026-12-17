@@ -71,6 +71,7 @@ public class SubmittedPaymentService {
 
     private final PaymentSubmissionRepository submissionRepository;
     private final PaymentAuditTrail auditTrail;
+    private final LateFeeService lateFeeService;
     private final PaymentRepository paymentRepository;
     private final BillRepository billRepository;
     private final ResidentRepository residentRepository;
@@ -316,7 +317,11 @@ public class SubmittedPaymentService {
             payment.setReviewedAt(now);
             payment.setRecordedBy(reviewerId);
             // PaymentReceivedEvent tells the resident, with the receipt for this bill.
-            paymentService.applyOfflinePayment(bills.get(i), payment, reviewerId);
+            Bill bill = bills.get(i);
+            if (payment.getAmountPaise() == bill.getTotalPaise() - bill.getAmountPaidPaise()) {
+                lateFeeService.settleSkipped(bill, payment.getPaymentDate());
+            }
+            paymentService.applyOfflinePayment(bill, payment, reviewerId);
         }
     }
 

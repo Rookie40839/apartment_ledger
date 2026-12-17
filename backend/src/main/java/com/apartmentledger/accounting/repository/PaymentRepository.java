@@ -20,6 +20,11 @@ public interface PaymentRepository extends JpaRepository<Payment, UUID> {
     boolean existsByFlatIdAndStatus(UUID flatId, String status);
     long countByBillIdAndStatus(UUID billId, String status);
 
+    /** V4: bills with at least one payment a resident submitted and the committee has not decided on. */
+    @org.springframework.data.jpa.repository.Query(
+            "select distinct p.billId from Payment p where p.societyId = :societyId and p.status = 'SUBMITTED'")
+    java.util.Set<UUID> findWaitingBillIds(@org.springframework.data.repository.query.Param("societyId") UUID societyId);
+
     /** Confirmed since [from]: by its review time, or when it was recorded if it needed no review. */
     @org.springframework.data.jpa.repository.Query("""
             select p from Payment p where p.societyId = :societyId and p.status = 'CONFIRMED'

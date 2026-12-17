@@ -59,6 +59,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
     @Autowired private ItFixtures fixtures;
     @Autowired private JwtService jwtService;
     @Autowired private JdbcTemplate jdbc;
+    @Autowired private com.apartmentledger.accounting.service.AccountingScheduler scheduler;
     @Autowired private ObjectMapper json;
     @MockBean private SesEmailService sesEmailService;
 
@@ -390,6 +391,43 @@ class UtrPaymentsIT extends PostgresRedisIT {
                 .andReturn().getResponse().getStatus());
         assertEquals(List.of(200, 200, 409, 409), statuses);
         for (Bill bill : bills) assertEquals(200_000L, fixtures.reload(bill).getAmountPaidPaise());
+    }
+
+    /** V4 on the real database: the fee waits with the payment, and a late payment still carries it. */
+    @Test
+    void theLateFeeWaitsWithThePayment() throws Exception {
+        Tenant t = configured();
+        asSystem(() -> jdbc.update("INSERT INTO billing_config (society_id, late_fee_type, late_fee_value_paise) VALUES (?, 'FLAT', 5000)"
+                + " ON CONFLICT (society_id) DO UPDATE SET late_fee_type = 'FLAT', late_fee_value_paise = 5000", t.id()));
+        Bill[] bills = monthlyBills(t, 4);
+        Bill rejected = bills[2];
+        Bill late = bills[3];
+        String first = submitted(t, rejected, 300_000L, utr());
+        String fake = submitted(t, late, 1_000L, utr());
+        Runnable night = () -> asTenant(t.id(), () -> {
+            scheduler.processLateFeesForSociety(t.id());
+            return null;
+        });
+        night.run();
+        for (Bill b : List.of(rejected, late)) {
+            assertEquals("OVERDUE", fixtures.reload(b).getStatus());
+            assertEquals(0L, fixtures.reload(b).getLateFeePaise());
+        }
+
+        call(post(ADMIN + "/" + first + "/reject"), admin(t, "ADMIN"), "{\"note\":\"Not received\"}").andExpect(status().isOk());
+        night.run();
+        night.run();
+        assertEquals(5_000L, fixtures.reload(rejected).getLateFeePaise());
+        assertEquals(0L, fixtures.reload(late).getLateFeePaise());
+
+        // Paid today, long after the due date, while the made-up payment held the fee back.
+        call(post(ADMIN + "/" + fake + "/reject"), admin(t, "ADMIN"), "{\"note\":\"Not received\"}").andExpect(status().isOk());
+        String real = submitted(t, late, 300_000L, utr());
+        call(post(ADMIN + "/" + real + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isOk());
+        Bill after = fixtures.reload(late);
+        assertEquals("PARTIALLY_PAID", after.getStatus());
+        assertEquals(305_000L, after.getTotalPaise());
+        assertEquals(300_000L, after.getAmountPaidPaise());
     }
 
     @Test

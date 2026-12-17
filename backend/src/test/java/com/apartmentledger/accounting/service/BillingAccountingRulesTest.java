@@ -76,6 +76,7 @@ class BillingAccountingRulesTest {
     private LedgerService ledgerService;
     private AdvanceService advanceService;
     private BillingService billingService;
+    private LateFeeService lateFeeService;
     private AccountingScheduler scheduler;
 
     private final UUID societyId = UUID.randomUUID();
@@ -138,9 +139,10 @@ class BillingAccountingRulesTest {
         billingService = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
                 flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository,
                 paymentDetailsService, eventPublisher);
-        scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
-                societyRepository, transactionTemplate, lateFeeWaiverRepository, adminRepository, notificationService,
-                dispatchLog);
+        lateFeeService = new LateFeeService(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
+                lateFeeWaiverRepository);
+        scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, paymentRepository,
+                lateFeeService, societyRepository, transactionTemplate, adminRepository, notificationService, dispatchLog);
     }
 
     private Bill generateOverdueBill() {
@@ -270,6 +272,107 @@ class BillingAccountingRulesTest {
         assertEquals(10_000L, bill.getLateFeePaise());
         assertEquals(510_000L, bill.getTotalPaise());
         assertTrialBalanceEqual();
+    }
+
+    // ---- V4: no late fee while a payment waits for the committee ----
+
+    private static final LocalDate DUE = LocalDate.of(2026, 11, 10);
+
+    @org.junit.jupiter.api.AfterEach
+    void realClock() {
+        AppTime.useSystemClock();
+    }
+
+    /** The nightly run at 02:00 IST on [day]. */
+    private void nightOf(LocalDate day, Bill... waiting) {
+        AppTime.useClock(java.time.Clock.fixed(day.atTime(2, 0).atZone(AppTime.ZONE).toInstant(), AppTime.ZONE));
+        when(paymentRepository.findWaitingBillIds(societyId)).thenReturn(
+                java.util.Arrays.stream(waiting).map(Bill::getId).collect(java.util.stream.Collectors.toSet()));
+        scheduler.processLateFees();
+    }
+
+    /** What confirming a submission does to the bill. */
+    private void confirm(Bill bill, long amount, LocalDate paidOn) {
+        if (amount == bill.getTotalPaise() - bill.getAmountPaidPaise()) lateFeeService.settleSkipped(bill, paidOn);
+        pay(bill, amount);
+    }
+
+    @Test
+    void whileAPaymentWaits_theBillIsOverdueButGetsNoFee_andARejectAddsItOnce() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        Bill other = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1), bill);
+        nightOf(DUE.plusDays(2), bill);
+        assertEquals("OVERDUE", bill.getStatus());
+        assertEquals(0, lateFeeCredits(bill));
+        assertEquals(1, lateFeeCredits(other), "only the waiting bill is spared");
+
+        nightOf(DUE.plusDays(3)); // rejected: no longer waiting
+        assertEquals(1, lateFeeCredits(bill));
+        assertEquals(510_000L, bill.getTotalPaise());
+        assertNull(bill.getLateFeeSkippedOn());
+        nightOf(DUE.plusDays(4));
+        assertEquals(1, lateFeeCredits(bill), "once");
+        assertTrialBalanceEqual();
+    }
+
+    /** However long the committee takes, a reject adds one fee, not one per month. */
+    @Test
+    void twoMonthsOfWaitingThenAReject_addsOneFee() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        for (int d = 1; d <= 62; d++) nightOf(DUE.plusDays(d), bill);
+        nightOf(DUE.plusDays(63));
+        nightOf(DUE.plusDays(64));
+        assertEquals(1, lateFeeCredits(bill));
+    }
+
+    @Test
+    void confirmedInFull_paidByTheDueDate_addsNoFee() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1), bill);
+        confirm(bill, 500_000L, DUE);
+        nightOf(DUE.plusDays(5));
+        assertEquals("PAID", bill.getStatus());
+        assertEquals(0, lateFeeCredits(bill));
+    }
+
+    /** A made-up UTR holds the fee back; the real payment comes later. The fee it dodged is still owed. */
+    @Test
+    void confirmedInFull_butPaidLate_addsTheFeeThatWasHeldBack() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1), bill);
+        confirm(bill, 500_000L, DUE.plusDays(4));
+        assertEquals("PARTIALLY_PAID", bill.getStatus());
+        assertEquals(510_000L, bill.getTotalPaise());
+        nightOf(DUE.plusDays(6));
+        assertEquals(1, lateFeeCredits(bill), "not a second time");
+        assertTrialBalanceEqual();
+    }
+
+    /** The next month's fee fell due after the resident had already paid. */
+    @Test
+    void confirmedInFull_paidBeforeTheNightTheFeeWasDue_addsNoFee() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        ledger.forEach(e -> e.setCreatedAt(AppTime.now())); // the ledger stamps real time
+        assertEquals(1, lateFeeCredits(bill));
+        nightOf(DUE.plusDays(33), bill);
+        assertNotNull(bill.getLateFeeSkippedOn());
+        confirm(bill, 510_000L, DUE.plusDays(28));
+        nightOf(DUE.plusDays(40));
+        assertEquals("PAID", bill.getStatus());
+        assertEquals(1, lateFeeCredits(bill));
+    }
+
+    @Test
+    void confirmedInPart_addsTheFeeForWhatIsStillUnpaidOnTheNextRun() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1), bill);
+        confirm(bill, 200_000L, DUE);
+        assertEquals(0, lateFeeCredits(bill));
+        nightOf(DUE.plusDays(3));
+        assertEquals(1, lateFeeCredits(bill));
+        assertEquals(510_000L, bill.getTotalPaise());
     }
 
     @Test

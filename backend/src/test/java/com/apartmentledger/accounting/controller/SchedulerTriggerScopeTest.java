@@ -60,6 +60,7 @@ class SchedulerTriggerScopeTest {
     @Mock private SocietyRepository societyRepository;
     @Mock private TransactionTemplate transactionTemplate;
     @Mock private LateFeeWaiverRepository lateFeeWaiverRepository;
+    @Mock private com.apartmentledger.accounting.repository.PaymentRepository paymentRepository;
     @Mock private RecurringExpenseTemplateRepository templateRepository;
     @Mock private ExpenseRepository expenseRepository;
     @InjectMocks private AdminAccountingController controller;
@@ -108,8 +109,9 @@ class SchedulerTriggerScopeTest {
 
         LedgerService ledgerService = new LedgerService(ledgerEntryRepository);
         AccountingScheduler scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService,
-                ledgerEntryRepository, societyRepository, transactionTemplate, lateFeeWaiverRepository,
-                adminRepository, notificationService, dispatchLog);
+                paymentRepository, new com.apartmentledger.accounting.service.LateFeeService(billRepository,
+                        billingConfigRepository, ledgerService, ledgerEntryRepository, lateFeeWaiverRepository),
+                societyRepository, transactionTemplate, adminRepository, notificationService, dispatchLog);
         RecurringExpenseService recurring = new RecurringExpenseService(templateRepository, expenseRepository,
                 ledgerService, societyRepository, transactionTemplate);
         ReflectionTestUtils.setField(controller, "accountingScheduler", scheduler);

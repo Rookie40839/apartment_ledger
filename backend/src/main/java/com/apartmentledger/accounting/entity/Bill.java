@@ -60,6 +60,11 @@ public class Bill {
     @Column(name = "late_fee_waive_reason", length = 300)
     private String lateFeeWaiveReason;
 
+    /** V4: the first night a late fee was due but held back, because a payment for this bill was waiting. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Column(name = "late_fee_skipped_on")
+    private LocalDate lateFeeSkippedOn;
+
     @Column(name = "bill_type", nullable = false, length = 20)
     private String billType = "MAINTENANCE"; // MAINTENANCE, SPECIAL_CHARGE
 
