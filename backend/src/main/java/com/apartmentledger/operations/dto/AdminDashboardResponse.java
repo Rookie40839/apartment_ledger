@@ -24,6 +24,8 @@ public class AdminDashboardResponse {
     private Ageing ageing = new Ageing(0, 0, 0, 0);
     private long expensesThisMonthPaise;
     private long expensesLastMonthPaise;
+    /** The same 6 months as collectionTrend, oldest first; months without expenses are 0. Deleted expenses never count. */
+    private List<ExpensePoint> expenseTrend = List.of();
     /** Sum of the expense categories' monthly budgets, or null when no budget is set. */
     private Long monthlyBudgetPaise;
     /** Flats with no maintenance bill for this month. */
@@ -36,6 +38,8 @@ public class AdminDashboardResponse {
     private long submittedPayments;
 
     public record TrendPoint(LocalDate month, long expectedPaise, long collectedPaise) {}
+
+    public record ExpensePoint(LocalDate month, long amountPaise) {}
 
     public record Ageing(long days0to30, long days31to60, long days61to90, long days90plus) {}
 }

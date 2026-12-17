@@ -2728,9 +2728,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            closed?: boolean;
             removed?: boolean;
             pinned?: boolean;
-            closed?: boolean;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -2787,8 +2787,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            archived?: boolean;
             urgent?: boolean;
+            archived?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -3319,6 +3319,7 @@ export interface components {
             expensesThisMonthPaise?: number;
             /** Format: int64 */
             expensesLastMonthPaise?: number;
+            expenseTrend?: components["schemas"]["ExpensePoint"][];
             /** Format: int64 */
             monthlyBudgetPaise?: number;
             /** Format: int64 */
@@ -3339,6 +3340,12 @@ export interface components {
             days61to90?: number;
             /** Format: int64 */
             days90plus?: number;
+        };
+        ExpensePoint: {
+            /** Format: date */
+            month?: string;
+            /** Format: int64 */
+            amountPaise?: number;
         };
         TrendPoint: {
             /** Format: date */

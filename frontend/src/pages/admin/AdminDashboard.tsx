@@ -1,22 +1,14 @@
 import React, { useState, useEffect } from 'react';
+import type { components } from '../../api/types';
+import { CollectionsChart, ExpensesChart } from '../../components/DashboardCharts';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { Link } from 'react-router-dom';
 import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
 import type { PaymentDetails } from '../../services/paymentDetails';
 import { canEditPaymentDetails } from '../../services/permissions';
-import {
-  BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, LineChart, Line, Legend
-} from 'recharts';
 
-interface AdminDashboardData {
-  totalFlats: number;
-  activeResidents: number;
-  openComplaints: number;
-  totalOverdueAmount: number;
-  pendingApprovalCount: number;
-  submittedPayments?: number;
-}
+type AdminDashboardData = components['schemas']['AdminDashboardResponse'];
 
 export const AdminDashboard: React.FC = () => {
   const { token, role } = useAuth();
@@ -24,27 +16,6 @@ export const AdminDashboard: React.FC = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [noPaymentDetails, setNoPaymentDetails] = useState(false);
-
-  // Mock data for charts since backend doesn't provide these yet
-  const mockCollectionData = [
-    { name: 'Jan', expected: 4000, collected: 2400 },
-    { name: 'Feb', expected: 3000, collected: 1398 },
-    { name: 'Mar', expected: 2000, collected: 9800 },
-    { name: 'Apr', expected: 2780, collected: 3908 },
-    { name: 'May', expected: 1890, collected: 4800 },
-    { name: 'Jun', expected: 2390, collected: 3800 },
-    { name: 'Jul', expected: 3490, collected: 4300 },
-  ];
-
-  const mockExpenseData = [
-    { name: 'Jan', amount: 2400 },
-    { name: 'Feb', amount: 1398 },
-    { name: 'Mar', amount: 9800 },
-    { name: 'Apr', amount: 3908 },
-    { name: 'May', amount: 4800 },
-    { name: 'Jun', amount: 3800 },
-    { name: 'Jul', amount: 4300 },
-  ];
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -210,46 +181,8 @@ export const AdminDashboard: React.FC = () => {
 
       {/* Charts Area */}
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        {/* Collections Chart */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)]">
-          <h3 className="text-lg font-bold text-[var(--color-neutral-900)] mb-6">Collections Trend (Mock)</h3>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={mockCollectionData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-neutral-200)" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} tickFormatter={(value) => `₹${value}`} />
-                <Tooltip 
-                  formatter={(value: any) => `₹${value}`}
-                  contentStyle={{borderRadius: '8px', border: '1px solid var(--color-neutral-200)'}}
-                />
-                <Legend />
-                <Bar dataKey="expected" name="Expected" fill="var(--color-primary-200)" radius={[4, 4, 0, 0]} />
-                <Bar dataKey="collected" name="Collected" fill="var(--color-primary-600)" radius={[4, 4, 0, 0]} />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        {/* Expenses Chart */}
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)]">
-          <h3 className="text-lg font-bold text-[var(--color-neutral-900)] mb-6">Expense Trend (Mock)</h3>
-          <div className="h-72">
-            <ResponsiveContainer width="100%" height="100%">
-              <LineChart data={mockExpenseData} margin={{ top: 5, right: 30, left: 20, bottom: 5 }}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--color-neutral-200)" />
-                <XAxis dataKey="name" axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} />
-                <YAxis axisLine={false} tickLine={false} tick={{fill: 'var(--color-neutral-500)'}} tickFormatter={(value) => `₹${value}`} />
-                <Tooltip 
-                  formatter={(value: any) => `₹${value}`}
-                  contentStyle={{borderRadius: '8px', border: '1px solid var(--color-neutral-200)'}}
-                />
-                <Legend />
-                <Line type="monotone" dataKey="amount" name="Amount" stroke="var(--color-error-500)" strokeWidth={3} dot={{r: 4, strokeWidth: 2}} activeDot={{r: 6}} />
-              </LineChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
+        <CollectionsChart points={data?.collectionTrend} />
+        <ExpensesChart points={data?.expenseTrend} budgetPaise={data?.monthlyBudgetPaise} />
       </div>
       
     </div>
