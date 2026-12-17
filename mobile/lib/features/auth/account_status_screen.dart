@@ -18,7 +18,7 @@ class AccountStatusScreen extends StatelessWidget {
     final body = _rejected
         ? 'Your registration was not approved. The reason was emailed to you. '
             'If you think this is a mistake, contact your society office.'
-        : 'Your account is waiting for approval because the location check did not pass. '
+        : 'Your account is waiting for approval. '
             'We will email you when it is approved; you can sign in after that.';
     return Scaffold(
       appBar: AppBar(title: Text(title)),

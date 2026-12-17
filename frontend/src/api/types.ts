@@ -356,6 +356,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/invite/{token}/email-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["sendEmailCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/invite/{token}/email-code/verify": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["verifyEmailCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/devices": {
         parameters: {
             query?: never;
@@ -2637,7 +2669,7 @@ export interface components {
         ResidentRegisterRequest: {
             token: string;
             fullName: string;
-            email: string;
+            email?: string;
             mobile: string;
             password: string;
             ownershipType: string;
@@ -2790,6 +2822,13 @@ export interface components {
             archived?: boolean;
             pinned?: boolean;
         };
+        InviteEmailCodeRequest: {
+            otp: string;
+        };
+        OtpVerifyResponse: {
+            verified?: boolean;
+            verificationToken?: string;
+        };
         DeviceRequest: {
             token?: string;
             platform?: string;
@@ -2808,9 +2847,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            pinned?: boolean;
             closed?: boolean;
             removed?: boolean;
-            pinned?: boolean;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -2867,8 +2906,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            archived?: boolean;
             urgent?: boolean;
+            archived?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -2914,10 +2953,6 @@ export interface components {
             identifier: string;
             purpose: string;
             otp: string;
-        };
-        OtpVerifyResponse: {
-            verified?: boolean;
-            verificationToken?: string;
         };
         OtpSendRequest: {
             identifier: string;
@@ -2965,7 +3000,7 @@ export interface components {
         AdminRegisterRequest: {
             token: string;
             fullName: string;
-            email: string;
+            email?: string;
             mobile: string;
             password: string;
             mobileVerificationToken?: string;
@@ -4435,6 +4470,52 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SocietyDocument"];
+                };
+            };
+        };
+    };
+    sendEmailCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    verifyEmailCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["InviteEmailCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["OtpVerifyResponse"];
                 };
             };
         };

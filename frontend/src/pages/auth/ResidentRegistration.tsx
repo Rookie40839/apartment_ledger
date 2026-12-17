@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { GPSCapture } from '../../components/GPSCapture';
 import { EmailVerifyBox, PhoneVerifyBox, type Verified } from '../../components/VerifyBoxes';
 import { useAppConfig } from '../../hooks/useAppConfig';
+import { useInvite } from '../../hooks/useInvite';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
 import { normalizeEmail, toE164 } from '../../services/validation';
@@ -23,7 +24,8 @@ export const ResidentRegistration: React.FC = () => {
   const [error, setError] = useState('');
 
   const [fullName, setFullName] = useState('');
-  const [email, setEmail] = useState('');
+  const { invite, inviteError } = useInvite(token);
+  const email = invite?.maskedEmail ?? '';
   const [mobile, setMobile] = useState('');
   const [ownershipType, setOwnershipType] = useState('OWNER');
   const [moveInDate, setMoveInDate] = useState('');
@@ -70,7 +72,6 @@ export const ResidentRegistration: React.FC = () => {
       const response = await api.post('/residents/register', {
         token,
         fullName,
-        email,
         mobile,
         ownershipType,
         moveInDate,
@@ -91,11 +92,11 @@ export const ResidentRegistration: React.FC = () => {
     }
   };
 
-  if (!token) {
+  if (!token || inviteError) {
     return (
       <div className="text-center">
         <h2 className="text-xl font-bold text-red-600 mb-2">Invalid Link</h2>
-        <p className="text-[var(--color-neutral-600)] mb-4">You need a valid invitation link to register.</p>
+        <p className="text-[var(--color-neutral-600)] mb-4">{inviteError || 'You need a valid invitation link to register.'}</p>
         <Button onClick={() => navigate('/login')}>Go to Login</Button>
       </div>
     );
@@ -125,8 +126,9 @@ export const ResidentRegistration: React.FC = () => {
         <form onSubmit={handleNext} className="space-y-4">
           <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
           <div>
-            <Input label="Email Address" type="email" autoComplete="email" value={email} onChange={e => setEmail(e.target.value)} required />
-            <EmailVerifyBox email={email} onChange={setEmailProof} />
+            <Input label="Email Address" value={email} readOnly className="opacity-70" />
+            <p className="mt-1 text-xs text-[var(--color-neutral-600)]">The invite was sent to this address, so only it can register.</p>
+            {invite && <EmailVerifyBox email={email} inviteToken={token} onChange={setEmailProof} />}
           </div>
           <div>
             <Input label="Mobile Number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />

@@ -60,7 +60,7 @@ const CodeRow: React.FC<{
  * FX4: proves an email on a registration form. The server emails a REGISTRATION code; the code is
  * traded for a token that goes with the registration. It only counts for the address it was done for.
  */
-export const EmailVerifyBox: React.FC<{ email: string; onChange: (v: Verified | null) => void }> = ({ email, onChange }) => {
+export const EmailVerifyBox: React.FC<{ email: string; inviteToken?: string; onChange: (v: Verified | null) => void }> = ({ email, inviteToken, onChange }) => {
   const [stage, setStage] = useState<Stage>('idle');
   const [error, setError] = useState('');
   const [doneFor, setDoneFor] = useState<string | null>(null);
@@ -81,12 +81,13 @@ export const EmailVerifyBox: React.FC<{ email: string; onChange: (v: Verified | 
   }, [normalized, doneFor]);
 
   const send = async () => {
-    const invalid = validateEmail(email);
+    const invalid = inviteToken ? null : validateEmail(email); // an invite's address is shown masked
     if (invalid) return setError(invalid);
     setStage('sending');
     setError('');
     try {
-      await api.post('/auth/otp/send', { identifier: normalized, purpose: 'REGISTRATION' });
+      if (inviteToken) await api.post(`/invite/${encodeURIComponent(inviteToken)}/email-code`);
+      else await api.post('/auth/otp/send', { identifier: normalized, purpose: 'REGISTRATION' });
       setDoneFor(normalized);
       setStage('codeSent');
     } catch (e) {
@@ -99,11 +100,13 @@ export const EmailVerifyBox: React.FC<{ email: string; onChange: (v: Verified | 
     setStage('confirming');
     setError('');
     try {
-      const res = await api.post<{ verificationToken?: string }>('/auth/otp/verify', {
-        identifier: normalized,
-        purpose: 'REGISTRATION',
-        otp: code,
-      });
+      const res = inviteToken
+        ? await api.post<{ verificationToken?: string }>(`/invite/${encodeURIComponent(inviteToken)}/email-code/verify`, { otp: code })
+        : await api.post<{ verificationToken?: string }>('/auth/otp/verify', {
+            identifier: normalized,
+            purpose: 'REGISTRATION',
+            otp: code,
+          });
       const token = res.data.verificationToken;
       if (!token) throw new Error('no token');
       setStage('verified');

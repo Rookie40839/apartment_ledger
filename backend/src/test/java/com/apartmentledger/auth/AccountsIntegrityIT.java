@@ -71,8 +71,8 @@ class AccountsIntegrityIT extends PostgresRedisIT {
     @Test
     void registrationNeedsAVerifiedEmail() throws Exception {
         Tenant t = fixtures.tenant();
-        String token = residentInvite(t);
         String email = "new_" + UUID.randomUUID().toString().substring(0, 8) + "@x.com";
+        String token = residentInvite(t, email);
 
         assertEquals(400, registerResident(token, email, null), "no proof of the email");
         assertEquals(400, registerResident(token, email, "wrong-token"), "a token that was never issued");
@@ -87,8 +87,8 @@ class AccountsIntegrityIT extends PostgresRedisIT {
     void anEmailUsedByAnAdminAnywhereCannotRegisterAsAResident() throws Exception {
         Tenant a = fixtures.tenant();
         Tenant b = fixtures.tenant();
-        String token = residentInvite(b);
         String adminEmail = a.admin().getEmail();
+        String token = residentInvite(b, adminEmail);
         redis.opsForValue().set("verified:" + adminEmail, "proof-2", Duration.ofMinutes(5));
 
         assertEquals(409, registerResident(token, adminEmail, "proof-2"));
@@ -97,13 +97,9 @@ class AccountsIntegrityIT extends PostgresRedisIT {
     @Test
     void twoRegistrationsRacingOnOneInviteUseItOnce() throws Exception {
         Tenant t = fixtures.tenant();
-        String token = residentInvite(t);
-        List<String> emails = List.of(
-                "race1_" + UUID.randomUUID().toString().substring(0, 8) + "@x.com",
-                "race2_" + UUID.randomUUID().toString().substring(0, 8) + "@x.com");
-        for (String e : emails) {
-            redis.opsForValue().set("verified:" + e, "proof-" + e, Duration.ofMinutes(5));
-        }
+        String email = "race_" + UUID.randomUUID().toString().substring(0, 8) + "@x.com";
+        String token = residentInvite(t, email);
+        redis.opsForValue().set("verified:" + email, "proof", Duration.ofMinutes(5));
 
         ExecutorService pool = Executors.newFixedThreadPool(2);
         List<Integer> statuses = new ArrayList<>();
@@ -111,11 +107,11 @@ class AccountsIntegrityIT extends PostgresRedisIT {
             CountDownLatch ready = new CountDownLatch(2);
             CountDownLatch go = new CountDownLatch(1);
             List<Future<Integer>> futures = new ArrayList<>();
-            for (String e : emails) {
+            for (int i = 0; i < 2; i++) {
                 futures.add(pool.submit(() -> {
                     ready.countDown();
                     go.await();
-                    return registerResident(token, e, "proof-" + e);
+                    return registerResident(token, email, "proof");
                 }));
             }
             ready.await(10, TimeUnit.SECONDS);
@@ -133,7 +129,7 @@ class AccountsIntegrityIT extends PostgresRedisIT {
     // --- helpers ---
 
     /** A RESIDENT invite for a new vacant flat of the tenant's society; returns the raw token. */
-    private String residentInvite(Tenant t) {
+    private String residentInvite(Tenant t, String email) {
         String raw = UUID.randomUUID().toString();
         asSystem(() -> {
             Flat flat = flatRepository.save(Flat.builder().societyId(t.id())
@@ -145,7 +141,7 @@ class AccountsIntegrityIT extends PostgresRedisIT {
                     .targetRole("RESIDENT")
                     .preAssignedAptCode(t.society().getAptCodePrefix() + String.format("%03d",
                             ThreadLocalRandom.current().nextInt(100, 999)))
-                    .email("invitee@x.com")
+                    .email(email)
                     .tokenHash(HashUtils.sha256(raw))
                     .expiresAt(Instant.now().plus(7, ChronoUnit.DAYS))
                     .used(false)

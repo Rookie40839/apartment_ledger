@@ -10,10 +10,18 @@ import java.util.UUID;
 @Repository
 public interface AdminRepository extends JpaRepository<Admin, UUID> {
 
-    @org.springframework.data.jpa.repository.Query("select a from Admin a where lower(a.email) = lower(:email)")
-    Optional<Admin> findByEmail(@org.springframework.data.repository.query.Param("email") String email);
+    /** W6: an email can have rejected rows besides its one account, so the account comes first, then the latest rejection. */
+    @org.springframework.data.jpa.repository.Query("select a from Admin a where lower(a.email) = lower(:email) "
+            + "order by case when a.status = 'REJECTED' then 1 else 0 end, a.createdAt desc")
+    java.util.List<Admin> findAllByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
-    @org.springframework.data.jpa.repository.Query("select count(a) > 0 from Admin a where lower(a.email) = lower(:email)")
+    default Optional<Admin> findByEmail(String email) {
+        return findAllByEmail(email).stream().findFirst();
+    }
+
+    /** True when the email has an account. Rejected registrations do not count. */
+    @org.springframework.data.jpa.repository.Query("select count(a) > 0 from Admin a "
+            + "where lower(a.email) = lower(:email) and a.status <> 'REJECTED'")
     boolean existsByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
     long countBySocietyId(UUID societyId);

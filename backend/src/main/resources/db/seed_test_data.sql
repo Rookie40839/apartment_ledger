@@ -38,7 +38,7 @@ INSERT INTO admins (
     'SUPER_ADMIN',
     'ACTIVE',
     NOW()
-) ON CONFLICT (email) DO NOTHING;
+) ON CONFLICT DO NOTHING;
 
 -- 3. Create Sample Flats
 INSERT INTO flats (id, society_id, flat_number, block, floor, status, created_at)

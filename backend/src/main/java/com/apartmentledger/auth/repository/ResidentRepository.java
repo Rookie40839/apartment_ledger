@@ -10,10 +10,18 @@ import java.util.UUID;
 @Repository
 public interface ResidentRepository extends JpaRepository<Resident, UUID> {
 
-    @org.springframework.data.jpa.repository.Query("select r from Resident r where lower(r.email) = lower(:email)")
-    Optional<Resident> findByEmail(@org.springframework.data.repository.query.Param("email") String email);
+    /** W6: an email can have rejected rows besides its one account, so the account comes first, then the latest rejection. */
+    @org.springframework.data.jpa.repository.Query("select r from Resident r where lower(r.email) = lower(:email) "
+            + "order by case when r.status = 'REJECTED' then 1 else 0 end, r.createdAt desc")
+    java.util.List<Resident> findAllByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
-    @org.springframework.data.jpa.repository.Query("select count(r) > 0 from Resident r where lower(r.email) = lower(:email)")
+    default Optional<Resident> findByEmail(String email) {
+        return findAllByEmail(email).stream().findFirst();
+    }
+
+    /** True when the email has an account. Rejected registrations do not count. */
+    @org.springframework.data.jpa.repository.Query("select count(r) > 0 from Resident r "
+            + "where lower(r.email) = lower(:email) and r.status <> 'REJECTED'")
     boolean existsByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
     Optional<Resident> findByAptCode(String aptCode);

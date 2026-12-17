@@ -66,7 +66,7 @@ public class AuthService {
 
     private TokenResponse authenticate(String email, java.util.function.Predicate<String> credentialOk) {
         // Try admin login first
-        var adminOpt = adminRepository.findByEmail(email);
+        var adminOpt = adminAccount(email);
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
             if (!credentialOk.test(admin.getPasswordHash())) {
@@ -138,7 +138,7 @@ public class AuthService {
         }
         String newHash = passwordEncoder.encode(request.newPassword());
 
-        var adminOpt = adminRepository.findByEmail(request.email());
+        var adminOpt = adminAccount(request.email());
         if (adminOpt.isPresent()) {
             Admin admin = adminOpt.get();
             com.apartmentledger.common.exception.AccountStatusException.requireActive(admin.getStatus());
@@ -157,6 +157,12 @@ public class AuthService {
             return;
         }
         throw new UnauthorizedException("Invalid or expired OTP");
+    }
+
+    /** The email's admin row, unless it is only a rejected one and the email now belongs to a resident (W6). */
+    private java.util.Optional<Admin> adminAccount(String email) {
+        return adminRepository.findByEmail(email)
+                .filter(a -> !"REJECTED".equals(a.getStatus()) || !residentRepository.existsByEmail(email));
     }
 
     private boolean activeAccountExists(String email) {

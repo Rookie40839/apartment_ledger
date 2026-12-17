@@ -50,6 +50,12 @@ class _FakeRepo implements RegistrationRepository {
     if (code != '123456') throw const ApiError('Invalid or expired OTP', status: 401);
     return 'proof-for-$email';
   }
+
+  final List<String> inviteCodes = [];
+  @override
+  Future<void> sendInviteCode(String inviteToken) async => inviteCodes.add(inviteToken);
+  @override
+  Future<String> verifyInviteCode(String inviteToken, String code) async => 'proof-for-invite';
 }
 
 class _FakeLocation implements LocationSource {
@@ -199,6 +205,54 @@ void main() {
       expect(repo.adminBodies.single['emailVerificationToken'], 'proof-for-new.person@x.com');
       expect(repo.adminBodies.single.containsKey('lat'), isFalse, reason: 'no location was captured');
       expect(find.text('Sign in now'), findsOneWidget, reason: 'ACTIVE: can sign in straight away');
+    });
+
+    test('an invite asks the server to email its own address', () async {
+      final adapter = FakeAdapter((o) => o.path.endsWith('/verify')
+          ? FakeResponse(200, '{"verified":true,"verificationToken":"tok-2"}')
+          : FakeResponse(200, ''));
+      final repo = DioRegistrationRepository(client(adapter));
+      await repo.sendInviteCode(_t);
+      expect(await repo.verifyInviteCode(_t, '123456'), 'tok-2');
+      expect(adapter.calls.map((x) => x.path), ['/invite/$_t/email-code', '/invite/$_t/email-code/verify']);
+      expect(adapter.calls[1].data, {'otp': '123456'});
+      expect(adapter.calls[0].headers['Authorization'], isNull);
+    });
+
+    testWidgets("the invite's address is filled in, locked, and never sent by the app", (tester) async {
+      tester.view.physicalSize = const Size(800, 2400);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      final repo = _FakeRepo(info: const InviteInfo(role: 'ADMIN', societyName: 'Green Valley', maskedEmail: 'a***@gmail.com'))
+        ..adminStatus = 'PENDING_APPROVAL';
+      await tester.pumpWidget(_app(const InviteScreen(initialCode: _t), repo: repo));
+      await tester.pumpAndSettle();
+
+      final field = find.widgetWithText(TextFormField, 'Email');
+      expect(find.descendant(of: field, matching: find.text('a***@gmail.com')), findsOneWidget);
+      expect(tester.widget<TextField>(find.descendant(of: field, matching: find.byType(TextField))).readOnly, isTrue);
+
+      for (final (label, text) in [
+        ('Full name', 'New Person'),
+        ('Mobile number', '9876543210'),
+        ('Password', 'Password123'),
+        ('Confirm password', 'Password123'),
+      ]) {
+        await tester.enterText(find.widgetWithText(TextFormField, label), text);
+      }
+      await tester.tap(find.text('Email me a code'));
+      await tester.pumpAndSettle();
+      expect(repo.inviteCodes, [_t]);
+      expect(repo.codesSentTo, isEmpty);
+      await tester.enterText(find.byKey(const Key('email-code')), '123456');
+      await tester.tap(find.text('Verify email'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Create account'));
+      await tester.pumpAndSettle();
+
+      expect(repo.adminBodies.single.containsKey('email'), isFalse);
+      expect(repo.adminBodies.single['emailVerificationToken'], 'proof-for-invite');
+      expect(find.textContaining('approves every staff account'), findsOneWidget);
     });
 
     testWidgets('a staff registration waiting for approval says so and offers no sign-in', (tester) async {
