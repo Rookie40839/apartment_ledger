@@ -8,6 +8,7 @@ import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.UUID;
 
+/** One change of a flat's own monthly amount: it applies from effectiveFrom until the flat's next row. */
 @Getter
 @Setter
 @Entity
@@ -24,7 +25,8 @@ public class FlatBillingConfig {
     @Column(name = "flat_id", nullable = false)
     private UUID flatId;
 
-    @Column(name = "custom_amount_paise", nullable = false)
+    /** Null: back to the society's amount. */
+    @Column(name = "custom_amount_paise")
     private Long customAmountPaise;
 
     @Column(name = "effective_from", nullable = false)

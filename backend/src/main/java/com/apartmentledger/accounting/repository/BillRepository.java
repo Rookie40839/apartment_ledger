@@ -17,7 +17,8 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
     List<Bill> findByFlatIdOrderByBillingMonthDesc(UUID flatId);
     List<Bill> findBySocietyId(UUID societyId);
     List<Bill> findByFlatId(UUID flatId);
-    Optional<Bill> findByFlatIdAndBillingMonthAndBillType(UUID flatId, LocalDate billingMonth, String billType);
+    /** With status VOID: the bill that stands, if there is one. A voided month can be billed again. */
+    Optional<Bill> findByFlatIdAndBillingMonthAndBillTypeAndStatusNot(UUID flatId, LocalDate billingMonth, String billType, String status);
     List<Bill> findBySocietyIdAndStatus(UUID societyId, String status);
     List<Bill> findBySocietyIdAndStatusIn(UUID societyId, List<String> statuses);
     List<Bill> findBySocietyIdAndDueDateAndStatusIn(UUID societyId, LocalDate dueDate, List<String> statuses);

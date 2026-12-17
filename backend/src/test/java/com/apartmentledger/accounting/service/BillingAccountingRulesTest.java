@@ -95,9 +95,9 @@ class BillingAccountingRulesTest {
         });
         when(billRepository.findById(any())).thenAnswer(i -> Optional.ofNullable(bills.get(i.getArgument(0))));
         when(billRepository.findByIdForUpdate(any())).thenAnswer(i -> Optional.ofNullable(bills.get(i.getArgument(0))));
-        when(billRepository.findByFlatIdAndBillingMonthAndBillType(any(), any(), any())).thenAnswer(i -> bills.values().stream()
+        when(billRepository.findByFlatIdAndBillingMonthAndBillTypeAndStatusNot(any(), any(), any(), any())).thenAnswer(i -> bills.values().stream()
                 .filter(b -> b.getFlatId().equals(i.getArgument(0)) && b.getBillingMonth().equals(i.getArgument(1))
-                        && b.getBillType().equals(i.getArgument(2)))
+                        && b.getBillType().equals(i.getArgument(2)) && !b.getStatus().equals(i.getArgument(3)))
                 .findFirst());
         when(billRepository.findBySocietyIdAndStatusIn(any(), any())).thenAnswer(i -> {
             List<String> statuses = i.getArgument(1);
@@ -149,8 +149,11 @@ class BillingAccountingRulesTest {
     private Bill generateOverdueBill() {
         GenerateBillsRequest req = new GenerateBillsRequest();
         req.setSocietyId(societyId);
-        req.setBillingMonth(LocalDate.now().minusMonths(3).withDayOfMonth(1));
-        return billingService.generateBills(req, adminId).bills().get(0);
+        req.setBillingMonth(BillingMonths.earliest());
+        req.setConfirmPastDue(true);
+        Bill bill = billingService.generateBills(req, adminId).bills().get(0);
+        bill.setLateFeeFrom(null); // as if it was made on time, two months ago
+        return bill;
     }
 
     /** Offline-style payment straight into the books: Dr BANK / Cr AR, bill updated. */
@@ -513,17 +516,19 @@ class BillingAccountingRulesTest {
     void billingMonthMidMonthAndFirst_produceOneBill() {
         GenerateBillsRequest mid = new GenerateBillsRequest();
         mid.setSocietyId(societyId);
-        mid.setBillingMonth(LocalDate.of(2026, 12, 15));
+        mid.setBillingMonth(BillingMonths.latest().plusDays(14));
         GenerateBillsRequest first = new GenerateBillsRequest();
         first.setSocietyId(societyId);
-        first.setBillingMonth(LocalDate.of(2026, 12, 1));
+        first.setBillingMonth(BillingMonths.latest());
 
         assertEquals(1, billingService.generateBills(mid, adminId).created());
         var second = billingService.generateBills(first, adminId);
 
         assertEquals(0, second.created());
         assertEquals(1, second.skippedExisting());
+        assertTrue(second.bills().isEmpty(), "bills holds only what was made now");
+        assertEquals(flatId, second.skipped().get(0).flatId());
         assertEquals(1, bills.size());
-        assertEquals(LocalDate.of(2026, 12, 1), bills.values().iterator().next().getBillingMonth());
+        assertEquals(BillingMonths.latest(), bills.values().iterator().next().getBillingMonth());
     }
 }

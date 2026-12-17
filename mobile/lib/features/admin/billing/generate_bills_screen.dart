@@ -9,9 +9,9 @@ import '../../auth/session_provider.dart';
 import '../settings/settings_repository.dart';
 import 'billing_repository.dart';
 
-/// Months a committee would plausibly bill: the last 3 and the next one, as first-of-month dates.
+/// The months the server takes: two back to the next one, as first-of-month dates.
 List<DateTime> billableMonths(DateTime now) =>
-    [for (var i = -3; i <= 1; i++) DateTime(now.year, now.month + i, 1)].reversed.toList();
+    [for (var i = -2; i <= 1; i++) DateTime(now.year, now.month + i, 1)].reversed.toList();
 
 class GenerateBillsScreen extends ConsumerStatefulWidget {
   const GenerateBillsScreen({super.key});
@@ -33,8 +33,9 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
     super.dispose();
   }
 
-  Future<void> _generate() async {
+  Future<void> _generate({bool confirmPastDue = false}) async {
     if (_busy) return;
+    String? pastDue;
     setState(() {
       _busy = true;
       _error = null;
@@ -44,6 +45,7 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
       final r = await ref.read(billingRepositoryProvider).generate(
             billingMonth: DateFormat('yyyy-MM-dd').format(_month),
             description: _description.text.trim().isEmpty ? null : _description.text.trim(),
+            confirmPastDue: confirmPastDue,
           );
       ref.invalidate(adminBillsProvider);
       if (mounted) {
@@ -53,10 +55,27 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
       }
     } on ApiError catch (e) {
       if (e.code == ApiError.paymentDetailsMissing) ref.invalidate(societyCanBePaidProvider);
-      if (mounted) setState(() => _error = e.message);
+      if (e.code == ApiError.billsPastDue) {
+        pastDue = e.message;
+      } else if (mounted) {
+        setState(() => _error = e.message);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+    if (pastDue == null || !mounted) return;
+    final anyway = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('These bills are already due'),
+        content: Text(pastDue!),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Make them anyway')),
+        ],
+      ),
+    );
+    if (anyway == true && mounted) await _generate(confirmPastDue: true);
   }
 
   int _step = 0;

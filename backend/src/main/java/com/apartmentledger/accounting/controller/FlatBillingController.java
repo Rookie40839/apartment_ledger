@@ -1,17 +1,21 @@
 package com.apartmentledger.accounting.controller;
 
+import com.apartmentledger.accounting.dto.FlatBillingChange;
 import com.apartmentledger.accounting.dto.FlatBillingRequest;
 import com.apartmentledger.accounting.dto.FlatBillingResponse;
 import com.apartmentledger.accounting.service.FlatBillingService;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 /** A flat's own monthly maintenance amount. Same roles that may change the society's billing settings. */
@@ -39,10 +43,27 @@ public class FlatBillingController {
         return ResponseEntity.ok(flatBillingService.set(principal.societyId(), flatId, request));
     }
 
+    /** Every change of the flat's amount, past and upcoming, oldest first. */
+    @GetMapping("/schedule")
+    public ResponseEntity<List<FlatBillingChange>> schedule(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                            @PathVariable UUID flatId) {
+        return ResponseEntity.ok(flatBillingService.schedule(principal.societyId(), flatId));
+    }
+
+    /** Back to the society's amount from a month on; this month without {@code from}. */
     @DeleteMapping
     public ResponseEntity<Void> remove(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                       @PathVariable UUID flatId) {
-        flatBillingService.remove(principal.societyId(), flatId);
+                                       @PathVariable UUID flatId,
+                                       @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate from) {
+        flatBillingService.remove(principal.societyId(), flatId, from);
+        return ResponseEntity.noContent().build();
+    }
+
+    /** Cancels one change that has not started yet. */
+    @DeleteMapping("/schedule/{effectiveFrom}")
+    public ResponseEntity<Void> cancel(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @PathVariable UUID flatId,
+                                       @PathVariable @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate effectiveFrom) {
+        flatBillingService.cancel(principal.societyId(), flatId, effectiveFrom);
         return ResponseEntity.noContent().build();
     }
 }

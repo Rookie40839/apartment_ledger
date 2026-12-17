@@ -26,7 +26,7 @@ import '../../../shared/page_header.dart';
 
 const _statuses = [('OCCUPIED', 'Occupied'), ('PARTIAL', 'Partly occupied'), ('VACANT', 'Vacant')];
 
-/// The flat's own monthly maintenance amount. Empty means the society default applies.
+/// W5: the flat's own monthly amount: what applies now, every change, and a form for the next one.
 class FlatBillingSection extends ConsumerStatefulWidget {
   const FlatBillingSection({super.key, required this.flatId});
   final String flatId;
@@ -37,7 +37,6 @@ class FlatBillingSection extends ConsumerStatefulWidget {
 class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
   final _amount = TextEditingController();
   DateTime _month = DateTime(DateTime.now().year, DateTime.now().month);
-  bool _loaded = false;
   bool _busy = false;
   String? _error;
 
@@ -47,21 +46,11 @@ class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
     super.dispose();
   }
 
-  void _fill(FlatBilling? b) {
-    if (_loaded) return;
-    _loaded = true;
-    if (b != null) {
-      _amount.text = (b.customAmountPaise / 100).toStringAsFixed(2);
-      final d = DateTime.parse(b.effectiveFrom);
-      _month = DateTime(d.year, d.month);
-    }
-  }
-
   Future<void> _pickMonth() async {
     final d = await showDatePicker(
       context: context,
       initialDate: _month,
-      firstDate: DateTime(2020),
+      firstDate: DateTime(DateTime.now().year, DateTime.now().month - 2),
       lastDate: DateTime(DateTime.now().year + 2, 12, 31),
       helpText: 'Any day in the first month it applies',
     );
@@ -75,6 +64,7 @@ class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
     });
     try {
       await action();
+      _amount.clear();
       ref.invalidate(flatBillingProvider(widget.flatId));
       if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(done)));
     } on ApiError catch (e) {
@@ -100,29 +90,51 @@ class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
 
   Future<void> _clear() async {
     if (_busy) return;
-    await _run(() => ref.read(peopleRepositoryProvider).clearFlatBilling(widget.flatId), 'Back to the society default.');
-    _amount.clear();
+    final from = firstOfMonth(_month);
+    await _run(() => ref.read(peopleRepositoryProvider).clearFlatBilling(widget.flatId, from: from),
+        'Society default from ${monthLabel(from)}.');
   }
+
+  static String _amountOf(FlatBilling c) =>
+      c.customAmountPaise == null ? 'Society default' : formatPaise(c.customAmountPaise!);
 
   @override
   Widget build(BuildContext context) {
-    return AsyncBodyInline<FlatBilling?>(
+    return AsyncBodyInline<List<FlatBilling>>(
       value: ref.watch(flatBillingProvider(widget.flatId)),
       onRetry: () => ref.invalidate(flatBillingProvider(widget.flatId)),
-      data: (billing) {
-        _fill(billing);
+      data: (changes) {
+        final started = changes.where((c) => !c.upcoming);
+        final now = started.isEmpty ? null : started.last.customAmountPaise;
         return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           Text('Maintenance amount', style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 4),
-          Text(billing == null
+          Text(now == null
               ? 'Uses the society default. Set an amount to bill this flat differently.'
-              : 'Bills from ${monthLabel(billing.effectiveFrom)} use ${formatPaise(billing.customAmountPaise)}.'),
+              : 'This month the flat pays its own amount, ${formatPaise(now)}.'),
+          for (final c in changes)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              title: Text('From ${monthLabel(c.effectiveFrom)}'),
+              subtitle: Text(_amountOf(c)),
+              trailing: c.upcoming
+                  ? TextButton(
+                      onPressed: _busy
+                          ? null
+                          : () => _run(
+                              () => ref.read(peopleRepositoryProvider).cancelFlatBilling(widget.flatId, c.effectiveFrom),
+                              'Change cancelled.'),
+                      child: const Text('Cancel change'),
+                    )
+                  : null,
+            ),
           const SizedBox(height: 8),
           TextField(
             key: const ValueKey('flat-amount'),
             controller: _amount,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Custom monthly amount (₹)'),
+            decoration: const InputDecoration(labelText: 'New monthly amount (₹)'),
           ),
           ListTile(
             contentPadding: EdgeInsets.zero,
@@ -137,8 +149,7 @@ class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
               child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
             ),
           Row(children: [
-            if (billing != null)
-              TextButton(onPressed: _busy ? null : _clear, child: const Text('Use default')),
+            if (changes.isNotEmpty) TextButton(onPressed: _busy ? null : _clear, child: const Text('Use default')),
             const Spacer(),
             FilledButton(onPressed: _busy ? null : _save, child: const Text('Save amount')),
           ]),

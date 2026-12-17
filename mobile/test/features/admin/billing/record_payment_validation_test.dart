@@ -39,10 +39,10 @@ void main() {
     });
   });
 
-  test('billableMonths lists next month first and goes back 3 months', () {
+  test('billableMonths lists next month first and goes back 2 months', () {
     final m = billableMonths(DateTime(2026, 1, 15));
     expect(m.first, DateTime(2026, 2, 1));
-    expect(m.last, DateTime(2025, 10, 1));
-    expect(m.length, 5);
+    expect(m.last, DateTime(2025, 11, 1));
+    expect(m.length, 4);
   });
 }

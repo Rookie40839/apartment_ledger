@@ -106,7 +106,7 @@ public class BillingRollbackIT extends com.apartmentledger.support.PostgresRedis
                 null
         );
 
-        LocalDate testMonth = LocalDate.of(2099, 12, 1);
+        LocalDate testMonth = com.apartmentledger.common.AppTime.today().withDayOfMonth(1).plusMonths(1);
 
         mockMvc.perform(post("/api/v1/admin/accounting/bills/generate")
                         .header("Authorization", "Bearer " + adminToken)

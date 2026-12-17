@@ -17,6 +17,9 @@ class ApiError implements Exception {
   /// Bills were refused because the society has saved no UPI ID or bank account.
   static const paymentDetailsMissing = 'PAYMENT_DETAILS_MISSING';
 
+  /// The bills would be past due as soon as they are made; the server wants a confirmation.
+  static const billsPastDue = 'BILLS_PAST_DUE';
+
   /// True when sign-in was refused because the account waits for approval or was rejected.
   bool get isAccountStatus => code == accountPendingApproval || code == accountRejected;
 

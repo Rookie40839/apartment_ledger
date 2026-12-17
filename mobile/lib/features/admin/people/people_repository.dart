@@ -85,14 +85,19 @@ class Invite {
   }
 }
 
-/// A flat's own monthly maintenance amount, used from [effectiveFrom]'s month instead of the society default.
+/// One change of a flat's own monthly amount. It applies from [effectiveFrom]'s month until the next change.
 class FlatBilling {
-  const FlatBilling({required this.customAmountPaise, required this.effectiveFrom});
-  final int customAmountPaise;
+  const FlatBilling({required this.customAmountPaise, required this.effectiveFrom, this.upcoming = false});
+  final int? customAmountPaise; // null: back to the society default
   final String effectiveFrom; // yyyy-MM-01
+  final bool upcoming; // starts after this month, so it can be cancelled
 
   factory FlatBilling.fromJson(Map<String, dynamic> j) =>
-      FlatBilling(customAmountPaise: jsonInt(j, 'customAmountPaise'), effectiveFrom: jsonStr(j, 'effectiveFrom'));
+      FlatBilling(
+        customAmountPaise: j['customAmountPaise'] is num ? (j['customAmountPaise'] as num).toInt() : null,
+        effectiveFrom: jsonStr(j, 'effectiveFrom'),
+        upcoming: j['upcoming'] == true,
+      );
 }
 
 /// The first day of [month] as the server expects it: bills are monthly, so effectiveFrom is always the 1st.
@@ -102,10 +107,15 @@ String firstOfMonth(DateTime month) =>
 abstract class PeopleRepository {
   Future<List<Flat>> flats();
 
-  /// Null when the flat uses the society's default amount.
-  Future<FlatBilling?> flatBilling(String flatId);
+  /// Every change of the flat's own amount, oldest first. Empty: it always used the society default.
+  Future<List<FlatBilling>> flatBilling(String flatId);
   Future<void> setFlatBilling(String flatId, {required int customAmountPaise, required String effectiveFrom});
-  Future<void> clearFlatBilling(String flatId);
+
+  /// Back to the society default from that month on.
+  Future<void> clearFlatBilling(String flatId, {required String from});
+
+  /// Cancels one change that has not started yet.
+  Future<void> cancelFlatBilling(String flatId, String effectiveFrom);
   Future<void> addFlat({required String flatNumber, String? block, int? floor});
   Future<void> setFlatStatus(Flat flat, String status);
   Future<void> deactivateResident(String flatId, String residentId);
@@ -135,10 +145,9 @@ class DioPeopleRepository implements PeopleRepository {
       });
 
   @override
-  Future<FlatBilling?> flatBilling(String flatId) => _run(() async {
-        final res = await _dio.get<Map<String, dynamic>>('/admin/flats/$flatId/billing');
-        // 204 No Content: the flat uses the society default.
-        return res.statusCode == 204 || res.data == null ? null : FlatBilling.fromJson(res.data!);
+  Future<List<FlatBilling>> flatBilling(String flatId) => _run(() async {
+        final res = await _dio.get<List<dynamic>>('/admin/flats/$flatId/billing/schedule');
+        return [for (final c in res.data!) FlatBilling.fromJson(c as Map<String, dynamic>)];
       });
 
   @override
@@ -147,7 +156,12 @@ class DioPeopleRepository implements PeopleRepository {
           data: {'customAmountPaise': customAmountPaise, 'effectiveFrom': effectiveFrom}));
 
   @override
-  Future<void> clearFlatBilling(String flatId) => _run(() => _dio.delete<void>('/admin/flats/$flatId/billing'));
+  Future<void> clearFlatBilling(String flatId, {required String from}) =>
+      _run(() => _dio.delete<void>('/admin/flats/$flatId/billing', queryParameters: {'from': from}));
+
+  @override
+  Future<void> cancelFlatBilling(String flatId, String effectiveFrom) =>
+      _run(() => _dio.delete<void>('/admin/flats/$flatId/billing/schedule/$effectiveFrom'));
 
   @override
   Future<void> addFlat({required String flatNumber, String? block, int? floor}) =>
@@ -181,6 +195,6 @@ class DioPeopleRepository implements PeopleRepository {
 final peopleRepositoryProvider =
     Provider<PeopleRepository>((ref) => DioPeopleRepository(ref.watch(apiClientProvider).dio));
 final flatsProvider = FutureProvider.autoDispose<List<Flat>>((ref) => ref.watch(peopleRepositoryProvider).flats());
-final flatBillingProvider = FutureProvider.autoDispose.family<FlatBilling?, String>(
+final flatBillingProvider = FutureProvider.autoDispose.family<List<FlatBilling>, String>(
     (ref, flatId) => ref.watch(peopleRepositoryProvider).flatBilling(flatId));
 final invitesProvider = FutureProvider.autoDispose<List<Invite>>((ref) => ref.watch(peopleRepositoryProvider).invites());

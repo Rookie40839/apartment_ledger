@@ -85,7 +85,7 @@ public class BillingServiceTest {
 
         GenerateBillsRequest request = new GenerateBillsRequest();
         request.setSocietyId(societyId);
-        request.setBillingMonth(LocalDate.of(2023, 10, 1));
+        request.setBillingMonth(BillingMonths.latest());
         request.setDescription("Oct 2023 Maintenance");
 
         when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
@@ -136,7 +136,7 @@ public class BillingServiceTest {
         config.setDueDayOfMonth(10);
         GenerateBillsRequest request = new GenerateBillsRequest();
         request.setSocietyId(societyId);
-        request.setBillingMonth(LocalDate.of(2023, 11, 1));
+        request.setBillingMonth(BillingMonths.latest());
 
         java.util.Map<UUID, Bill> bills = new java.util.HashMap<>();
         when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
@@ -181,7 +181,7 @@ public class BillingServiceTest {
 
         GenerateBillsRequest request = new GenerateBillsRequest();
         request.setSocietyId(societyId);
-        request.setBillingMonth(LocalDate.of(2026, 12, 1));
+        request.setBillingMonth(BillingMonths.latest());
         when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
         when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(flat));
         when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArguments()[0]);
@@ -212,7 +212,7 @@ public class BillingServiceTest {
         when(residentRepository.findByFlatId(empty.getId())).thenReturn(List.of());
         GenerateBillsRequest request = new GenerateBillsRequest();
         request.setSocietyId(societyId);
-        request.setBillingMonth(LocalDate.of(2026, 12, 1));
+        request.setBillingMonth(BillingMonths.latest());
         when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
         when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(withFormer, empty));
         when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArguments()[0]);
@@ -240,7 +240,7 @@ public class BillingServiceTest {
                 .when(paymentDetailsService).requireConfigured(societyId);
         GenerateBillsRequest request = new GenerateBillsRequest();
         request.setSocietyId(societyId);
-        request.setBillingMonth(LocalDate.of(2026, 12, 1));
+        request.setBillingMonth(BillingMonths.latest());
         var charge = new com.apartmentledger.accounting.dto.SpecialChargeRequest(
                 UUID.randomUUID(), "Lift repair", 10_000L, LocalDate.of(2030, 1, 1));
 
@@ -257,7 +257,7 @@ public class BillingServiceTest {
     void generateBills_throwsWhenNoBillingConfig() {
         GenerateBillsRequest request = new GenerateBillsRequest();
         request.setSocietyId(societyId);
-        request.setBillingMonth(LocalDate.of(2023, 10, 1));
+        request.setBillingMonth(BillingMonths.latest());
         request.setDescription("Oct 2023 Maintenance");
 
         when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.empty());

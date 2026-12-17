@@ -23,7 +23,6 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
-import java.util.stream.Collectors;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.common.exception.BadRequestException;
 import java.time.ZonedDateTime;
@@ -32,6 +31,9 @@ import java.time.ZonedDateTime;
 @Service
 @RequiredArgsConstructor
 public class BillingService {
+
+    /** A bill made after its own due date gets no late fee for this long. */
+    static final int PAST_DUE_GRACE_DAYS = 30;
 
     private final BillRepository billRepository;
     private final BillingConfigRepository billingConfigRepository;
@@ -58,30 +60,43 @@ public class BillingService {
         }
         request.setBillingMonth(request.getBillingMonth().withDayOfMonth(1));
 
+        if (request.getBillingMonth().isBefore(BillingMonths.earliest()) || request.getBillingMonth().isAfter(BillingMonths.latest())) {
+            throw new BadRequestException("Choose a month from " + BillingMonths.label(BillingMonths.earliest()) + " to "
+                    + BillingMonths.label(BillingMonths.latest()));
+        }
+
         List<Flat> flats = flatRepository.findBySocietyId(request.getSocietyId());
         
         LocalDate dueDate = request.getBillingMonth().withDayOfMonth(
             Math.min(config.getDueDayOfMonth(), request.getBillingMonth().lengthOfMonth())
         );
 
-        java.util.concurrent.atomic.AtomicInteger createdCount = new java.util.concurrent.atomic.AtomicInteger(0);
-        java.util.concurrent.atomic.AtomicInteger skippedCount = new java.util.concurrent.atomic.AtomicInteger(0);
+        LocalDate today = com.apartmentledger.common.AppTime.today();
+        boolean pastDue = dueDate.isBefore(today);
+        if (pastDue && !request.isConfirmPastDue()) {
+            throw new BadRequestException("The due date for " + BillingMonths.label(request.getBillingMonth())
+                    + " has already passed, so these bills would be overdue at once. Confirm to make them anyway; "
+                    + "no late fee is added for " + PAST_DUE_GRACE_DAYS + " days.", BadRequestException.BILLS_PAST_DUE);
+        }
 
-        List<Bill> generatedBills = flats.stream().map(flat -> {
-            Optional<Bill> existing = billRepository.findByFlatIdAndBillingMonthAndBillType(
-                flat.getId(), request.getBillingMonth(), "MAINTENANCE"
+        List<Bill> created = new java.util.ArrayList<>();
+        List<GenerateBillsResponse.SkippedFlat> skipped = new java.util.ArrayList<>();
+        for (Flat flat : flats) {
+            Optional<Bill> existing = billRepository.findByFlatIdAndBillingMonthAndBillTypeAndStatusNot(
+                flat.getId(), request.getBillingMonth(), "MAINTENANCE", "VOID"
             );
-            
+
             if (existing.isPresent()) {
-                skippedCount.incrementAndGet();
-                return existing.get(); // Skip if already generated
+                skipped.add(new GenerateBillsResponse.SkippedFlat(flat.getId(),
+                        flat.getBlock() == null || flat.getBlock().isBlank() ? flat.getFlatNumber() : flat.getBlock() + "-" + flat.getFlatNumber(),
+                        existing.get().getId()));
+                continue;
             }
 
-            long amount = config.getDefaultMaintenancePaise();
-            Optional<FlatBillingConfig> flatConfig = flatBillingConfigRepository.findBySocietyIdAndFlatId(request.getSocietyId(), flat.getId());
-            if (flatConfig.isPresent() && !flatConfig.get().getEffectiveFrom().isAfter(request.getBillingMonth())) {
-                amount = flatConfig.get().getCustomAmountPaise();
-            }
+            long amount = flatBillingConfigRepository
+                    .findFirstByFlatIdAndEffectiveFromLessThanEqualOrderByEffectiveFromDesc(flat.getId(), request.getBillingMonth())
+                    .map(FlatBillingConfig::getCustomAmountPaise) // empty when the row ends the flat's own amount
+                    .orElse(config.getDefaultMaintenancePaise());
 
             List<Resident> activeResidents = residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE");
             String aptCode = activeResidents.stream().map(Resident::getAptCode).findFirst()
@@ -96,6 +111,9 @@ public class BillingService {
             bill.setBaseAmountPaise(amount);
             bill.setTotalPaise(amount);
             bill.setDueDate(dueDate);
+            if (pastDue) {
+                bill.setLateFeeFrom(today.plusDays(PAST_DUE_GRACE_DAYS));
+            }
             bill.setDescription(request.getDescription());
             bill.setCreatedBy(adminId);
 
@@ -146,11 +164,10 @@ public class BillingService {
                 ));
             });
 
-            createdCount.incrementAndGet();
-            return savedBill;
-        }).collect(Collectors.toList());
+            created.add(savedBill);
+        }
 
-        return new GenerateBillsResponse(createdCount.get(), skippedCount.get(), generatedBills);
+        return new GenerateBillsResponse(created.size(), skipped.size(), created, skipped);
     }
 
     /**

@@ -9,4 +9,6 @@ public class GenerateBillsRequest {
     private UUID societyId;
     private LocalDate billingMonth;
     private String description;
+    /** Needed when the bills would already be past their due date. */
+    private boolean confirmPastDue;
 }
