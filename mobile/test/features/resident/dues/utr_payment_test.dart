@@ -47,10 +47,10 @@ void main() {
       }
     });
 
-    test('no future date, and at most 31 days before the bill month', () {
+    test('no future date, and at most 180 days before the bill month', () {
       expect(_check(date: DateTime(2026, 5, 21)).dateError, isNotNull);
-      expect(_check(date: DateTime(2026, 3, 31)).ok, isTrue);
-      expect(_check(date: DateTime(2026, 3, 30)).dateError, isNotNull);
+      expect(_check(date: DateTime(2025, 11, 2)).ok, isTrue);
+      expect(_check(date: DateTime(2025, 11, 1)).dateError, isNotNull);
     });
 
     test('several bills: each amount is checked against its own bill, and the latest month decides the date', () {
@@ -60,7 +60,7 @@ void main() {
       expect(check('10').ok, isTrue);
       expect(check('10').allocations, [(billId: 'b0', amountPaise: 1000), (billId: 'b1', amountPaise: 250050)]);
       expect(check('10.01').amountErrors.keys, ['b0']);
-      expect(check('10', date: DateTime(2026, 3, 30)).dateError, contains('the latest of these bills'));
+      expect(check('10', date: DateTime(2025, 11, 1)).dateError, contains('the latest of these bills'));
     });
 
     test('the note has a limit', () => expect(_check(note: 'x' * 501).noteError, isNotNull));

@@ -24,10 +24,10 @@ DateTime indiaToday([DateTime? now]) {
   return DateTime(t.year, t.month, t.day);
 }
 
-/// The first payment date the server takes for a bill: 31 days before its month starts.
+/// The first payment date the server takes for a bill: 180 days before its month starts.
 DateTime earliestPaymentDate(String billingMonth) {
   final m = DateTime.parse(billingMonth);
-  return DateTime(m.year, m.month, 1 - 31);
+  return DateTime(m.year, m.month, 1 - 180);
 }
 
 /// A bill a transfer can pay. [payablePaise] is outstanding minus what already waits for the committee.

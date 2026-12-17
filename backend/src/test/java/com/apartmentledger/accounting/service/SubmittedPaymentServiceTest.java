@@ -180,7 +180,7 @@ class SubmittedPaymentServiceTest {
 
     @Test
     void theDateMustBeWithinTheBillsPeriod() {
-        LocalDate earliest = bill.getBillingMonth().minusDays(31);
+        LocalDate earliest = bill.getBillingMonth().minusDays(180);
         rejected(request(100L, "UPI", "412345678901", null, null));
         rejected(request(100L, "UPI", "412345678901", today.plusDays(1), null));
         rejected(request(100L, "UPI", "412345678901", earliest.minusDays(1), null));

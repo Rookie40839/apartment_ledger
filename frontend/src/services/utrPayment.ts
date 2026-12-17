@@ -32,7 +32,7 @@ export const PAYMENT_METHODS = [
 
 export const MAX_PENDING_PER_BILL = 3;
 export const MAX_NOTE = 500;
-const MAX_DAYS_BEFORE_PERIOD = 31;
+const MAX_DAYS_BEFORE_PERIOD = 180;
 
 /** Spaces removed and uppercased, as the server compares them. */
 export const normalizeUtr = (utr: string): string => utr.replace(/\s/g, '').toUpperCase();
@@ -41,7 +41,7 @@ export const normalizeUtr = (utr: string): string => utr.replace(/\s/g, '').toUp
 export const todayInIndia = (now = new Date()): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
 
-/** The first payment date the server takes for a bill: 31 days before its month starts. */
+/** The first payment date the server takes for a bill: 180 days before its month starts. */
 export const earliestPaymentDate = (billingMonth: string): string => {
   const [y, m] = billingMonth.split('-').map(Number);
   return new Date(Date.UTC(y, m - 1, 1 - MAX_DAYS_BEFORE_PERIOD)).toISOString().slice(0, 10);
