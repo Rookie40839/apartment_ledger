@@ -6,6 +6,7 @@ import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
 import { outstandingPaise } from '../../services/utrPayment';
+import { todayInIndia } from '../../services/utrPayment';
 
 export const RecordPayment: React.FC = () => {
   const { societyId } = useAuth();
@@ -20,7 +21,7 @@ export const RecordPayment: React.FC = () => {
   const [formData, setFormData] = useState({
     amount: '',
     paymentMethod: 'CASH',
-    paymentDate: new Date().toISOString().split('T')[0],
+    paymentDate: todayInIndia(),
     referenceId: '',
     notes: ''
   });

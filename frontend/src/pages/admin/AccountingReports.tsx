@@ -9,7 +9,8 @@ import type { LedgerEntry } from '../../services/dues';
 import { rupees } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { downloadFile } from '../../services/files';
-import { firstOfMonthIso, todayIso } from '../../services/money';
+import { addMonths, currentMonth } from '../../services/billingMonths';
+import { todayInIndia } from '../../services/utrPayment';
 
 /** FT4 reports with filters and XLSX/PDF downloads, the flat ledger and the trial balance. */
 
@@ -68,8 +69,8 @@ export const AccountingReports: React.FC = () => {
   const [error, setError] = useState('');
   const [block, setBlock] = useState('');
   const [flatId, setFlatId] = useState('');
-  const [from, setFrom] = useState(firstOfMonthIso(new Date(new Date().getFullYear(), new Date().getMonth() - 2, 1)));
-  const [to, setTo] = useState(todayIso());
+  const [from, setFrom] = useState(`${addMonths(currentMonth(), -2)}-01`);
+  const [to, setTo] = useState(todayInIndia());
   const [categoryId, setCategoryId] = useState('');
 
   const { flats } = useFlatOptions();
