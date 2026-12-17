@@ -55,6 +55,14 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, "The request conflicts with the current state. Refresh and try again.");
     }
 
+    /** Two people changed one bill at the same moment (Bill.version); the second change was not saved. */
+    @ExceptionHandler({org.springframework.dao.OptimisticLockingFailureException.class,
+            jakarta.persistence.OptimisticLockException.class})
+    public ResponseEntity<ErrorResponse> handleStaleWrite(Exception ex) {
+        log.warn("Stale write refused: {}", ex.getMessage());
+        return buildResponse(HttpStatus.CONFLICT, "This bill changed while you were working; reload and try again");
+    }
+
     @ExceptionHandler(UnauthorizedException.class)
     public ResponseEntity<ErrorResponse> handleUnauthorized(UnauthorizedException ex) {
         return buildResponse(HttpStatus.UNAUTHORIZED, ex.getMessage());

@@ -152,6 +152,11 @@ public class AdvanceService {
             return null;
         }
 
+        // The resident says they already paid this bill: credit spent on it would make their payment unconfirmable.
+        if (paymentRepository.isWaiting(bill.getId())) {
+            return null;
+        }
+
         long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
         if (outstanding <= 0) {
             return null;

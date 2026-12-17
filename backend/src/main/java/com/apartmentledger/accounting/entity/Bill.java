@@ -65,6 +65,12 @@ public class Bill {
     @Column(name = "late_fee_skipped_on")
     private LocalDate lateFeeSkippedOn;
 
+    /** Every writer locks the bill first (BillRepository.findByIdForUpdate); this catches one that forgets. */
+    @com.fasterxml.jackson.annotation.JsonIgnore
+    @Version
+    @Column(name = "version", nullable = false)
+    private Long version;
+
     @Column(name = "bill_type", nullable = false, length = 20)
     private String billType = "MAINTENANCE"; // MAINTENANCE, SPECIAL_CHARGE
 

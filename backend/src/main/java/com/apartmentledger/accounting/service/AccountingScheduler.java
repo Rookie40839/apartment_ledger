@@ -23,7 +23,6 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
 import java.util.List;
-import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -42,6 +41,7 @@ public class AccountingScheduler {
     private final NotificationService notificationService;
     private final NotificationDispatchLog dispatchLog;
 
+    private static final List<String> UNPAID = List.of("PENDING", "PARTIALLY_PAID", "OVERDUE");
     static final List<String> ALERT_ROLES = List.of("ADMIN", "SUPER_ADMIN");
 
     // Runs every day at 2:00 AM IST
@@ -75,24 +75,37 @@ public class AccountingScheduler {
      */
     public void processLateFeesForSociety(UUID societyId) {
         LocalDate today = AppTime.today();
-        transactionTemplate.executeWithoutResult(status -> {
-            List<Bill> overdueBills = billRepository
-                    .findBySocietyIdAndStatusIn(societyId, List.of("PENDING", "PARTIALLY_PAID", "OVERDUE")).stream()
-                    .filter(bill -> bill.getDueDate() != null && bill.getDueDate().isBefore(today))
-                    .toList();
-            for (Bill bill : overdueBills) {
-                if (!"OVERDUE".equals(bill.getStatus())) {
-                    bill.setStatus("OVERDUE");
-                    billRepository.save(bill);
-                }
+        BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
+        List<UUID> candidates = billRepository.findBySocietyIdAndStatusIn(societyId, UNPAID).stream()
+                .filter(bill -> isPastDue(bill, today))
+                .map(Bill::getId)
+                .toList();
+        // One short transaction per bill: one bad bill does not undo the others, and no bill stays locked for long.
+        for (UUID billId : candidates) {
+            try {
+                transactionTemplate.executeWithoutResult(status -> processOverdueBill(billId, config, today));
+            } catch (RuntimeException e) {
+                log.error("Nightly overdue run failed for bill {} of society {}", billId, societyId, e);
             }
+        }
+    }
 
-            BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
-            Set<UUID> waiting = paymentRepository.findWaitingBillIds(societyId);
-            for (Bill bill : overdueBills) {
-                lateFeeService.runNightly(bill, config, waiting.contains(bill.getId()));
-            }
-        });
+    /** The list above was read without a lock, so the bill may have been paid or voided since. */
+    private void processOverdueBill(UUID billId, BillingConfig config, LocalDate today) {
+        Bill bill = billRepository.findByIdForUpdate(billId).orElse(null);
+        if (bill == null || !UNPAID.contains(bill.getStatus()) || !isPastDue(bill, today)
+                || bill.getTotalPaise() <= bill.getAmountPaidPaise()) {
+            return;
+        }
+        if (!"OVERDUE".equals(bill.getStatus())) {
+            bill.setStatus("OVERDUE");
+            billRepository.save(bill);
+        }
+        lateFeeService.runNightly(bill, config, paymentRepository.isWaiting(billId));
+    }
+
+    private static boolean isPastDue(Bill bill, LocalDate today) {
+        return bill.getDueDate() != null && bill.getDueDate().isBefore(today);
     }
 
     /**

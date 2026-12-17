@@ -138,7 +138,7 @@ class BillingAccountingRulesTest {
                 AdvanceServiceTest.FakeLedger.flats(societyId));
         billingService = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
                 flatRepository, residentRepository, ledgerService, advanceService, lateFeeWaiverRepository,
-                paymentDetailsService, eventPublisher);
+                paymentDetailsService, paymentRepository, eventPublisher);
         lateFeeService = new LateFeeService(billRepository, billingConfigRepository, ledgerService, ledgerEntryRepository,
                 lateFeeWaiverRepository);
         scheduler = new AccountingScheduler(billRepository, billingConfigRepository, ledgerService, paymentRepository,
@@ -286,9 +286,13 @@ class BillingAccountingRulesTest {
     /** The nightly run at 02:00 IST on [day]. */
     private void nightOf(LocalDate day, Bill... waiting) {
         AppTime.useClock(java.time.Clock.fixed(day.atTime(2, 0).atZone(AppTime.ZONE).toInstant(), AppTime.ZONE));
-        when(paymentRepository.findWaitingBillIds(societyId)).thenReturn(
-                java.util.Arrays.stream(waiting).map(Bill::getId).collect(java.util.stream.Collectors.toSet()));
+        waitFor(waiting);
         scheduler.processLateFees();
+    }
+
+    private void waitFor(Bill... waiting) {
+        when(paymentRepository.isWaiting(any())).thenAnswer(i -> java.util.Arrays.stream(waiting)
+                .anyMatch(b -> b.getId().equals(i.getArgument(0))));
     }
 
     /** What confirming a submission does to the bill. */
@@ -373,6 +377,43 @@ class BillingAccountingRulesTest {
         nightOf(DUE.plusDays(3));
         assertEquals(1, lateFeeCredits(bill));
         assertEquals(510_000L, bill.getTotalPaise());
+    }
+
+    @Test
+    void aBillWithAWaitingPaymentCannotBeVoidedOrWaived_andGetsNoCredit() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        assertEquals(10_000L, bill.getLateFeePaise());
+        advanceService.recordAdvance(societyId, flatId, "A101", 200_000L, "ADVANCE", UUID.randomUUID(), "cash", adminId);
+        waitFor(bill);
+        for (org.junit.jupiter.api.function.Executable change : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> billingService.voidBill(societyId, bill.getId(), "x", adminId),
+                () -> billingService.waiveLateFee(societyId, bill.getId(), "x", adminId))) {
+            var e = assertThrows(com.apartmentledger.common.exception.ConflictException.class, change);
+            assertTrue(e.getMessage().contains("waiting for confirmation"));
+        }
+        assertNull(advanceService.applyAdvanceToBill(societyId, bill.getId(), adminId));
+        assertEquals("OVERDUE", bill.getStatus());
+        assertEquals(510_000L, bill.getTotalPaise());
+        assertEquals(0L, bill.getAmountPaidPaise());
+    }
+
+    /** The list was read before the lock: what the locked row says decides. */
+    @Test
+    void aBillPaidBetweenTheListAndTheLockIsLeftAlone_andOneBadBillDoesNotStopTheRest() {
+        Bill paid = billDue(DUE, 500_000L, "PAID");
+        Bill broken = billDue(DUE, 0L, "PENDING");
+        Bill fine = billDue(DUE, 0L, "PENDING");
+        Bill stale = new Bill();
+        stale.setId(paid.getId());
+        stale.setDueDate(DUE);
+        stale.setStatus("PENDING");
+        org.mockito.Mockito.doReturn(List.of(stale, broken, fine)).when(billRepository).findBySocietyIdAndStatusIn(any(), any());
+        org.mockito.Mockito.doThrow(new IllegalStateException("broken")).when(billRepository).findByIdForUpdate(broken.getId());
+        nightOf(DUE.plusDays(1));
+        assertEquals("PAID", paid.getStatus());
+        assertEquals(0, lateFeeCredits(paid));
+        assertEquals(1, lateFeeCredits(fine));
     }
 
     /** W1: turning late fees on must not charge bills from before. */

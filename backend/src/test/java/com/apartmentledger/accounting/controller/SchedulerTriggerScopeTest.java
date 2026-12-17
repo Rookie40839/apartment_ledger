@@ -93,6 +93,8 @@ class SchedulerTriggerScopeTest {
         });
         when(billRepository.findBySocietyIdAndStatusIn(any(), any())).thenAnswer(i -> bills.stream()
                 .filter(b -> b.getSocietyId().equals(i.getArgument(0))).toList());
+        when(billRepository.findByIdForUpdate(any())).thenAnswer(i -> bills.stream()
+                .filter(b -> i.getArgument(0).equals(b.getId())).findFirst());
         when(billRepository.save(any(Bill.class))).thenAnswer(i -> i.getArgument(0));
         when(lateFeeWaiverRepository.findByBillId(any())).thenReturn(List.of());
 

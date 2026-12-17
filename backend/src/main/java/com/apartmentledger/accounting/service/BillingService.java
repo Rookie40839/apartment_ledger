@@ -42,6 +42,7 @@ public class BillingService {
     private final AdvanceService advanceService;
     private final LateFeeWaiverRepository lateFeeWaiverRepository;
     private final PaymentDetailsService paymentDetailsService;
+    private final com.apartmentledger.accounting.repository.PaymentRepository paymentRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Transactional
@@ -204,8 +205,7 @@ public class BillingService {
 
     @Transactional
     public void voidBill(UUID societyId, UUID billId, String voidReason, UUID adminId) {
-        Bill bill = billRepository.findById(billId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+        Bill bill = lockBill(billId);
         
         if (!bill.getSocietyId().equals(societyId)) {
             throw new BadRequestException("Bill does not belong to this society");
@@ -217,6 +217,7 @@ public class BillingService {
         if ("PAID".equals(bill.getStatus())) {
             throw new BadRequestException("Cannot void a paid bill. Create a reversal journal entry instead.");
         }
+        refuseWhileWaiting(bill);
 
         bill.setStatus("VOID");
         bill.setVoidReason(voidReason);
@@ -298,8 +299,7 @@ public class BillingService {
 
     @Transactional
     public void waiveLateFee(UUID societyId, UUID billId, String waiveReason, UUID adminId) {
-        Bill bill = billRepository.findById(billId)
-                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+        Bill bill = lockBill(billId);
         
         if (!bill.getSocietyId().equals(societyId)) {
             throw new BadRequestException("Bill does not belong to this society");
@@ -312,6 +312,7 @@ public class BillingService {
         if ("VOID".equals(bill.getStatus())) {
             throw new BadRequestException("Cannot waive late fee for a voided bill");
         }
+        refuseWhileWaiting(bill);
 
         long oldLateFee = bill.getLateFeePaise();
         
@@ -379,6 +380,19 @@ public class BillingService {
                     "Late fee waived after payment; overpayment held as credit. Reason: " + waiveReason,
                     adminId
             );
+        }
+    }
+
+    private Bill lockBill(UUID billId) {
+        return billRepository.findByIdForUpdate(billId)
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+    }
+
+    /** Changing the bill now could leave a payment that really arrived with nothing to pay. */
+    private void refuseWhileWaiting(Bill bill) {
+        if (paymentRepository.isWaiting(bill.getId())) {
+            throw new com.apartmentledger.common.exception.ConflictException(
+                    "A payment for this bill is waiting for confirmation. Confirm or reject it first.");
         }
     }
 }
