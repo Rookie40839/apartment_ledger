@@ -256,7 +256,7 @@ class SubmittedPaymentServiceTest {
     /** The bill month the date is too early for decides, not only the first one. */
     @Test
     void theDateIsCheckedForEveryBill() {
-        Bill later = newBill(today.withDayOfMonth(1).plusMonths(3));
+        Bill later = newBill(today.withDayOfMonth(1).plusMonths(8)); // more than 180 days away
         rejected(split(new Allocation(bill.getId(), 100L), new Allocation(later.getId(), 100L)));
     }
 
