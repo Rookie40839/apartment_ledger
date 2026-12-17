@@ -5,8 +5,7 @@ import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
-import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
-import com.apartmentledger.accounting.repository.LedgerEntryRepository;
+import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.dto.TrialBalanceResponse;
 import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.auth.entity.Society;
@@ -23,8 +22,8 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.List;
+import java.util.Set;
 import java.util.UUID;
 
 @Slf4j
@@ -35,10 +34,10 @@ public class AccountingScheduler {
     private final BillRepository billRepository;
     private final BillingConfigRepository billingConfigRepository;
     private final LedgerService ledgerService;
-    private final LedgerEntryRepository ledgerEntryRepository;
+    private final PaymentRepository paymentRepository;
+    private final LateFeeService lateFeeService;
     private final SocietyRepository societyRepository;
     private final TransactionTemplate transactionTemplate;
-    private final LateFeeWaiverRepository lateFeeWaiverRepository;
     private final AdminRepository adminRepository;
     private final NotificationService notificationService;
     private final NotificationDispatchLog dispatchLog;
@@ -72,7 +71,7 @@ public class AccountingScheduler {
      * Overdue status and late fees for one society. Does not touch TenantContext: the nightly
      * loop sets it per society, and a request already carries the caller's society.
      * Every unpaid bill past its due date (IST) becomes OVERDUE whether or not the society
-     * charges late fees (MB-006); fees are then added only if a positive late fee is set.
+     * charges late fees (MB-006); {@link LateFeeService} then decides on a fee.
      */
     public void processLateFeesForSociety(UUID societyId) {
         LocalDate today = AppTime.today();
@@ -89,58 +88,9 @@ public class AccountingScheduler {
             }
 
             BillingConfig config = billingConfigRepository.findBySocietyId(societyId).orElse(null);
-            if (config == null || config.getLateFeeValuePaise() == null || config.getLateFeeValuePaise() <= 0) {
-                return;
-            }
-
+            Set<UUID> waiting = paymentRepository.findWaitingBillIds(societyId);
             for (Bill bill : overdueBills) {
-
-                // Monthly recurring late fee. Eligibility comes from the ledger and the
-                // waivers, not from bill.lateFeePaise (a waiver resets that to 0).
-                boolean canApplyLateFee = lateFeeEligible(bill);
-
-                if (canApplyLateFee) {
-                    long lateFee = 0;
-                    if ("FLAT".equals(config.getLateFeeType())) {
-                        lateFee = config.getLateFeeValuePaise();
-                    } else if ("PERCENTAGE".equals(config.getLateFeeType())) {
-                        lateFee = (bill.getBaseAmountPaise() * config.getLateFeeValuePaise()) / 10000;
-                    }
-
-                    if (lateFee > 0) {
-                        bill.setLateFeePaise(bill.getLateFeePaise() + lateFee);
-                        bill.setTotalPaise(bill.getBaseAmountPaise() + bill.getLateFeePaise());
-                        bill.setStatus("OVERDUE");
-                        billRepository.save(bill);
-
-                        // Record Late Fee in Ledger: Dr ACCOUNTS_RECEIVABLE / Cr LATE_FEE
-                        ledgerService.recordEntry(
-                                societyId,
-                                bill.getFlatId(),
-                                bill.getAptCode(),
-                                "ACCOUNTS_RECEIVABLE",
-                                "DEBIT",
-                                lateFee,
-                                "Late fee applied for " + bill.getBillingMonth(),
-                                "BILL",
-                                bill.getId(),
-                                null // System user
-                        );
-                        ledgerService.recordEntry(
-                                societyId,
-                                bill.getFlatId(),
-                                bill.getAptCode(),
-                                "LATE_FEE",
-                                "CREDIT",
-                                lateFee,
-                                "Late fee applied for " + bill.getBillingMonth(),
-                                "BILL",
-                                bill.getId(),
-                                null // System user
-                        );
-                        log.info("Applied late fee of {} to bill {}", lateFee, bill.getId());
-                    }
-                }
+                lateFeeService.runNightly(bill, config, waiting.contains(bill.getId()));
             }
         });
     }
@@ -173,21 +123,4 @@ public class AccountingScheduler {
     private static String rupees(long paise) {
         return String.format("%d.%02d", paise / 100, paise % 100);
     }
-
-    /**
-     * A bill may get a late fee only if it had no LATE_FEE credit and no late fee waiver in the
-     * last 30 days.
-     */
-    boolean lateFeeEligible(Bill bill) {
-        ZonedDateTime thirtyDaysAgo = ZonedDateTime.now().minusDays(30);
-        boolean recentFee = ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
-                .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
-                .anyMatch(e -> !e.getCreatedAt().isBefore(thirtyDaysAgo));
-        if (recentFee) {
-            return false;
-        }
-        return lateFeeWaiverRepository.findByBillId(bill.getId()).stream()
-                .noneMatch(w -> !w.getCreatedAt().isBefore(thirtyDaysAgo));
-    }
 }
-

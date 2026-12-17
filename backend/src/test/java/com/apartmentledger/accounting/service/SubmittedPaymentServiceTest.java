@@ -53,6 +53,7 @@ import org.mockito.quality.Strictness;
 class SubmittedPaymentServiceTest {
 
     @Mock private PaymentSubmissionRepository submissionRepository;
+    @Mock private LateFeeService lateFeeService;
     @Mock private PaymentRepository paymentRepository;
     @Mock private BillRepository billRepository;
     @Mock private ResidentRepository residentRepository;

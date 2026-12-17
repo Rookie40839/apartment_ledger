@@ -68,14 +68,14 @@ public class ReminderScheduler {
 
     // ---- the jobs ----
 
-    /** NT-002: 08:00 IST, unpaid bills due in exactly 3 days. */
+    /** NT-002: 08:00 IST, unpaid bills due in exactly 3 days. Not while a payment for the bill waits for the committee. */
     @Scheduled(cron = "0 0 8 * * *", zone = AppTime.ZONE_ID)
     @SchedulerLock(name = "billDueReminders", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void sendDueReminders() {
         forEachSociety("bill due reminders", this::sendDueRemindersForSociety);
     }
 
-    /** NT-003: 08:00 IST, unpaid bills 1, 7 and 15 days past due. */
+    /** NT-003: 08:00 IST, unpaid bills 1, 7 and 15 days past due. Not while a payment for the bill waits. */
     @Scheduled(cron = "0 0 8 * * *", zone = AppTime.ZONE_ID)
     @SchedulerLock(name = "billOverdueReminders", lockAtMostFor = "PT30M", lockAtLeastFor = "PT1M")
     public void sendOverdueReminders() {
@@ -116,9 +116,10 @@ public class ReminderScheduler {
         LocalDate today = AppTime.today();
         LocalDate due = today.plusDays(3);
         transactionTemplate.executeWithoutResult(status -> {
+            Set<UUID> waiting = paymentRepository.findWaitingBillIds(societyId);
             for (Bill bill : billRepository.findBySocietyIdAndDueDateAndStatusIn(societyId, due, NOT_YET_DUE)) {
                 long outstanding = outstanding(bill);
-                if (outstanding <= 0) continue;
+                if (outstanding <= 0 || waiting.contains(bill.getId())) continue;
                 notifyFlat(bill, "BILL_DUE_3D", today, "BILL_DUE_REMINDER",
                         "Maintenance due in 3 days",
                         rupees(outstanding) + " for " + MONTH.format(bill.getBillingMonth())
@@ -130,10 +131,11 @@ public class ReminderScheduler {
     public void sendOverdueRemindersForSociety(UUID societyId) {
         LocalDate today = AppTime.today();
         transactionTemplate.executeWithoutResult(status -> {
+            Set<UUID> waiting = paymentRepository.findWaitingBillIds(societyId);
             for (int days : OVERDUE_DAYS) {
                 for (Bill bill : billRepository.findBySocietyIdAndDueDateAndStatusIn(societyId, today.minusDays(days), UNPAID)) {
                     long outstanding = outstanding(bill);
-                    if (outstanding <= 0) continue;
+                    if (outstanding <= 0 || waiting.contains(bill.getId())) continue;
                     notifyFlat(bill, "BILL_OVERDUE_" + days + "D", today, "BILL_OVERDUE_REMINDER",
                             "Maintenance overdue",
                             rupees(outstanding) + " for " + MONTH.format(bill.getBillingMonth()) + " was due on "
