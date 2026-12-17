@@ -1,7 +1,6 @@
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/admin/accounting/accounting_repository.dart';
 import 'package:apartment_ledger/features/admin/accounting/journal_screen.dart';
-import 'package:apartment_ledger/features/admin/people/people_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -21,22 +20,15 @@ class _Repo extends Fake implements AccountingRepository {
     required String creditAccount,
     required int amountPaise,
     required String description,
-    String? flatId,
   }) async {
     posted.add({
       'debit': debitAccount,
       'credit': creditAccount,
       'paise': amountPaise,
       'description': description,
-      'flatId': flatId,
     });
   }
 }
-
-const _flats = [
-  Flat(id: 'f1', flatNumber: '101', status: 'OCCUPIED', residents: [], block: 'A'),
-  Flat(id: 'f2', flatNumber: '102', status: 'VACANT', residents: []),
-];
 
 Future<_Repo> _openForm(WidgetTester tester) async {
   final repo = _Repo();
@@ -44,7 +36,6 @@ Future<_Repo> _openForm(WidgetTester tester) async {
     overrides: [
       sessionOverride(AppRole.accountant),
       accountingRepositoryProvider.overrideWithValue(repo),
-      flatsProvider.overrideWith((ref) async => _flats),
     ],
     child: const MaterialApp(home: JournalFormScreen()),
   ));
@@ -82,7 +73,6 @@ void main() {
       expect(repo.posted.single['paise'], paise);
       expect(repo.posted.single['debit'], 'EXPENSE');
       expect(repo.posted.single['credit'], 'BANK');
-      expect(repo.posted.single['flatId'], isNull);
     });
   }
 
@@ -112,27 +102,14 @@ void main() {
     expect(find.text('Credit  Bank  ₹1,500.00'), findsOneWidget);
   });
 
-  testWidgets('the flat picker appears only for receivable or advance, and is required there', (tester) async {
-    final repo = await _openForm(tester);
-    expect(find.byKey(const ValueKey('Flat')), findsNothing);
-
-    await _pick(tester, 'Debit account', 'Accounts receivable (flat dues)');
-    await _pick(tester, 'Credit account', 'Manual adjustment');
-    expect(find.byKey(const ValueKey('Flat')), findsOneWidget);
-
-    await tester.enterText(find.widgetWithText(TextField, 'Amount (₹)'), '200');
-    await tester.enterText(find.widgetWithText(TextField, 'Description'), 'Repair recharge');
-    await _submit(tester);
-    expect(find.text('Choose the flat this entry is for.'), findsOneWidget);
-
-    await _pick(tester, 'Flat', 'A-101');
-    await _submit(tester);
-    expect(find.text('Flat  A-101'), findsOneWidget);
-    await tester.tap(find.text('Post'));
+  testWidgets('flat dues and credit are not offered: the server keeps them with the bills', (tester) async {
+    await _openForm(tester);
+    await tester.tap(find.byKey(const ValueKey('Debit account')));
     await tester.pumpAndSettle();
-
-    expect(repo.posted.single['flatId'], 'f1');
-    expect(repo.posted.single['paise'], 20000);
+    expect(find.text('Manual adjustment'), findsOneWidget);
+    expect(find.textContaining('flat dues'), findsNothing);
+    expect(find.textContaining('flat credit'), findsNothing);
+    expect(journalAccountLabel('ACCOUNTS_RECEIVABLE'), 'Accounts receivable (flat dues)'); // older journals
   });
 
   testWidgets('same account on both sides is refused', (tester) async {

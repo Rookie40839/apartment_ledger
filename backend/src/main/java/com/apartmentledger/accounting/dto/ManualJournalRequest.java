@@ -10,6 +10,6 @@ public class ManualJournalRequest {
     private String creditAccountType;
     private Long amountPaise;
     private String description;
-    /** Required when either side is ACCOUNTS_RECEIVABLE or RESIDENT_ADVANCE; must be a flat of the caller's society. */
+    /** Refused when set: a manual journal cannot touch one flat. Older apps may still send it. */
     private UUID flatId;
 }

@@ -58,27 +58,32 @@ Future<List<String>?> promptFields(
   required String title,
   required List<String> labels,
   List<int> maxLines = const [],
+  List<String> initial = const [],
   String confirm = 'Save',
 }) =>
     showDialog<List<String>>(
       context: context,
-      builder: (_) => _FieldsDialog(title: title, labels: labels, maxLines: maxLines, confirm: confirm),
+      builder: (_) => _FieldsDialog(title: title, labels: labels, maxLines: maxLines, initial: initial, confirm: confirm),
     );
 
 /// Owns its controllers so they are disposed only when the dialog is gone, not while its
 /// closing animation is still drawing the fields.
 class _FieldsDialog extends StatefulWidget {
-  const _FieldsDialog({required this.title, required this.labels, required this.maxLines, required this.confirm});
+  const _FieldsDialog({required this.title, required this.labels, required this.maxLines, required this.initial, required this.confirm});
   final String title;
   final List<String> labels;
   final List<int> maxLines;
+  final List<String> initial;
   final String confirm;
   @override
   State<_FieldsDialog> createState() => _FieldsDialogState();
 }
 
 class _FieldsDialogState extends State<_FieldsDialog> {
-  late final _controllers = [for (final _ in widget.labels) TextEditingController()];
+  late final _controllers = [
+    for (var i = 0; i < widget.labels.length; i++)
+      TextEditingController(text: i < widget.initial.length ? widget.initial[i] : ''),
+  ];
 
   @override
   void dispose() {

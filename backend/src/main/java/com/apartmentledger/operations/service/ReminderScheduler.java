@@ -212,7 +212,7 @@ public class ReminderScheduler {
     }
 
     private static long outstanding(Bill bill) {
-        return bill.getTotalPaise() - bill.getAmountPaidPaise();
+        return bill.outstandingPaise();
     }
 
     static String rupees(long paise) {

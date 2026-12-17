@@ -34,6 +34,15 @@ class WriteEndpointRolesTest {
         assertEquals(WRITERS, rule.value());
     }
 
+    /** W4: giving up money owed is the committee's decision, so not even ACCOUNTANT. */
+    @ParameterizedTest
+    @org.junit.jupiter.params.provider.ValueSource(strings = {"writeOffBill", "reverseBillWriteOff"})
+    void writeOffsAreForAdminsOnly(String methodName) {
+        Method m = Arrays.stream(AdminAccountingController.class.getDeclaredMethods())
+                .filter(x -> x.getName().equals(methodName)).findFirst().orElseThrow();
+        assertEquals("hasAnyRole('SUPER_ADMIN', 'ADMIN')", m.getAnnotation(PreAuthorize.class).value());
+    }
+
     @ParameterizedTest(name = "{1}")
     @MethodSource("readEndpoints")
     void readEndpointsAreOpenToAuditorThroughTheClassRule(Class<?> controller, String methodName) {
@@ -45,6 +54,7 @@ class WriteEndpointRolesTest {
     static Stream<Arguments> readEndpoints() {
         return Stream.of(
                 Arguments.of(AdminAccountingController.class, "listManualJournals"),
+                Arguments.of(AdminAccountingController.class, "listBillWriteOffs"),
                 Arguments.of(AdminAccountingController.class, "listFlaggedPayments"),
                 Arguments.of(AdminAccountingController.class, "listSubmittedPayments"));
     }

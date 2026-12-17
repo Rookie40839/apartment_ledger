@@ -105,7 +105,9 @@ export const ReasonDialog: React.FC<{
   optional?: boolean;
   onClose: () => void;
   onConfirm: (reason: string) => Promise<void>;
-}> = ({ open, title, label = 'Reason', confirmText, danger, optional, onClose, onConfirm }) => {
+  /** More fields, shown above the reason. */
+  children?: React.ReactNode;
+}> = ({ open, title, label = 'Reason', confirmText, danger, optional, onClose, onConfirm, children }) => {
   const [text, setText] = useState('');
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -134,6 +136,7 @@ export const ReasonDialog: React.FC<{
     <Modal isOpen={open} onClose={close} title={title}>
       <form onSubmit={submit} className="space-y-4">
         {error && <Alert>{error}</Alert>}
+        {children}
         <Field label={optional ? `${label} (optional)` : label}>
           <textarea className={inputCls} rows={3} value={text} onChange={(e) => setText(e.target.value)} autoFocus />
         </Field>

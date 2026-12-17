@@ -110,6 +110,7 @@ void main() {
           {'flatId': 'f', 'flatCode': 'A-101', 'totalCollectedPaise': 9000, 'paymentsCount': 3});
       expect(c.lastPaymentDate, isNull);
       expect(c.collectedPaise, 9000);
+      expect(c.fromCreditPaise, 0);
     });
   });
 }

@@ -1060,6 +1060,38 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/bills/{billId}/write-off": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["writeOffBill"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounting/bills/{billId}/write-off/reverse": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reverseBillWriteOff"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounting/bills/{billId}/waive-late-fee": {
         parameters: {
             query?: never;
@@ -1836,6 +1868,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["pending_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounting/write-offs": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["listBillWriteOffs"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2787,8 +2835,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            urgent?: boolean;
             archived?: boolean;
+            urgent?: boolean;
         };
         Meeting: {
             /** Format: uuid */
@@ -3088,10 +3136,17 @@ export interface components {
             /** Format: date-time */
             nextRunAt?: string;
             active?: boolean;
+            /** Format: uuid */
+            createdBy?: string;
             /** Format: date-time */
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+        };
+        BillWriteOffRequest: {
+            /** Format: int64 */
+            amountPaise?: number;
+            reason?: string;
         };
         SpecialChargeRequest: {
             /** Format: uuid */
@@ -3120,6 +3175,8 @@ export interface components {
             totalPaise?: number;
             /** Format: int64 */
             amountPaidPaise?: number;
+            /** Format: int64 */
+            writtenOffPaise?: number;
             status?: string;
             /** Format: date */
             dueDate?: string;
@@ -3453,6 +3510,23 @@ export interface components {
             /** Format: int32 */
             accuracyM?: number;
         };
+        BillWriteOffDto: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            billId?: string;
+            aptCode?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+            reason?: string;
+            writtenOffBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            reversedBy?: string;
+            /** Format: date-time */
+            reversedAt?: string;
+            reversalReason?: string;
+        };
         ProfitAndLossResponse: {
             /** Format: date */
             from?: string;
@@ -3517,6 +3591,8 @@ export interface components {
             flatCode?: string;
             /** Format: int64 */
             totalCollectedPaise?: number;
+            /** Format: int64 */
+            paidFromCreditPaise?: number;
             /** Format: int64 */
             flaggedPaise?: number;
             /** Format: int32 */
@@ -5589,6 +5665,54 @@ export interface operations {
             };
         };
     };
+    writeOffBill: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillWriteOffRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reverseBillWriteOff: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                billId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["BillWriteOffRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     waiveLateFee: {
         parameters: {
             query: {
@@ -6674,6 +6798,26 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["PendingRegistration"][];
+                };
+            };
+        };
+    };
+    listBillWriteOffs: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillWriteOffDto"][];
                 };
             };
         };

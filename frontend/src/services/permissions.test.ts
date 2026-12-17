@@ -9,6 +9,7 @@ import {
   canWorkHelpdesk,
   canWrite,
   canWriteAccounts,
+  canWriteOff,
   isPlatformAdmin,
   isStaff,
   nextStatuses,
@@ -24,6 +25,7 @@ test('AUDITOR sees the admin area and can change nothing', () => {
 
 test('ACCOUNTANT keeps the books but does not run the community or approvals', () => {
   assert.equal(canWriteAccounts('ACCOUNTANT'), true);
+  assert.equal(canWriteOff('ACCOUNTANT'), false);
   assert.equal(canManageCommunity('ACCOUNTANT'), false);
   assert.equal(canApproveRegistrations('ACCOUNTANT'), false);
   assert.equal(canEditPaymentDetails('ACCOUNTANT'), false);
@@ -33,6 +35,7 @@ test('ACCOUNTANT keeps the books but does not run the community or approvals', (
 test('ADMIN and SUPER_ADMIN may do everything in the society', () => {
   for (const r of ['ADMIN', 'SUPER_ADMIN', 'ROLE_ADMIN']) {
     assert.equal(canWriteAccounts(r), true, r);
+    assert.equal(canWriteOff(r), true, r);
     assert.equal(canManageCommunity(r), true, r);
     assert.equal(canApproveRegistrations(r), true, r);
   }

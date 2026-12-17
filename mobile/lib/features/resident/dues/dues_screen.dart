@@ -38,6 +38,7 @@ class StatusChip extends StatelessWidget {
       'OVERDUE' => ('Overdue', AppColors.danger),
       'PARTIALLY_PAID' => ('Part paid', const Color(0xFFD97706)),
       'VOID' || 'CANCELLED' => ('Void', AppColors.neutral500),
+      'WRITTEN_OFF' => ('Written off', AppColors.neutral500),
       'SUBMITTED' => ('Waiting for confirmation', const Color(0xFFD97706)),
       'FAILED' => ('Rejected', AppColors.danger),
       'FLAGGED' => ('Under review', const Color(0xFFD97706)),
@@ -50,6 +51,13 @@ class StatusChip extends StatelessWidget {
     );
   }
 }
+
+/// The line under a bill's month: what was written off matters more than the due date.
+String billSubtitle(Bill b) => b.writtenOffPaise > 0
+    ? 'Written off ${formatPaise(b.writtenOffPaise)}'
+    : b.isPaid
+        ? 'Paid in full'
+        : 'Due ${dateLabel(b.dueDate)}';
 
 /// DS3 (RES-02): the chips above the month table.
 enum DuesFilter { all, paid, pending, overdue }
@@ -210,7 +218,7 @@ class _BillRow extends StatelessWidget {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(monthLabel(bill.billingMonth), style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(bill.isPaid ? 'Paid in full' : 'Due ${dateLabel(bill.dueDate)}',
+              Text(billSubtitle(bill),
                   style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
               if (submission != null)
                 Text(submission!.label,

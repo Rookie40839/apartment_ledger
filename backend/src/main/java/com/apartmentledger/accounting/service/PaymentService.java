@@ -56,11 +56,11 @@ public class PaymentService {
             throw new ForbiddenException("Bill does not belong to this society");
         }
 
-        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
+        if (!SubmittedPaymentService.isPayable(bill)) {
             throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + ")");
         }
 
-        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        long outstanding = bill.outstandingPaise();
         if (request.getAmountPaise() == null || request.getAmountPaise() <= 0 || request.getAmountPaise() > outstanding) {
             throw new BadRequestException("Payment amount must be > 0 and <= remaining outstanding (" + outstanding + ")");
         }
@@ -125,10 +125,10 @@ public class PaymentService {
         Payment payment = lockFlagged(societyId, paymentId);
         Bill bill = billRepository.findByIdForUpdate(payment.getBillId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
-        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus()) || "PAID".equals(bill.getStatus())) {
+        if (!SubmittedPaymentService.isPayable(bill)) {
             throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + "). Reject this payment instead.");
         }
-        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        long outstanding = bill.outstandingPaise();
         if (payment.getAmountPaise() > outstanding) {
             throw new BadRequestException("Payment amount " + payment.getAmountPaise()
                     + " is more than the bill still owes (" + outstanding + "). Reject this payment instead.");
@@ -183,7 +183,7 @@ public class PaymentService {
         long newPaidAmount = bill.getAmountPaidPaise() + savedPayment.getAmountPaise();
         bill.setAmountPaidPaise(newPaidAmount);
         
-        if (newPaidAmount >= bill.getTotalPaise()) {
+        if (bill.outstandingPaise() <= 0) {
             bill.setStatus("PAID");
         } else {
             bill.setStatus("PARTIALLY_PAID");
@@ -300,15 +300,15 @@ public class PaymentService {
     @Transactional
     public Payment recordPayment(UUID billId, java.math.BigDecimal amount, String method, String refId, java.time.LocalDate date,
                                   String rzpOrderId, String rzpPaymentId) {
+        advanceService.lockWithOpenBills(billId); // an excess pays the flat's other bills
         Bill bill = billRepository.findByIdForUpdate(billId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
         PaymentOrder order = rzpOrderId == null ? null
                 : paymentOrderRepository.findByRazorpayOrderIdForUpdate(rzpOrderId).orElse(null);
 
         long amountPaise = amount.longValueExact();
-        boolean payable = !("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus())
-                || "PAID".equals(bill.getStatus()));
-        long outstanding = payable ? Math.max(0L, bill.getTotalPaise() - bill.getAmountPaidPaise()) : 0L;
+        boolean payable = SubmittedPaymentService.isPayable(bill);
+        long outstanding = payable ? Math.max(0L, bill.outstandingPaise()) : 0L;
         long applied = Math.min(Math.max(amountPaise, 0L), outstanding);
         long excess = amountPaise - applied;
 
@@ -331,7 +331,7 @@ public class PaymentService {
 
             long newPaidAmount = bill.getAmountPaidPaise() + applied;
             bill.setAmountPaidPaise(newPaidAmount);
-            bill.setStatus(newPaidAmount >= bill.getTotalPaise() ? "PAID" : "PARTIALLY_PAID");
+            bill.setStatus(bill.outstandingPaise() <= 0 ? "PAID" : "PARTIALLY_PAID");
             billRepository.save(bill);
 
             // Paired entries: Dr BANK / Cr ACCOUNTS_RECEIVABLE
@@ -352,6 +352,7 @@ public class PaymentService {
             }
             log.warn("Online payment {} exceeded dues on bill {} (status {}): {} paise held as advance",
                     rzpPaymentId, bill.getId(), bill.getStatus(), excess);
+            advanceService.applyToOpenBills(bill.getSocietyId(), bill.getFlatId(), null);
         }
 
         if (order != null) {

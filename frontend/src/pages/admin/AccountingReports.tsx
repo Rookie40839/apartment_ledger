@@ -26,7 +26,7 @@ const tabs = [
 
 const base = '/admin/accounting';
 
-const accountLabel = (k: string) => k.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
+const accountLabel = (k: string) => k === 'WRITE_OFF' ? 'Dues written off' : k.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
 const Downloads: React.FC<{ path: string; name: string; params?: Record<string, string | undefined>; onError: (m: string) => void; xlsxPath?: string }> = ({
   path,
@@ -136,9 +136,9 @@ export const AccountingReports: React.FC = () => {
             {flatFilters}
             <Downloads path={`${base}/reports/collections`} name="collections" params={flatFilter} onError={setError} />
             {!d?.length ? <Empty>No collections yet.</Empty> : (
-              <Table head={<><Th>Flat</Th><Th right>Collected</Th><Th right>Payments</Th><Th>Last payment</Th></>}>
-                {d.map((r: { flatId: string; flatCode: string; totalCollectedPaise: number; paymentsCount: number; lastPaymentDate?: string }) => (
-                  <tr key={r.flatId}><Td>{r.flatCode}</Td><Td right>{rupees(r.totalCollectedPaise)}</Td><Td right>{r.paymentsCount}</Td><Td>{r.lastPaymentDate ?? '-'}</Td></tr>
+              <Table head={<><Th>Flat</Th><Th right>Collected</Th><Th right>Paid from credit</Th><Th right>Payments</Th><Th>Last payment</Th></>}>
+                {d.map((r: { flatId: string; flatCode: string; totalCollectedPaise: number; paidFromCreditPaise: number; paymentsCount: number; lastPaymentDate?: string }) => (
+                  <tr key={r.flatId}><Td>{r.flatCode}</Td><Td right>{rupees(r.totalCollectedPaise)}</Td><Td right>{rupees(r.paidFromCreditPaise)}</Td><Td right>{r.paymentsCount}</Td><Td>{r.lastPaymentDate ?? '-'}</Td></tr>
                 ))}
               </Table>
             )}

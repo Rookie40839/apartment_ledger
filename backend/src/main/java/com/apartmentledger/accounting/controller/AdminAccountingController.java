@@ -95,6 +95,7 @@ public class AdminAccountingController {
     private final RecurringExpenseTemplateRepository recurringTemplateRepository;
     private final RecurringExpenseService recurringExpenseService;
     private final PaymentAuditTrail paymentAuditTrail;
+    private final com.apartmentledger.accounting.service.BillWriteOffService billWriteOffService;
     private final AuthService authService; // Assuming we can get currentUser
 
     @PostMapping("/bills/generate")
@@ -121,6 +122,32 @@ public class AdminAccountingController {
             @AuthenticationPrincipal ApartmentLedgerPrincipal principal) { 
         billingService.voidBill(principal.societyId(), billId, reason, principal.userId());
         return ResponseEntity.ok().build();
+    }
+
+    /** W4: give up on what a bill still owes, or part of it. A committee decision, so not for ACCOUNTANT. */
+    @PostMapping("/bills/{billId}/write-off")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> writeOffBill(@PathVariable UUID billId,
+            @RequestBody com.apartmentledger.accounting.dto.BillWriteOffRequest request,
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        billWriteOffService.writeOff(principal.societyId(), billId, request.amountPaise(), request.reason(), principal.userId());
+        return ResponseEntity.ok().build();
+    }
+
+    @PostMapping("/bills/{billId}/write-off/reverse")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> reverseBillWriteOff(@PathVariable UUID billId,
+            @RequestBody com.apartmentledger.accounting.dto.BillWriteOffRequest request,
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        billWriteOffService.reverse(principal.societyId(), billId, request.reason(), principal.userId());
+        return ResponseEntity.ok().build();
+    }
+
+    /** Who wrote off what and why. Read: any admin-tier role, AUDITOR included (class-level rule). */
+    @GetMapping("/write-offs")
+    public ResponseEntity<List<com.apartmentledger.accounting.dto.BillWriteOffDto>> listBillWriteOffs(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(billWriteOffService.list(principal.societyId()));
     }
 
     // DS4 (ADM-10): the waiver log, newest first. Read: any admin-tier role, AUDITOR included (class-level rule).

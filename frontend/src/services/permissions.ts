@@ -23,6 +23,9 @@ export const canManageCommunity = (role: string | null | undefined) => ['ADMIN',
 /** The society's UPI ID and bank account (B2): admins only; the other staff roles can read them. */
 export const canEditPaymentDetails = canManageCommunity;
 
+/** Writing off dues and undoing it (W4): admins only, the accountant cannot give up money owed. */
+export const canWriteOff = canManageCommunity;
+
 /** Registration approvals (FT5): admins only. */
 export const canApproveRegistrations = canManageCommunity;
 

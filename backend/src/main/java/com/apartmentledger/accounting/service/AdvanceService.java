@@ -148,7 +148,7 @@ public class AdvanceService {
         if (!bill.getSocietyId().equals(societyId)) {
             throw new BadRequestException("Bill does not belong to this society");
         }
-        if ("VOID".equals(bill.getStatus()) || "CANCELLED".equals(bill.getStatus())) {
+        if (!SubmittedPaymentService.isPayable(bill)) {
             return null;
         }
 
@@ -157,7 +157,7 @@ public class AdvanceService {
             return null;
         }
 
-        long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        long outstanding = bill.outstandingPaise();
         if (outstanding <= 0) {
             return null;
         }
@@ -184,7 +184,7 @@ public class AdvanceService {
 
         long newPaid = bill.getAmountPaidPaise() + amount;
         bill.setAmountPaidPaise(newPaid);
-        bill.setStatus(newPaid >= bill.getTotalPaise() ? "PAID" : "PARTIALLY_PAID");
+        bill.setStatus(bill.outstandingPaise() <= 0 ? "PAID" : "PARTIALLY_PAID");
         billRepository.save(bill);
 
         String description = "Advance applied to bill";
@@ -230,6 +230,34 @@ public class AdvanceService {
     private static void requirePositive(long amountPaise) {
         if (amountPaise <= 0) {
             throw new BadRequestException("Amount must be greater than zero");
+        }
+    }
+
+    /**
+     * Before a change to a bill that can leave its flat with credit: locks that bill and the flat's other
+     * open bills in ascending id order, so {@link #applyToOpenBills} can spend the credit on them.
+     */
+    @Transactional
+    public void lockWithOpenBills(UUID billId) {
+        billRepository.findFlatId(billId).ifPresent(flatId -> {
+            java.util.TreeSet<UUID> ids = new java.util.TreeSet<>(billRepository.findOpenBillIds(flatId));
+            ids.add(billId);
+            ids.forEach(billRepository::findByIdForUpdate);
+        });
+    }
+
+    /**
+     * Spends the flat's credit on its unpaid bills, oldest due date first. A bill with a payment waiting
+     * for confirmation is skipped. Call it after every change that gives a flat credit, except money
+     * held for a person to review; the caller took the locks with {@link #lockWithOpenBills}.
+     */
+    @Transactional
+    public void applyToOpenBills(UUID societyId, UUID flatId, UUID actorId) {
+        if (balance(societyId, flatId) <= 0) {
+            return;
+        }
+        for (UUID billId : billRepository.findOpenBillIds(flatId)) {
+            applyAdvanceToBill(societyId, billId, actorId);
         }
     }
 }

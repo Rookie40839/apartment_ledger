@@ -138,7 +138,7 @@ public class LedgerService {
                 long delta = "CREDIT".equals(entry.getEntryType()) ? entry.getAmountPaise() : -entry.getAmountPaise();
                 income.merge(acct, delta, Long::sum);
                 totalIncome += delta;
-            } else if ("EXPENSE".equals(acct)) {
+            } else if ("EXPENSE".equals(acct) || LedgerAccounts.WRITE_OFF.equals(acct)) {
                 long delta = "DEBIT".equals(entry.getEntryType()) ? entry.getAmountPaise() : -entry.getAmountPaise();
                 expense.merge(acct, delta, Long::sum);
                 totalExpense += delta;
@@ -172,7 +172,7 @@ public class LedgerService {
         long maintenanceIncome = -raw.getOrDefault("MAINTENANCE_INCOME", 0L);
         long lateFeeIncome = -raw.getOrDefault("LATE_FEE", 0L);
         long specialCharge = -raw.getOrDefault("SPECIAL_CHARGE", 0L);
-        long expenses = raw.getOrDefault("EXPENSE", 0L);
+        long expenses = raw.getOrDefault("EXPENSE", 0L) + raw.getOrDefault(LedgerAccounts.WRITE_OFF, 0L);
         long manual = -raw.getOrDefault("MANUAL", 0L);
         long retainedSurplus = maintenanceIncome + lateFeeIncome + specialCharge - expenses + manual;
         equity.put("RETAINED_SURPLUS", retainedSurplus);

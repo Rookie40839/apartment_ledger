@@ -23,8 +23,8 @@ type AdminPayment = components['schemas']['AdminPaymentDto'];
 
 type Tab = 'submitted' | 'flagged' | 'all' | 'credit' | 'journal' | 'special' | 'waivers';
 
-const JOURNAL_ACCOUNTS = ['BANK', 'ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE', 'MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'MANUAL'] as const;
-const NEEDS_FLAT = new Set(['ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE']);
+// A flat's dues and credit are not here: they change with its bills, so the server refuses them in a journal.
+const JOURNAL_ACCOUNTS = ['BANK', 'MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'MANUAL'] as const;
 const label = (k: string) => k.replace(/_/g, ' ').toLowerCase().replace(/^\w/, (c) => c.toUpperCase());
 
 const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
@@ -188,7 +188,6 @@ const Credit: React.FC<{ write: boolean }> = ({ write }) => {
 };
 
 const Journal: React.FC<{ write: boolean }> = ({ write }) => {
-  const { flats } = useFlatOptions();
   const list = useLoad(async () =>
     (await api.get<{ id: string; entryDate: string; debitAccount: string; creditAccount: string; debitAmountPaise: number; description: string }[]>(`${base}/journal`)).data,
   );
@@ -196,11 +195,9 @@ const Journal: React.FC<{ write: boolean }> = ({ write }) => {
   const [credit, setCredit] = useState<string>('BANK');
   const [amount, setAmount] = useState('');
   const [description, setDescription] = useState('');
-  const [flatId, setFlatId] = useState('');
   const [error, setError] = useState('');
   const [done, setDone] = useState('');
   const [busy, setBusy] = useState(false);
-  const needsFlat = NEEDS_FLAT.has(debit) || NEEDS_FLAT.has(credit);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -208,7 +205,6 @@ const Journal: React.FC<{ write: boolean }> = ({ write }) => {
     if (debit === credit) return setError('Debit and credit must be different accounts.');
     if (!paise) return setError('Enter an amount in rupees, like 1200 or 1200.50.');
     if (!description.trim()) return setError('A description is required.');
-    if (needsFlat && !flatId) return setError('Choose the flat this entry is for.');
     setBusy(true);
     setError('');
     setDone('');
@@ -218,7 +214,6 @@ const Journal: React.FC<{ write: boolean }> = ({ write }) => {
         creditAccountType: credit,
         amountPaise: paise,
         description: description.trim(),
-        flatId: needsFlat ? flatId : undefined,
       });
       setDone(`Posted ${rupees(paise)}: ${label(debit)} / ${label(credit)}.`);
       setAmount('');
@@ -235,7 +230,8 @@ const Journal: React.FC<{ write: boolean }> = ({ write }) => {
     <>
       {write && (
         <form onSubmit={submit} className="space-y-3 max-w-2xl">
-          <p className="text-sm text-[var(--color-neutral-600)]">Journal entries are permanent. To undo one, post the opposite entry.</p>
+          <p className="text-sm text-[var(--color-neutral-600)]">Journal entries are permanent. To undo one, post the opposite entry. To change what a flat
+            owes, use its bill: write it off, void it, waive the late fee or add a special charge.</p>
           {error && <Alert>{error}</Alert>}
           {done && <Alert kind="success">{done}</Alert>}
           <div className="grid gap-3 sm:grid-cols-3">
@@ -251,14 +247,6 @@ const Journal: React.FC<{ write: boolean }> = ({ write }) => {
             </Field>
             <Field label="Amount (₹)"><input className={inputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} /></Field>
           </div>
-          {needsFlat && (
-            <Field label="Flat">
-              <select className={inputCls} value={flatId} onChange={(e) => setFlatId(e.target.value)}>
-                <option value="">Choose a flat</option>
-                {flats.map((f) => <option key={f.id} value={f.id}>{f.code}</option>)}
-              </select>
-            </Field>
-          )}
           <Field label="Description"><input className={inputCls} value={description} onChange={(e) => setDescription(e.target.value)} /></Field>
           <Button type="submit" isLoading={busy}>Post entry</Button>
         </form>

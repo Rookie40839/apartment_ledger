@@ -12,7 +12,7 @@ export interface Bill extends BillLike {
   lateFeePaise?: number | null;
   totalPaise: number;
   amountPaidPaise: number;
-  status: string; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID
+  status: string; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID, WRITTEN_OFF
   dueDate?: string | null;
   description?: string | null;
   billType?: string | null;

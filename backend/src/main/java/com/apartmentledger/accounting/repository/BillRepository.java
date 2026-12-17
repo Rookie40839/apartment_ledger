@@ -33,4 +33,12 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select b from Bill b where b.id = :id")
     Optional<Bill> findByIdForUpdate(@Param("id") UUID id);
+
+    /** Ids only: a bill read without a lock must not be changed. Oldest due date first. */
+    @Query("select b.id from Bill b where b.flatId = :flatId and b.status in ('PENDING', 'PARTIALLY_PAID', 'OVERDUE') "
+            + "order by b.dueDate, b.billingMonth, b.id")
+    List<UUID> findOpenBillIds(@Param("flatId") UUID flatId);
+
+    @Query("select b.flatId from Bill b where b.id = :id")
+    Optional<UUID> findFlatId(@Param("id") UUID id);
 }

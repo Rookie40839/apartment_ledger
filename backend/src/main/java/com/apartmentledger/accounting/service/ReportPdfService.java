@@ -101,9 +101,10 @@ public class ReportPdfService {
 
     public byte[] collections(String societyName, String scope, List<CollectionReportResponse> rows) {
         return render("Collection report", societyName, scope, document -> {
-            PdfPTable table = table(new float[]{2, 3, 2, 3, 3, 4, 4}, "Flat", "Collected", "Payments", "Last payment", "Flagged",
+            PdfPTable table = table(new float[]{2, 3, 3, 2, 3, 3, 4, 4}, "Flat", "Collected", "Paid from credit", "Payments", "Last payment", "Flagged",
                     "Entered by", "Confirmed by");
             long total = 0;
+            long fromCredit = 0;
             long flagged = 0;
             int count = 0;
             for (CollectionReportResponse row : rows) {
@@ -112,17 +113,20 @@ public class ReportPdfService {
                 int payments = row.getPaymentsCount() == null ? 0 : row.getPaymentsCount();
                 text(table, row.getFlatCode(), BODY);
                 money(table, collected, BODY);
+                money(table, row.getPaidFromCreditPaise(), BODY);
                 text(table, String.valueOf(payments), BODY);
                 text(table, IndianFormat.date(row.getLastPaymentDate()), BODY);
                 money(table, flaggedRow, BODY);
                 text(table, String.join(", ", row.getEnteredBy()), BODY);
                 text(table, String.join(", ", row.getConfirmedBy()), BODY);
                 total += collected;
+                fromCredit += row.getPaidFromCreditPaise();
                 flagged += flaggedRow;
                 count += payments;
             }
             text(table, "Total", BOLD);
             money(table, total, BOLD);
+            money(table, fromCredit, BOLD);
             text(table, String.valueOf(count), BOLD);
             blank(table, 1);
             money(table, flagged, BOLD);
@@ -247,6 +251,9 @@ public class ReportPdfService {
     static String label(String account) {
         if (account == null || account.isBlank()) {
             return "";
+        }
+        if (LedgerAccounts.WRITE_OFF.equals(account)) {
+            return "Dues written off";
         }
         String words = account.replace('_', ' ').toLowerCase(java.util.Locale.ROOT);
         return Character.toUpperCase(words.charAt(0)) + words.substring(1);

@@ -132,7 +132,7 @@ public class PaymentDetailsService {
                 throw new ForbiddenException("Bill does not belong to your flat");
             }
             payable = SubmittedPaymentService.isPayable(bill)
-                    ? Math.max(0L, bill.getTotalPaise() - bill.getAmountPaidPaise()
+                    ? Math.max(0L, bill.outstandingPaise()
                         - paymentRepository.sumAmountByBillIdAndStatus(billId, SubmittedPaymentService.SUBMITTED))
                     : 0L;
             if (d.getUpiVpa() != null && payable > 0) {

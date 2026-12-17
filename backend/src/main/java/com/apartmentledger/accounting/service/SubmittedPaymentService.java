@@ -64,7 +64,7 @@ public class SubmittedPaymentService {
     static final int MAX_DAYS_BEFORE_PERIOD = 180;
     static final String DUPLICATE_UTR = "This UTR was already submitted";
     private static final Set<String> METHODS = Set.of("UPI", "NEFT", "BANK_TRANSFER", "CHEQUE");
-    private static final Set<String> NOT_PAYABLE = Set.of("PAID", "VOID", "CANCELLED");
+    private static final Set<String> NOT_PAYABLE = Set.of("PAID", "VOID", "CANCELLED", "WRITTEN_OFF");
     private static final Pattern UTR = Pattern.compile("^[A-Z0-9]{6,30}$");
     private static final List<String> CONFIRMER_ROLES = List.of("SUPER_ADMIN", "ADMIN", "ACCOUNTANT");
     private static final DateTimeFormatter MONTH = DateTimeFormatter.ofPattern("MMMM yyyy", Locale.ENGLISH);
@@ -191,7 +191,7 @@ public class SubmittedPaymentService {
             throw new BadRequestException("There are already " + MAX_PENDING_PER_BILL
                     + " payments waiting for confirmation on " + name(bill));
         }
-        long payable = Math.max(0L, bill.getTotalPaise() - bill.getAmountPaidPaise()
+        long payable = Math.max(0L, bill.outstandingPaise()
                 - paymentRepository.sumAmountByBillIdAndStatus(bill.getId(), SUBMITTED));
         if (amountPaise == null || amountPaise <= 0 || amountPaise > payable) {
             throw new BadRequestException("The amount for " + name(bill) + " must be more than 0 and at most Rs. "
@@ -301,7 +301,7 @@ public class SubmittedPaymentService {
                 throw new BadRequestException("Bill is not payable (" + name(bill) + ", status: " + bill.getStatus()
                         + "). Nothing was confirmed. Reject this payment instead.");
             }
-            long outstanding = bill.getTotalPaise() - bill.getAmountPaidPaise();
+            long outstanding = bill.outstandingPaise();
             if (payment.getAmountPaise() > outstanding) {
                 throw new BadRequestException("This payment puts Rs. " + rupees(payment.getAmountPaise()) + " on "
                         + name(bill) + ", more than the bill still owes (Rs. " + rupees(outstanding)
@@ -319,7 +319,7 @@ public class SubmittedPaymentService {
             payment.setRecordedBy(reviewerId);
             // PaymentReceivedEvent tells the resident, with the receipt for this bill.
             Bill bill = bills.get(i);
-            if (payment.getAmountPaise() == bill.getTotalPaise() - bill.getAmountPaidPaise()) {
+            if (payment.getAmountPaise() == bill.outstandingPaise()) {
                 lateFeeService.settleSkipped(bill, payment.getPaymentDate());
             }
             paymentService.applyOfflinePayment(bill, payment, reviewerId);

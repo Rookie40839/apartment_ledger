@@ -67,12 +67,35 @@ class SubmittedPayment {
       );
 }
 
+/// W4: dues the committee gave up on, with who did it and why. Only staff can read these.
+class BillWriteOff {
+  const BillWriteOff({required this.billId, required this.amountPaise, required this.reason, this.by, this.reversed = false});
+  final String billId;
+  final int amountPaise;
+  final String reason;
+  final String? by;
+  final bool reversed;
+
+  factory BillWriteOff.fromJson(Map<String, dynamic> j) => BillWriteOff(
+        billId: jsonStr(j, 'billId'),
+        amountPaise: jsonInt(j, 'amountPaise'),
+        reason: jsonStr(j, 'reason'),
+        by: jsonStrOrNull(j, 'writtenOffBy'),
+        reversed: j['reversedAt'] != null,
+      );
+}
+
 abstract class BillingRepository {
   Future<List<Bill>> bills();
   Future<List<Payment>> payments();
   Future<GenerateResult> generate({required String billingMonth, String? description});
   Future<void> voidBill(String billId, String reason);
   Future<void> waiveLateFee(String billId, String reason);
+  Future<void> writeOff(String billId, int amountPaise, String reason);
+
+  /// Undoes everything written off on the bill; it is due again.
+  Future<void> reverseWriteOff(String billId, String reason);
+  Future<List<BillWriteOff>> writeOffs();
   Future<void> recordOffline({
     required String billId,
     required int amountPaise,
@@ -143,6 +166,17 @@ class DioBillingRepository implements BillingRepository {
       _run(() => _dio.post<void>('$_base/bills/$id/waive-late-fee', queryParameters: {'reason': reason}));
 
   @override
+  Future<void> writeOff(String id, int amountPaise, String reason) => _run(
+      () => _dio.post<void>('$_base/bills/$id/write-off', data: {'amountPaise': amountPaise, 'reason': reason}));
+
+  @override
+  Future<void> reverseWriteOff(String id, String reason) =>
+      _run(() => _dio.post<void>('$_base/bills/$id/write-off/reverse', data: {'reason': reason}));
+
+  @override
+  Future<List<BillWriteOff>> writeOffs() => _list('/write-offs', BillWriteOff.fromJson);
+
+  @override
   Future<void> recordOffline({
     required String billId,
     required int amountPaise,
@@ -188,6 +222,8 @@ final billingRepositoryProvider =
 
 final adminBillsProvider =
     FutureProvider.autoDispose<List<Bill>>((ref) => ref.watch(billingRepositoryProvider).bills());
+final writeOffsProvider =
+    FutureProvider.autoDispose<List<BillWriteOff>>((ref) => ref.watch(billingRepositoryProvider).writeOffs());
 final flaggedPaymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).flaggedPayments());
 final submittedPaymentsProvider =
