@@ -6,7 +6,6 @@ import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
 import com.apartmentledger.accounting.dto.TrialBalanceResponse;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
-import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -14,7 +13,6 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.LinkedHashMap;
@@ -121,27 +119,17 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public ProfitAndLossResponse getProfitAndLoss(UUID societyId, LocalDate from, LocalDate to) {
-        // Day boundaries in the society's time zone (IST), not UTC.
-        ZonedDateTime fromDt = from.atStartOfDay(AppTime.ZONE);
-        ZonedDateTime toDt = to.plusDays(1).atStartOfDay(AppTime.ZONE).minusNanos(1);
-        List<LedgerEntry> entries = ledgerEntryRepository
-                .findBySocietyIdAndCreatedAtBetweenOrderByCreatedAtAsc(societyId, fromDt, toDt);
-
         Map<String, Long> income = new LinkedHashMap<>();
         Map<String, Long> expense = new LinkedHashMap<>();
         long totalIncome = 0L;
         long totalExpense = 0L;
-
-        for (LedgerEntry entry : entries) {
-            String acct = entry.getAccountType();
-            if (INCOME_ACCOUNTS.contains(acct)) {
-                long delta = "CREDIT".equals(entry.getEntryType()) ? entry.getAmountPaise() : -entry.getAmountPaise();
-                income.merge(acct, delta, Long::sum);
-                totalIncome += delta;
-            } else if ("EXPENSE".equals(acct) || LedgerAccounts.WRITE_OFF.equals(acct)) {
-                long delta = "DEBIT".equals(entry.getEntryType()) ? entry.getAmountPaise() : -entry.getAmountPaise();
-                expense.merge(acct, delta, Long::sum);
-                totalExpense += delta;
+        for (LedgerEntryRepository.AccountNet row : ledgerEntryRepository.sumIncomeAndExpenditure(societyId, from, to)) {
+            if (INCOME_ACCOUNTS.contains(row.getAccount())) {
+                income.put(row.getAccount(), -row.getNetPaise());
+                totalIncome -= row.getNetPaise();
+            } else {
+                expense.put(row.getAccount(), row.getNetPaise());
+                totalExpense += row.getNetPaise();
             }
         }
 
@@ -152,7 +140,8 @@ public class LedgerService {
                 totalExpense,
                 totalIncome - totalExpense,
                 income,
-                expense
+                expense,
+                ProfitAndLossResponse.BASIS
         );
     }
 

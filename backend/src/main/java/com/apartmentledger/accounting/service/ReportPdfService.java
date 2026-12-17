@@ -190,6 +190,7 @@ public class ReportPdfService {
             text(table, report.netSurplusPaise() >= 0 ? "Net surplus" : "Net deficit", BOLD);
             money(table, report.netSurplusPaise(), BOLD);
             document.add(table);
+            document.add(new Paragraph(report.basis(), BODY));
         });
     }
 

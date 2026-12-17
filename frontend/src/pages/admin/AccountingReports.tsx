@@ -170,6 +170,7 @@ export const AccountingReports: React.FC = () => {
                 <p className={`md:col-span-2 text-lg font-semibold ${d.netSurplusPaise < 0 ? 'text-red-700' : 'text-green-700'}`}>
                   {d.netSurplusPaise < 0 ? 'Deficit' : 'Surplus'}: {rupees(Math.abs(d.netSurplusPaise))}
                 </p>
+                {d.basis && <p className="md:col-span-2 text-sm text-[var(--color-neutral-600)]">{d.basis}</p>}
               </div>
             )}
           </>

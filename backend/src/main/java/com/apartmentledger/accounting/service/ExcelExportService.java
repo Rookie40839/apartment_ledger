@@ -246,6 +246,7 @@ public class ExcelExportService {
             net.createCell(0).setCellValue(report.netSurplusPaise() >= 0 ? "Net surplus" : "Net deficit");
             net.getCell(0).setCellStyle(bold);
             money(net, 1, report.netSurplusPaise(), styles);
+            sheet.createRow(r + 2).createCell(0).setCellValue(report.basis());
             return write(workbook, 2);
         }
     }

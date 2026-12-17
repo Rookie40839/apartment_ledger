@@ -215,6 +215,10 @@ class _ProfitLossScreenState extends ConsumerState<ProfitLossScreen> {
                 _AmountRow('Total expenses', p.expensePaise, bold: true),
                 const Divider(height: 24),
                 _AmountRow(p.surplusPaise >= 0 ? 'Surplus' : 'Deficit', p.surplusPaise.abs(), bold: true),
+                if (p.basis != null) ...[
+                  const SizedBox(height: 12),
+                  Text(p.basis!, style: Theme.of(context).textTheme.bodySmall),
+                ],
               ]);
             },
           ),

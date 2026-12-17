@@ -3,7 +3,6 @@ package com.apartmentledger.accounting.repository;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import org.springframework.data.jpa.repository.JpaRepository;
 
-import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
 
@@ -14,5 +13,32 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
     List<LedgerEntry> findByReferenceTypeAndReferenceId(String referenceType, UUID referenceId);
     boolean existsByRazorpayPaymentIdAndAccountType(String razorpayPaymentId, String accountType);
     List<LedgerEntry> findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(UUID societyId, UUID flatId, String accountType);
-    List<LedgerEntry> findBySocietyIdAndCreatedAtBetweenOrderByCreatedAtAsc(UUID societyId, ZonedDateTime from, ZonedDateTime to);
+
+    /** One account's debits minus its credits, in paise. */
+    interface AccountNet {
+        String getAccount();
+
+        Long getNetPaise();
+    }
+
+    /**
+     * Income and expenditure entries of the period (from and to inclusive). An entry about a bill belongs to the
+     * first day of the bill's month and an entry about an expense to the expense's date, whenever they were posted,
+     * so a reversal cancels in the same period. Write-offs and manual journals belong to the day (IST) they were posted.
+     */
+    @org.springframework.data.jpa.repository.Query(nativeQuery = true, value = """
+            select e.account_type as "account",
+                   cast(sum(case when e.entry_type = 'DEBIT' then e.amount_paise else -e.amount_paise end) as bigint) as "netPaise"
+              from ledger_entries e
+              left join bills b on b.id = e.reference_id and b.society_id = e.society_id and e.account_type <> 'WRITE_OFF'
+              left join expenses x on x.id = e.reference_id and x.society_id = e.society_id and e.account_type = 'EXPENSE'
+             where e.society_id = :societyId
+               and e.account_type in ('MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'WRITE_OFF')
+               and coalesce(b.billing_month, x.expense_date, cast(e.created_at at time zone 'Asia/Kolkata' as date))
+                   between :from and :to
+             group by e.account_type
+             order by e.account_type""")
+    List<AccountNet> sumIncomeAndExpenditure(@org.springframework.data.repository.query.Param("societyId") UUID societyId,
+                                             @org.springframework.data.repository.query.Param("from") java.time.LocalDate from,
+                                             @org.springframework.data.repository.query.Param("to") java.time.LocalDate to);
 }
