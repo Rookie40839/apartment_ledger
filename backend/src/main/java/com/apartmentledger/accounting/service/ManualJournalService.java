@@ -3,10 +3,6 @@ package com.apartmentledger.accounting.service;
 import com.apartmentledger.accounting.dto.ManualJournalRequest;
 import com.apartmentledger.accounting.entity.JournalEntry;
 import com.apartmentledger.accounting.repository.JournalEntryRepository;
-import com.apartmentledger.auth.entity.Flat;
-import com.apartmentledger.auth.entity.Resident;
-import com.apartmentledger.auth.repository.FlatRepository;
-import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.exception.BadRequestException;
 import lombok.RequiredArgsConstructor;
@@ -26,8 +22,6 @@ public class ManualJournalService {
 
     private final LedgerService ledgerService;
     private final JournalEntryRepository journalEntryRepository;
-    private final FlatRepository flatRepository;
-    private final ResidentRepository residentRepository;
 
     @Transactional(readOnly = true)
     public List<JournalEntry> listJournals(UUID societyId) {
@@ -45,6 +39,11 @@ public class ManualJournalService {
         if (credit == null || !LedgerAccounts.ALL.contains(credit)) {
             throw new BadRequestException("Unknown credit account: " + credit);
         }
+        if (LedgerAccounts.NOT_IN_JOURNALS.contains(debit) || LedgerAccounts.NOT_IN_JOURNALS.contains(credit)) {
+            throw new BadRequestException("A manual journal cannot change what a flat owes or its credit, because the bill "
+                    + "would not change with it. To give up dues, write off the bill. Otherwise void the bill, waive its "
+                    + "late fee, add a special charge or record a refund.");
+        }
         if (debit.equals(credit)) {
             throw new BadRequestException("Debit and credit accounts must be different");
         }
@@ -60,23 +59,11 @@ public class ManualJournalService {
             throw new BadRequestException("Description must be at most " + MAX_DESCRIPTION_LENGTH + " characters");
         }
 
-        UUID societyId = request.getSocietyId();
-        boolean perFlat = LedgerAccounts.PER_FLAT.contains(debit) || LedgerAccounts.PER_FLAT.contains(credit);
-        UUID flatId = null;
-        String aptCode = "SOCIETY";
-        if (perFlat) {
-            if (request.getFlatId() == null) {
-                throw new BadRequestException("A flat is required for a journal touching " + String.join(" or ", LedgerAccounts.PER_FLAT));
-            }
-            Flat flat = flatRepository.findById(request.getFlatId())
-                    .filter(f -> societyId.equals(f.getSocietyId()))
-                    .orElseThrow(() -> new BadRequestException("Flat not found in this society"));
-            flatId = flat.getId();
-            aptCode = aptCodeFor(flatId);
-        } else if (request.getFlatId() != null) {
-            throw new BadRequestException("A flat applies only to journals touching " + String.join(" or ", LedgerAccounts.PER_FLAT));
+        if (request.getFlatId() != null) {
+            throw new BadRequestException("A manual journal is for the whole society and cannot name a flat");
         }
 
+        UUID societyId = request.getSocietyId();
         JournalEntry journal = new JournalEntry();
         journal.setSocietyId(societyId);
         journal.setEntryDate(AppTime.today());
@@ -88,16 +75,8 @@ public class ManualJournalService {
         journal.setCreatedBy(adminId);
         journal = journalEntryRepository.save(journal);
 
-        // Both legs carry the flat, so a society-side leg (BANK, MANUAL, ...) still traces back to it.
-        ledgerService.recordEntry(societyId, flatId, aptCode, debit, "DEBIT", amount, description, "JOURNAL", journal.getId(), adminId);
-        ledgerService.recordEntry(societyId, flatId, aptCode, credit, "CREDIT", amount, description, "JOURNAL", journal.getId(), adminId);
+        ledgerService.recordEntry(societyId, null, "SOCIETY", debit, "DEBIT", amount, description, "JOURNAL", journal.getId(), adminId);
+        ledgerService.recordEntry(societyId, null, "SOCIETY", credit, "CREDIT", amount, description, "JOURNAL", journal.getId(), adminId);
         return journal;
-    }
-
-    /** Same rule as bill generation: an active resident's aptCode, else any past resident's, else UNASSIGNED. */
-    private String aptCodeFor(UUID flatId) {
-        return residentRepository.findByFlatIdAndStatus(flatId, "ACTIVE").stream().map(Resident::getAptCode).findFirst()
-                .or(() -> residentRepository.findByFlatId(flatId).stream().map(Resident::getAptCode).findFirst())
-                .orElse("UNASSIGNED");
     }
 }

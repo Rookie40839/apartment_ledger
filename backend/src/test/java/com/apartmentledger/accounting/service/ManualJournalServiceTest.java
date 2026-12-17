@@ -9,21 +9,14 @@ import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
-import com.apartmentledger.accounting.dto.BalanceSheetResponse;
-import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
 import com.apartmentledger.accounting.dto.ManualJournalRequest;
 import com.apartmentledger.accounting.entity.JournalEntry;
 import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.JournalEntryRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
-import com.apartmentledger.auth.entity.Flat;
-import com.apartmentledger.auth.entity.Resident;
-import com.apartmentledger.auth.repository.FlatRepository;
-import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.exception.BadRequestException;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -42,34 +35,23 @@ class ManualJournalServiceTest {
 
     @Mock LedgerEntryRepository ledgerEntryRepository;
     @Mock JournalEntryRepository journalEntryRepository;
-    @Mock FlatRepository flatRepository;
-    @Mock ResidentRepository residentRepository;
 
     final List<LedgerEntry> ledger = new ArrayList<>();
     LedgerService ledgerService;
     ManualJournalService service;
     UUID societyId = UUID.randomUUID();
     UUID adminId = UUID.randomUUID();
-    Flat flat;
 
     @BeforeEach
     void setUp() {
         AdvanceServiceTest.FakeLedger.wire(ledgerEntryRepository, ledger);
         ledgerService = new LedgerService(ledgerEntryRepository);
-        service = new ManualJournalService(ledgerService, journalEntryRepository, flatRepository, residentRepository);
+        service = new ManualJournalService(ledgerService, journalEntryRepository);
         when(journalEntryRepository.save(any(JournalEntry.class))).thenAnswer(i -> {
             JournalEntry j = i.getArgument(0);
             j.setId(UUID.randomUUID());
             return j;
         });
-
-        flat = new Flat();
-        flat.setId(UUID.randomUUID());
-        flat.setSocietyId(societyId);
-        when(flatRepository.findById(flat.getId())).thenReturn(Optional.of(flat));
-        Resident resident = new Resident();
-        resident.setAptCode("A-101");
-        when(residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE")).thenReturn(List.of(resident));
     }
 
     private ManualJournalRequest request(String debit, String credit, Long amount, String description, UUID flatId) {
@@ -141,30 +123,20 @@ class ManualJournalServiceTest {
         assertEquals(2, ledger.size());
     }
 
-    @Test
-    void arOrAdvanceJournalWithoutAFlatIsRejected() {
-        rejected(request("ACCOUNTS_RECEIVABLE", "MANUAL", 100L, "x", null));
-        rejected(request("BANK", "RESIDENT_ADVANCE", 100L, "x", null));
+    /** W4: these belong to the bills; the hint names what to use instead. */
+    @ParameterizedTest
+    @ValueSource(strings = {"ACCOUNTS_RECEIVABLE", "RESIDENT_ADVANCE", "WRITE_OFF"})
+    void aJournalTouchingDuesOrCreditIsRejectedOnEitherSide(String account) {
+        rejected(request(account, "MANUAL", 100L, "x", UUID.randomUUID()));
+        rejected(request("BANK", account, 100L, "x", null));
+        String message = assertThrows(BadRequestException.class,
+                () -> service.recordManualJournal(request("MANUAL", account, 100L, "x", null), adminId)).getMessage();
+        assertTrue(message.contains("write off the bill"), message);
     }
 
     @Test
-    void flatFromAnotherSocietyIsRejected() {
-        Flat foreign = new Flat();
-        foreign.setId(UUID.randomUUID());
-        foreign.setSocietyId(UUID.randomUUID());
-        when(flatRepository.findById(foreign.getId())).thenReturn(Optional.of(foreign));
-
-        rejected(request("ACCOUNTS_RECEIVABLE", "MANUAL", 100L, "x", foreign.getId()));
-    }
-
-    @Test
-    void unknownFlatIsRejected() {
-        rejected(request("ACCOUNTS_RECEIVABLE", "MANUAL", 100L, "x", UUID.randomUUID()));
-    }
-
-    @Test
-    void flatOnASocietyOnlyJournalIsRejected() {
-        rejected(request("EXPENSE", "BANK", 100L, "x", flat.getId()));
+    void aJournalNamingAFlatIsRejected() {
+        rejected(request("EXPENSE", "BANK", 100L, "x", UUID.randomUUID()));
     }
 
     @Test
@@ -181,35 +153,6 @@ class ManualJournalServiceTest {
         assertEquals("Diesel", debit.getDescription());
         assertNull(debit.getFlatId());
         assertNull(credit.getFlatId());
-    }
-
-    @Test
-    void arJournalCarriesTheFlatAndAptCodeOnBothLegs() {
-        service.recordManualJournal(request("ACCOUNTS_RECEIVABLE", "MANUAL", 1_000_00L, "Repair recharge", flat.getId()), adminId);
-
-        assertEquals(2, ledger.size());
-        for (LedgerEntry e : ledger) {
-            assertEquals(flat.getId(), e.getFlatId());
-            assertEquals("A-101", e.getAptCode());
-            assertEquals("JOURNAL", e.getReferenceType());
-        }
-    }
-
-    @Test
-    void flatLedgerAndBalanceSheetAgreeAfterAnArJournal() {
-        // A bill first, so the flat already owes something.
-        ledgerService.recordEntry(societyId, flat.getId(), "A-101", "ACCOUNTS_RECEIVABLE", "DEBIT", 5_000_00L, "bill", "BILL", UUID.randomUUID(), adminId);
-        ledgerService.recordEntry(societyId, flat.getId(), "A-101", "MAINTENANCE_INCOME", "CREDIT", 5_000_00L, "bill", "BILL", UUID.randomUUID(), adminId);
-
-        service.recordManualJournal(request("ACCOUNTS_RECEIVABLE", "MANUAL", 1_200_00L, "Repair recharge", flat.getId()), adminId);
-
-        List<FlatLedgerEntryDto> flatLedger = ledgerService.getFlatLedger(societyId, flat.getId());
-        long flatOwes = flatLedger.get(flatLedger.size() - 1).runningBalancePaise();
-        BalanceSheetResponse sheet = ledgerService.getBalanceSheet(societyId);
-
-        assertEquals(6_200_00L, flatOwes);
-        assertEquals(flatOwes, sheet.assetsPaise().get("ACCOUNTS_RECEIVABLE"));
-        assertTrue(sheet.balanced());
     }
 
     @Test

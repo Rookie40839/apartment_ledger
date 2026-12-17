@@ -169,11 +169,13 @@ class CollectionRow {
     required this.flatCode,
     required this.collectedPaise,
     required this.paymentsCount,
+    this.fromCreditPaise = 0,
     this.lastPaymentDate,
   });
   final String flatId;
   final String flatCode;
-  final int collectedPaise;
+  final int collectedPaise; // money received, without credit spent on bills
+  final int fromCreditPaise;
   final int paymentsCount;
   final String? lastPaymentDate;
   factory CollectionRow.fromJson(Map<String, dynamic> j) => CollectionRow(
@@ -181,6 +183,7 @@ class CollectionRow {
         flatCode: jsonStr(j, 'flatCode'),
         collectedPaise: jsonInt(j, 'totalCollectedPaise'),
         paymentsCount: jsonInt(j, 'paymentsCount'),
+        fromCreditPaise: j['paidFromCreditPaise'] is num ? (j['paidFromCreditPaise'] as num).toInt() : 0,
         lastPaymentDate: jsonStrOrNull(j, 'lastPaymentDate'),
       );
 }
@@ -229,11 +232,10 @@ class BalanceSheet {
       );
 }
 
-/// Ledger accounts a manual journal may use. Matches the server's LedgerAccounts.ALL (le_account_type_check).
+/// Ledger accounts a manual journal may use. A flat's dues and credit change only with its bills, so the
+/// server refuses them (LedgerAccounts.NOT_IN_JOURNALS).
 const journalAccounts = <String, String>{
   'BANK': 'Bank',
-  'ACCOUNTS_RECEIVABLE': 'Accounts receivable (flat dues)',
-  'RESIDENT_ADVANCE': 'Resident advance (flat credit)',
   'MAINTENANCE_INCOME': 'Maintenance income',
   'LATE_FEE': 'Late fee income',
   'SPECIAL_CHARGE': 'Special charge income',
@@ -241,10 +243,13 @@ const journalAccounts = <String, String>{
   'MANUAL': 'Manual adjustment',
 };
 
-/// Accounts kept per flat: a journal touching one of them must name a flat.
-const perFlatAccounts = {'ACCOUNTS_RECEIVABLE', 'RESIDENT_ADVANCE'};
+/// Accounts older journals may show.
+const _oldJournalAccounts = {
+  'ACCOUNTS_RECEIVABLE': 'Accounts receivable (flat dues)',
+  'RESIDENT_ADVANCE': 'Resident advance (flat credit)',
+};
 
-String journalAccountLabel(String code) => journalAccounts[code] ?? code;
+String journalAccountLabel(String code) => journalAccounts[code] ?? _oldJournalAccounts[code] ?? code;
 
 class Journal {
   const Journal({
@@ -296,7 +301,6 @@ abstract class AccountingRepository {
     required String creditAccount,
     required int amountPaise,
     required String description,
-    String? flatId,
   });
   Future<List<ExpenseCategory>> categories();
   Future<List<LateFeeWaiver>> lateFeeWaivers();
@@ -383,14 +387,12 @@ class DioAccountingRepository implements AccountingRepository {
     required String creditAccount,
     required int amountPaise,
     required String description,
-    String? flatId,
   }) =>
       _run(() => _dio.post<void>('$_base/journal', data: {
             'debitAccountType': debitAccount,
             'creditAccountType': creditAccount,
             'amountPaise': amountPaise,
             'description': description,
-            if (flatId != null) 'flatId': flatId,
           }));
 
   @override

@@ -42,6 +42,10 @@ public class Bill {
     @Column(name = "amount_paid_paise", nullable = false)
     private Long amountPaidPaise = 0L;
 
+    /** Dues the committee gave up on (bill_write_offs). See {@link #outstandingPaise()}. */
+    @Column(name = "written_off_paise", nullable = false)
+    private Long writtenOffPaise = 0L;
+
     @Column(name = "status", nullable = false, length = 20)
     private String status = "PENDING"; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID
 
@@ -82,4 +86,9 @@ public class Bill {
 
     @Column(name = "created_at", nullable = false, updatable = false)
     private ZonedDateTime createdAt = ZonedDateTime.now();
+
+    /** What is still owed: total, less paid, less written off. The only place Java makes this sum. */
+    public long outstandingPaise() {
+        return totalPaise - amountPaidPaise - writtenOffPaise;
+    }
 }

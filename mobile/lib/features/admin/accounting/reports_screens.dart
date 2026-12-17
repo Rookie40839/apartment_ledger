@@ -13,6 +13,7 @@ import 'export_file.dart';
 
 /// Account codes arrive as e.g. SOCIETY_BANK; show them as "Society bank".
 String accountLabel(String code) {
+  if (code == 'WRITE_OFF') return 'Dues written off';
   final words = code.toLowerCase().split('_').where((w) => w.isNotEmpty).toList();
   if (words.isEmpty) return code;
   final text = words.join(' ');
@@ -296,7 +297,8 @@ class CollectionsScreen extends ConsumerWidget {
                       child: ListTile(
                         title: Text(c.flatCode),
                         subtitle: Text('${c.paymentsCount} ${c.paymentsCount == 1 ? 'payment' : 'payments'}'
-                            '${c.lastPaymentDate == null ? '' : ' · last ${dateLabel(c.lastPaymentDate)}'}'),
+                            '${c.lastPaymentDate == null ? '' : ' · last ${dateLabel(c.lastPaymentDate)}'}'
+                            '${c.fromCreditPaise == 0 ? '' : '\nPaid from credit ${formatPaise(c.fromCreditPaise)}'}'),
                         trailing: Text(formatPaise(c.collectedPaise), style: Theme.of(context).textTheme.titleMedium),
                         onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(
                             builder: (_) => FlatLedgerScreen(flatId: c.flatId, flatCode: c.flatCode))),

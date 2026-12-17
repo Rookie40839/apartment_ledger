@@ -9,7 +9,8 @@ import java.util.UUID;
 public class CollectionReportResponse {
     private UUID flatId;
     private String flatCode;
-    private Long totalCollectedPaise; // CONFIRMED payments only
+    private Long totalCollectedPaise; // money received: CONFIRMED payments, not paid from credit
+    private long paidFromCreditPaise; // credit spent on bills; it was counted above when it came in
     private Long flaggedPaise;        // FLAGGED payments awaiting review, not counted above
     private Integer paymentsCount;
     private LocalDate lastPaymentDate;

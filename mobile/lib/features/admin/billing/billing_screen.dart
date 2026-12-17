@@ -9,7 +9,7 @@ import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_repository.dart';
-import '../../resident/dues/dues_screen.dart' show dateTimeLabel, DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
+import '../../resident/dues/dues_screen.dart' show billSubtitle, dateTimeLabel, DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
 import '../../resident/dues/utr_payment.dart' show maxPaymentNote;
 import '../admin_dashboard_repository.dart';
 import 'billing_repository.dart';
@@ -21,6 +21,7 @@ import '../../../shared/filter_chips.dart';
 
 void _refreshAll(WidgetRef ref) {
   ref.invalidate(adminBillsProvider);
+  ref.invalidate(writeOffsProvider);
   ref.invalidate(adminPaymentsProvider);
   ref.invalidate(flaggedPaymentsProvider);
   ref.invalidate(submittedPaymentsProvider);
@@ -141,7 +142,7 @@ class _BillTile extends ConsumerWidget {
     return Card(
       child: ListTile(
         title: Text('${bill.aptCode ?? 'Flat'} · ${monthLabel(bill.billingMonth)}'),
-        subtitle: Text(bill.isPaid ? 'Paid in full' : 'Due ${dateLabel(bill.dueDate)}'),
+        subtitle: Text(billSubtitle(bill)),
         trailing: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           crossAxisAlignment: CrossAxisAlignment.end,
@@ -157,7 +158,8 @@ class _BillTile extends ConsumerWidget {
   }
 
   void _actions(BuildContext context, WidgetRef ref) {
-    final canVoid = canWrite && bill.status != 'VOID' && bill.status != 'CANCELLED' && !bill.isPaid;
+    final canVoid = canWrite && bill.status != 'VOID' && bill.status != 'CANCELLED' && !bill.isPaid && bill.writtenOffPaise == 0;
+    final canWriteOff = ref.read(sessionProvider).valueOrNull?.role.canWriteOff ?? false;
     final canWaive = canVoid && bill.lateFeePaise > 0;
     showModalBottomSheet<void>(
       context: context,
@@ -168,6 +170,7 @@ class _BillTile extends ConsumerWidget {
             subtitle: Text('Total ${formatPaise(bill.totalPaise)} · paid ${formatPaise(bill.amountPaidPaise)}'
                 '${bill.lateFeePaise > 0 ? ' · late fee ${formatPaise(bill.lateFeePaise)}' : ''}'),
           ),
+          if (bill.writtenOffPaise > 0) _WrittenOff(bill),
           if (canWrite && bill.isPayable)
             ListTile(
               leading: const Icon(Icons.payments_outlined),
@@ -175,6 +178,25 @@ class _BillTile extends ConsumerWidget {
               onTap: () {
                 Navigator.pop(ctx);
                 Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => RecordPaymentScreen(bill: bill)));
+              },
+            ),
+          if (canWriteOff && bill.isPayable)
+            ListTile(
+              leading: const Icon(Icons.remove_circle_outline),
+              title: const Text('Write off'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _writeOff(context, ref);
+              },
+            ),
+          if (canWriteOff && bill.writtenOffPaise > 0)
+            ListTile(
+              leading: const Icon(Icons.undo),
+              title: const Text('Undo write-off'),
+              onTap: () {
+                Navigator.pop(ctx);
+                _withReason(context, ref, 'Undo the write-off?', 'Undo',
+                    (r) => ref.read(billingRepositoryProvider).reverseWriteOff(bill.id, r));
               },
             ),
           if (canWaive)
@@ -200,6 +222,32 @@ class _BillTile extends ConsumerWidget {
     );
   }
 
+  Future<void> _writeOff(BuildContext context, WidgetRef ref) async {
+    final due = bill.outstandingPaise;
+    final v = await promptFields(
+      context,
+      title: 'Write off dues',
+      labels: ['Amount (₹), up to ${formatPaise(due)}', 'Reason (required)'],
+      maxLines: const [1, 3],
+      initial: ['${due ~/ 100}.${(due % 100).toString().padLeft(2, '0')}'],
+      confirm: 'Write off',
+    );
+    if (v == null || !context.mounted) return;
+    final paise = parseRupeesToPaise(v[0]);
+    final error = paise == null || paise <= 0 || paise > due
+        ? 'Enter an amount up to ${formatPaise(due)}.'
+        : v[1].isEmpty
+            ? 'A reason is required.'
+            : null;
+    if (error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(error)));
+      return;
+    }
+    if (await runWithToast(context, () => ref.read(billingRepositoryProvider).writeOff(bill.id, paise!, v[1]))) {
+      _refreshAll(ref);
+    }
+  }
+
   Future<void> _withReason(
       BuildContext context, WidgetRef ref, String title, String confirm, Future<void> Function(String) action) async {
     final v = await promptFields(context, title: title, labels: const ['Reason (required)'], confirm: confirm);
@@ -210,6 +258,24 @@ class _BillTile extends ConsumerWidget {
     }
     final ok = await runWithToast(context, () => action(v[0]));
     if (ok) _refreshAll(ref);
+  }
+}
+
+/// W4: what was written off this bill, by whom and why.
+class _WrittenOff extends ConsumerWidget {
+  const _WrittenOff(this.bill);
+  final Bill bill;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final rows = ref.watch(writeOffsProvider).valueOrNull ?? const <BillWriteOff>[];
+    return ListTile(
+      title: Text('Written off ${formatPaise(bill.writtenOffPaise)}'),
+      subtitle: Text([
+        for (final w in rows)
+          if (w.billId == bill.id && !w.reversed) '${formatPaise(w.amountPaise)} by ${w.by ?? 'unknown'}: ${w.reason}',
+      ].join('\n')),
+    );
   }
 }
 

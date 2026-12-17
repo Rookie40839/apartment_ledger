@@ -143,7 +143,7 @@ public class ReportService {
         List<Bill> overdueBills = billRepository.findBySocietyIdAndStatusIn(
                 societyId, List.of("PENDING", "PARTIALLY_PAID", "OVERDUE")).stream()
                 .filter(b -> b.getDueDate() != null && b.getDueDate().isBefore(today))
-                .filter(b -> b.getTotalPaise() - b.getAmountPaidPaise() > 0)
+                .filter(b -> b.outstandingPaise() > 0)
                 .toList();
 
         return overdueBills.stream()
@@ -154,7 +154,7 @@ public class ReportService {
                     List<Bill> flatBills = entry.getValue();
                     
                     String flatCode = flatBills.isEmpty() ? "UNKNOWN" : flatBills.get(0).getAptCode();
-                    long totalDue = flatBills.stream().mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise()).sum();
+                    long totalDue = flatBills.stream().mapToLong(b -> b.outstandingPaise()).sum();
                     
                     DefaulterReportResponse response = new DefaulterReportResponse();
                     response.setFlatId(flatId);
@@ -172,7 +172,8 @@ public class ReportService {
     }
 
     public List<CollectionReportResponse> getCollectionReport(UUID societyId) {
-        // Collected = CONFIRMED only. FLAGGED (possible duplicates) are shown separately so the
+        // Collected = CONFIRMED money received. Credit spent on a bill (ADVANCE) was counted when it came in,
+        // so it has its own column. FLAGGED (possible duplicates) are shown separately so the
         // committee can review them; PENDING/FAILED are ignored.
         List<Payment> allPayments = paymentRepository.findBySocietyIdOrderByPaymentDateDesc(societyId).stream()
                 .filter(p -> "CONFIRMED".equals(p.getStatus()) || "FLAGGED".equals(p.getStatus()))
@@ -187,7 +188,7 @@ public class ReportService {
                     List<Payment> flaggedPayments = entry.getValue().stream()
                             .filter(p -> "FLAGGED".equals(p.getStatus())).toList();
                     List<Payment> flatPayments = entry.getValue().stream()
-                            .filter(p -> "CONFIRMED".equals(p.getStatus())).toList();
+                            .filter(p -> "CONFIRMED".equals(p.getStatus()) && !"ADVANCE".equals(p.getPaymentMethod())).toList();
                     
                     String flatCode = entry.getValue().get(0).getAptCode();
                     long totalCollected = flatPayments.stream().mapToLong(Payment::getAmountPaise).sum();
@@ -196,6 +197,9 @@ public class ReportService {
                     response.setFlatId(flatId);
                     response.setFlatCode(flatCode);
                     response.setTotalCollectedPaise(totalCollected);
+                    response.setPaidFromCreditPaise(entry.getValue().stream()
+                            .filter(p -> "CONFIRMED".equals(p.getStatus()) && "ADVANCE".equals(p.getPaymentMethod()))
+                            .mapToLong(Payment::getAmountPaise).sum());
                     response.setPaymentsCount(flatPayments.size());
                     response.setEnteredBy(labels(entry.getValue(), trail::enteredBy));
                     response.setConfirmedBy(labels(entry.getValue(), trail::confirmedBy));

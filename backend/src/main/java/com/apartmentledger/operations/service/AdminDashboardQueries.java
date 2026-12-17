@@ -22,8 +22,8 @@ public class AdminDashboardQueries {
 
     private final NamedParameterJdbcTemplate jdbc;
 
-    private static final String OUTSTANDING = "(b.total_paise - b.amount_paid_paise)";
-    private static final String UNPAID = "b.status <> 'VOID' AND b.total_paise > b.amount_paid_paise";
+    private static final String OUTSTANDING = "(b.total_paise - b.amount_paid_paise - b.written_off_paise)";
+    private static final String UNPAID = "b.status <> 'VOID' AND b.total_paise > b.amount_paid_paise + b.written_off_paise";
 
     public void fill(AdminDashboardResponse res, UUID societyId, LocalDate today) {
         LocalDate month = today.withDayOfMonth(1);
@@ -35,9 +35,10 @@ public class AdminDashboardQueries {
                 .addValue("lastMonth", month.minusMonths(1))
                 .addValue("trendStart", month.minusMonths(5));
 
-        // Collection hero: this month's bills (all types), billed against paid.
+        // Collection hero: this month's bills (all types), billed against paid. LEAST here and in the trend:
+        // before W4 a bill whose late fee was waived after payment kept more paid than owed.
         Map<String, Object> hero = jdbc.queryForMap("""
-                SELECT COALESCE(SUM(b.total_paise), 0) AS billed, COALESCE(SUM(b.amount_paid_paise), 0) AS collected
+                SELECT COALESCE(SUM(b.total_paise), 0) AS billed, COALESCE(SUM(LEAST(b.amount_paid_paise, b.total_paise)), 0) AS collected
                 FROM bills b WHERE b.society_id = :s AND b.status <> 'VOID' AND b.billing_month = :month
                 """, p);
         res.setMonthBilledPaise(num(hero.get("billed")));
@@ -51,7 +52,7 @@ public class AdminDashboardQueries {
         Map<LocalDate, long[]> byMonth = new java.util.TreeMap<>();
         for (int i = 5; i >= 0; i--) byMonth.put(month.minusMonths(i), new long[] {0, 0});
         jdbc.query("""
-                SELECT b.billing_month AS m, SUM(b.total_paise) AS expected, SUM(b.amount_paid_paise) AS collected
+                SELECT b.billing_month AS m, SUM(b.total_paise) AS expected, SUM(LEAST(b.amount_paid_paise, b.total_paise)) AS collected
                 FROM bills b WHERE b.society_id = :s AND b.status <> 'VOID'
                   AND b.billing_month >= :trendStart AND b.billing_month < :nextMonth
                 GROUP BY b.billing_month

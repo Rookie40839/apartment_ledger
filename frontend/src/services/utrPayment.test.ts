@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  billsToPay, billSubmission, checkUtrForm, earliestDateFor, earliestPaymentDate, isPaid, isPayable, normalizeUtr, paiseToInput, todayInIndia, type UtrForm,
+  billsToPay, billSubmission, checkUtrForm, earliestDateFor, earliestPaymentDate, isPaid, isPayable, normalizeUtr, outstandingPaise, paiseToInput, todayInIndia, type UtrForm,
 } from './utrPayment.ts';
 
 const today = '2026-05-20';
@@ -90,4 +90,7 @@ test('paid and payable bills', () => {
   assert.equal(isPaid(b('VOID', 1000)), false);
   assert.equal(isPayable(b('OVERDUE', 400)), true);
   for (const s of ['PAID', 'VOID', 'CANCELLED']) assert.equal(isPayable(b(s, 0)), false, s);
+  assert.equal(outstandingPaise({ ...b('OVERDUE', 400), writtenOffPaise: 250 }), 350);
+  assert.equal(isPayable({ ...b('WRITTEN_OFF', 400), writtenOffPaise: 600 }), false);
+  assert.equal(isPaid({ ...b('WRITTEN_OFF', 400), writtenOffPaise: 600 }), false);
 });

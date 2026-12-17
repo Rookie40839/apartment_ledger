@@ -17,6 +17,7 @@ class Bill {
     required this.totalPaise,
     required this.amountPaidPaise,
     required this.status,
+    this.writtenOffPaise = 0,
     this.dueDate,
     this.description,
     this.aptCode,
@@ -28,12 +29,13 @@ class Bill {
   final int lateFeePaise;
   final int totalPaise;
   final int amountPaidPaise;
-  final String status; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID
+  final int writtenOffPaise; // dues the committee gave up on; no longer owed
+  final String status; // PENDING, PAID, PARTIALLY_PAID, OVERDUE, VOID, WRITTEN_OFF
   final String? dueDate;
   final String? description;
   final String? aptCode; // flat code, set on admin lists
 
-  int get outstandingPaise => totalPaise - amountPaidPaise;
+  int get outstandingPaise => totalPaise - amountPaidPaise - writtenOffPaise;
   bool get isPaid => status == 'PAID' || (status != 'VOID' && totalPaise > 0 && amountPaidPaise >= totalPaise);
   bool get isPayable => !isPaid && status != 'VOID' && status != 'CANCELLED' && outstandingPaise > 0;
 
@@ -44,6 +46,7 @@ class Bill {
         lateFeePaise: j['lateFeePaise'] is num ? (j['lateFeePaise'] as num).toInt() : 0,
         totalPaise: jsonInt(j, 'totalPaise'),
         amountPaidPaise: j['amountPaidPaise'] is num ? (j['amountPaidPaise'] as num).toInt() : 0,
+        writtenOffPaise: j['writtenOffPaise'] is num ? (j['writtenOffPaise'] as num).toInt() : 0,
         status: jsonStr(j, 'status'),
         dueDate: jsonStrOrNull(j, 'dueDate'),
         description: jsonStrOrNull(j, 'description'),

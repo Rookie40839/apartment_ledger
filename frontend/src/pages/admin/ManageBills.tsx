@@ -1,15 +1,33 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../../components/ui/Button';
-import { ReasonDialog } from '../../components/ui/Kit';
+import { Field, ReasonDialog } from '../../components/ui/Kit';
+import { inputCls } from '../../components/ui/styles';
 import { useAuth } from '../../contexts/AuthContext';
-import { orThrowMessage } from '../../hooks/useLoad';
+import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
-import { canWriteAccounts } from '../../services/permissions';
+import type { components } from '../../api/types';
+import { rupees } from '../../services/dues';
+import { toPaise } from '../../services/money';
+import { canWriteAccounts, canWriteOff } from '../../services/permissions';
+import { isPayable, outstandingPaise, paiseToInput } from '../../services/utrPayment';
+
+type WriteOff = components['schemas']['BillWriteOffDto'];
+type Kind = 'void' | 'waive' | 'writeOff' | 'reverse';
+
+const ACTIONS: Record<Kind, { title: string; button: string; path: string; done: string; danger?: boolean }> = {
+  void: { title: 'Void bill for', button: 'Void bill', path: 'void', done: 'Bill voided.', danger: true },
+  waive: { title: 'Waive late fee for', button: 'Waive late fee', path: 'waive-late-fee', done: 'Late fee waived.' },
+  writeOff: { title: 'Write off dues of', button: 'Write off', path: 'write-off', done: 'Dues written off.', danger: true },
+  reverse: { title: 'Undo the write-off for', button: 'Undo write-off', path: 'write-off/reverse', done: 'Write-off undone. The bill is due again.' },
+};
 
 export const ManageBills: React.FC = () => {
   const { societyId, role } = useAuth();
   const write = canWriteAccounts(role);
-  const [action, setAction] = useState<{ kind: 'void' | 'waive'; bill: any } | null>(null);
+  const [action, setAction] = useState<{ kind: Kind; bill: any } | null>(null);
+  const [amount, setAmount] = useState('');
+  const writeOff = canWriteOff(role);
+  const writeOffs = useLoad(async () => (await api.get<WriteOff[]>('/admin/accounting/write-offs')).data);
   const [notice, setNotice] = useState('');
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -52,18 +70,39 @@ export const ManageBills: React.FC = () => {
         )}
         <ReasonDialog
           open={!!action}
-          title={action?.kind === 'void' ? `Void bill for ${action?.bill.aptCode}` : `Waive late fee for ${action?.bill.aptCode}`}
-          confirmText={action?.kind === 'void' ? 'Void bill' : 'Waive late fee'}
-          danger={action?.kind === 'void'}
+          title={action ? `${ACTIONS[action.kind].title} ${action.bill.aptCode}` : ''}
+          confirmText={action ? ACTIONS[action.kind].button : ''}
+          danger={!!action && ACTIONS[action.kind].danger}
           onClose={() => setAction(null)}
           onConfirm={async (reason) => {
-            const id = action!.bill.id;
-            const path = action!.kind === 'void' ? 'void' : 'waive-late-fee';
-            await orThrowMessage(api.post(`/admin/accounting/bills/${id}/${path}`, null, { params: { reason } }));
-            setNotice(action!.kind === 'void' ? 'Bill voided.' : 'Late fee waived.');
-            await fetchBills();
+            const { kind, bill } = action!;
+            const url = `/admin/accounting/bills/${bill.id}/${ACTIONS[kind].path}`;
+            if (kind === 'writeOff') {
+              const amountPaise = toPaise(amount);
+              if (!amountPaise || amountPaise > outstandingPaise(bill)) {
+                throw new Error(`Enter an amount up to ${rupees(outstandingPaise(bill))}.`);
+              }
+              await orThrowMessage(api.post(url, { amountPaise, reason }));
+            } else if (kind === 'reverse') {
+              await orThrowMessage(api.post(url, { reason }));
+            } else {
+              await orThrowMessage(api.post(url, null, { params: { reason } }));
+            }
+            setNotice(ACTIONS[kind].done);
+            await Promise.all([fetchBills(), writeOffs.reload()]);
           }}
-        />
+        >
+          {action?.kind === 'writeOff' && (
+            <>
+              <p className="text-sm text-[var(--color-neutral-600)]">
+                The flat no longer owes this amount, and it counts as an expense of the society. Residents see the amount, not the reason.
+              </p>
+              <Field label="Amount (₹)" hint={`The bill still owes ${rupees(outstandingPaise(action.bill))}`}>
+                <input className={inputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+              </Field>
+            </>
+          )}
+        </ReasonDialog>
 
         {loading ? (
           <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
@@ -93,17 +132,35 @@ export const ManageBills: React.FC = () => {
                       <span className={`px-2 py-1 text-xs font-medium rounded-full ${
                         bill.status === 'PAID' ? 'bg-green-100 text-green-700' :
                         bill.status === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
+                        bill.status === 'WRITTEN_OFF' ? 'bg-gray-100 text-gray-700' :
                         'bg-red-100 text-red-700'
                       }`}>
-                        {bill.status}
+                        {bill.status.replace('_', ' ')}
                       </span>
+                      {(bill.writtenOffPaise ?? 0) > 0 && (
+                        <div className="mt-1 text-xs text-[var(--color-neutral-600)]">
+                          <p>Written off {rupees(bill.writtenOffPaise)}</p>
+                          {(writeOffs.data ?? []).filter((w) => w.billId === bill.id && !w.reversedAt).map((w) => (
+                            <p key={w.id}>{rupees(w.amountPaise)} by {w.writtenOffBy}: {w.reason}</p>
+                          ))}
+                        </div>
+                      )}
                     </td>
                     {write && (
                       <td className="py-3 text-right whitespace-nowrap space-x-2">
-                        {(bill.lateFeePaise ?? 0) > 0 && bill.status !== 'VOID' && (
+                        {writeOff && isPayable(bill) && (
+                          <Button size="sm" variant="secondary" onClick={() => {
+                            setAmount(paiseToInput(outstandingPaise(bill)));
+                            setAction({ kind: 'writeOff', bill });
+                          }}>Write off</Button>
+                        )}
+                        {writeOff && (bill.writtenOffPaise ?? 0) > 0 && (
+                          <Button size="sm" variant="secondary" onClick={() => setAction({ kind: 'reverse', bill })}>Undo write-off</Button>
+                        )}
+                        {(bill.lateFeePaise ?? 0) > 0 && bill.status !== 'VOID' && !bill.writtenOffPaise && (
                           <Button size="sm" variant="secondary" onClick={() => setAction({ kind: 'waive', bill })}>Waive late fee</Button>
                         )}
-                        {bill.status !== 'VOID' && bill.status !== 'PAID' && (
+                        {bill.status !== 'VOID' && bill.status !== 'PAID' && !bill.writtenOffPaise && (
                           <Button size="sm" variant="danger" onClick={() => setAction({ kind: 'void', bill })}>Void</Button>
                         )}
                       </td>

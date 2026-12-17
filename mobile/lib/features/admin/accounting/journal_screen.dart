@@ -5,7 +5,6 @@ import '../../../core/api_error.dart';
 import '../../../core/money.dart';
 import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
-import '../people/people_repository.dart';
 import 'accounting_repository.dart';
 import 'expense_forms.dart' show checkAmount;
 
@@ -70,11 +69,8 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
   final _description = TextEditingController();
   String? _debit;
   String? _credit;
-  String? _flatId;
   bool _busy = false;
   String? _error;
-
-  bool get _needsFlat => perFlatAccounts.contains(_debit) || perFlatAccounts.contains(_credit);
 
   @override
   void dispose() {
@@ -88,13 +84,12 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
     if (_debit == null || _credit == null) return 'Choose both a debit and a credit account.';
     if (_debit == _credit) return 'Debit and credit accounts must be different.';
     if (amount.error != null) return amount.error;
-    if (_needsFlat && _flatId == null) return 'Choose the flat this entry is for.';
     if (description.isEmpty) return 'Enter a description.';
     if (description.length > maxJournalDescription) return 'The description must be at most $maxJournalDescription characters.';
     return null;
   }
 
-  Future<bool> _confirm(int paise, String? flatLabel) async {
+  Future<bool> _confirm(int paise) async {
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
@@ -103,7 +98,6 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
           Text('Debit  ${journalAccountLabel(_debit!)}  ${formatPaise(paise)}'),
           const SizedBox(height: 4),
           Text('Credit  ${journalAccountLabel(_credit!)}  ${formatPaise(paise)}'),
-          if (flatLabel != null) ...[const SizedBox(height: 8), Text('Flat  $flatLabel')],
           const SizedBox(height: 8),
           const Text('Journal entries cannot be edited or deleted.'),
         ]),
@@ -116,7 +110,7 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
     return ok == true;
   }
 
-  Future<void> _save(List<Flat> flats) async {
+  Future<void> _save() async {
     if (_busy) return;
     final amount = checkAmount(_amount.text);
     final description = _description.text.trim();
@@ -125,9 +119,7 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
       setState(() => _error = error);
       return;
     }
-    final flatId = _needsFlat ? _flatId : null;
-    final flatLabel = flatId == null ? null : flats.firstWhere((f) => f.id == flatId).label;
-    if (!await _confirm(amount.paise!, flatLabel)) return;
+    if (!await _confirm(amount.paise!)) return;
 
     setState(() {
       _busy = true;
@@ -139,7 +131,6 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
             creditAccount: _credit!,
             amountPaise: amount.paise!,
             description: description,
-            flatId: flatId,
           );
       ref.invalidate(journalsProvider);
       if (!mounted) return;
@@ -170,10 +161,12 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final flats = _needsFlat ? ref.watch(flatsProvider) : null;
     return Scaffold(
       appBar: AppBar(title: const Text('New journal entry')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
+        const Text('To change what a flat owes, use its bill: write it off, void it, waive the late fee or add a '
+            'special charge.'),
+        const SizedBox(height: 12),
         _accountField('Debit account', _debit, (v) => setState(() => _debit = v)),
         const SizedBox(height: 12),
         _accountField('Credit account', _credit, (v) => setState(() => _credit = v)),
@@ -183,26 +176,6 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
           decoration: const InputDecoration(labelText: 'Amount (₹)'),
         ),
-        if (flats != null) ...[
-          const SizedBox(height: 12),
-          AsyncBodyInline<List<Flat>>(
-            value: flats,
-            onRetry: () => ref.invalidate(flatsProvider),
-            data: (list) => InputDecorator(
-              decoration: const InputDecoration(labelText: 'Flat'),
-              child: DropdownButtonHideUnderline(
-                child: DropdownButton<String>(
-                  key: const ValueKey('Flat'),
-                  isExpanded: true,
-                  value: _flatId,
-                  hint: const Text('Choose'),
-                  items: [for (final f in list) DropdownMenuItem(value: f.id, child: Text(f.label))],
-                  onChanged: _busy ? null : (v) => setState(() => _flatId = v),
-                ),
-              ),
-            ),
-          ),
-        ],
         const SizedBox(height: 12),
         TextField(
           controller: _description,
@@ -218,7 +191,7 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
             child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
           ),
         FilledButton(
-          onPressed: _busy ? null : () => _save(flats?.valueOrNull ?? const []),
+          onPressed: _busy ? null : _save,
           child: _busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
               : const Text('Review and post'),

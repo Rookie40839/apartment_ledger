@@ -61,11 +61,12 @@ public class RazorpayOrderController {
 
         if ("VOID".equals(bill.getStatus())
                 || "CANCELLED".equals(bill.getStatus())
+                || "WRITTEN_OFF".equals(bill.getStatus())
                 || "PAID".equals(bill.getStatus())) {
             throw new BadRequestException("Bill is not payable (status: " + bill.getStatus() + ")");
         }
 
-        long amountPaise = bill.getTotalPaise() - bill.getAmountPaidPaise();
+        long amountPaise = bill.outstandingPaise();
         if (amountPaise <= 0) {
             throw new BadRequestException("Bill is already paid");
         }

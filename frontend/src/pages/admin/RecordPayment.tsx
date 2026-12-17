@@ -5,6 +5,7 @@ import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
+import { outstandingPaise } from '../../services/utrPayment';
 
 export const RecordPayment: React.FC = () => {
   const { societyId } = useAuth();
@@ -143,7 +144,7 @@ export const RecordPayment: React.FC = () => {
                       setSelectedBillId(e.target.value);
                       const bill = residentBills.find(b => b.id === e.target.value);
                       if (bill) {
-                        const duePaise = bill.totalPaise - bill.amountPaidPaise;
+                        const duePaise = outstandingPaise(bill);
                         setFormData({ ...formData, amount: (duePaise / 100).toFixed(2) });
                       }
                     }}
@@ -151,7 +152,7 @@ export const RecordPayment: React.FC = () => {
                   >
                     <option value="">Select a Bill</option>
                     {residentBills.map(bill => {
-                      const due = ((bill.totalPaise - bill.amountPaidPaise) / 100).toFixed(2);
+                      const due = (outstandingPaise(bill) / 100).toFixed(2);
                       const month = new Date(bill.billingMonth).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
                       return (
                         <option key={bill.id} value={bill.id}>

@@ -105,7 +105,7 @@ public class AccountingScheduler {
     private void processOverdueBill(UUID billId, BillingConfig config, LocalDate today) {
         Bill bill = billRepository.findByIdForUpdate(billId).orElse(null);
         if (bill == null || !UNPAID.contains(bill.getStatus()) || !isPastDue(bill, today)
-                || bill.getTotalPaise() <= bill.getAmountPaidPaise()) {
+                || bill.outstandingPaise() <= 0) {
             return;
         }
         if (!"OVERDUE".equals(bill.getStatus())) {

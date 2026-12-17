@@ -43,7 +43,7 @@ public class DashboardService {
         long totalOverduePaise = billRepository.findBySocietyId(societyId).stream()
                 .filter(b -> (!"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus())))
                 .filter(b -> b.getDueDate().isBefore(com.apartmentledger.common.AppTime.today()))
-                .mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise())
+                .mapToLong(b -> b.outstandingPaise())
                 .sum();
         res.setTotalOverdueAmount(totalOverduePaise);
         
@@ -66,7 +66,7 @@ public class DashboardService {
                 .filter(b -> societyId.equals(b.getSocietyId()))
                 .filter(b -> !"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus()))
                 .toList();
-        res.setTotalUnpaidAmount(unpaid.stream().mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise()).sum());
+        res.setTotalUnpaidAmount(unpaid.stream().mapToLong(b -> b.outstandingPaise()).sum());
 
         // DS3: overdue detail, the same rule as the admin dashboard.
         java.time.LocalDate today = com.apartmentledger.common.AppTime.today();
@@ -75,11 +75,11 @@ public class DashboardService {
                 .sorted(java.util.Comparator.comparing(com.apartmentledger.accounting.entity.Bill::getDueDate))
                 .toList();
         res.setOverdueBillCount(overdue.size());
-        res.setOverdueAmountPaise(overdue.stream().mapToLong(b -> b.getTotalPaise() - b.getAmountPaidPaise()).sum());
+        res.setOverdueAmountPaise(overdue.stream().mapToLong(b -> b.outstandingPaise()).sum());
         if (!overdue.isEmpty()) {
             var b = overdue.get(0);
             res.setOldestOverdueBill(new ResidentDashboardResponse.OverdueBill(b.getId(), b.getBillingMonth(), b.getDueDate(),
-                    b.getTotalPaise() - b.getAmountPaidPaise(),
+                    b.outstandingPaise(),
                     java.time.temporal.ChronoUnit.DAYS.between(b.getDueDate(), today), b.getBillType()));
         }
 

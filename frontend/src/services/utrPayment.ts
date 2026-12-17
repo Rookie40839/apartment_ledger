@@ -13,9 +13,11 @@ export interface BillLike {
   status: string;
   totalPaise: number;
   amountPaidPaise?: number | null;
+  /** Dues the committee gave up on; no longer owed. */
+  writtenOffPaise?: number | null;
 }
 
-export const outstandingPaise = (b: BillLike): number => b.totalPaise - (b.amountPaidPaise ?? 0);
+export const outstandingPaise = (b: BillLike): number => b.totalPaise - (b.amountPaidPaise ?? 0) - (b.writtenOffPaise ?? 0);
 
 export const isPaid = (b: BillLike): boolean =>
   b.status === 'PAID' || (b.status !== 'VOID' && b.totalPaise > 0 && (b.amountPaidPaise ?? 0) >= b.totalPaise);

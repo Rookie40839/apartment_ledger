@@ -33,6 +33,9 @@ enum AppRole {
   /// refuses accountants and auditors, so the app does not offer them.
   bool get canManageCommunity => this == AppRole.admin || this == AppRole.superAdmin;
 
+  /// Matches `POST /bills/{id}/write-off` and its reverse (W4): SUPER_ADMIN and ADMIN only.
+  bool get canWriteOff => this == AppRole.admin || this == AppRole.superAdmin;
+
   /// Matches `/admin/approvals` (FT5): SUPER_ADMIN and ADMIN only.
   bool get canApproveRegistrations => this == AppRole.admin || this == AppRole.superAdmin;
 

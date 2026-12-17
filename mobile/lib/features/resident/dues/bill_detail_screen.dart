@@ -86,6 +86,7 @@ class _Detail extends ConsumerWidget {
             if (bill.lateFeePaise > 0) _Row('Late fee', AmountText(bill.lateFeePaise, fontSize: 14)),
             _Row('Total', AmountText(bill.totalPaise, fontSize: 14, fontWeight: FontWeight.w700)),
             _Row('Paid so far', AmountText(bill.amountPaidPaise, fontSize: 14)),
+            if (bill.writtenOffPaise > 0) _Row('Written off', AmountText(bill.writtenOffPaise, fontSize: 14)),
             const Divider(),
             _Row('Total payable',
                 AmountText(bill.isPaid ? 0 : bill.outstandingPaise, fontSize: 20, fontWeight: FontWeight.w700)),

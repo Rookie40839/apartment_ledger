@@ -205,6 +205,7 @@ public class BillingService {
 
     @Transactional
     public void voidBill(UUID societyId, UUID billId, String voidReason, UUID adminId) {
+        advanceService.lockWithOpenBills(billId); // credit this leaves pays the flat's other bills
         Bill bill = lockBill(billId);
         
         if (!bill.getSocietyId().equals(societyId)) {
@@ -217,6 +218,7 @@ public class BillingService {
         if ("PAID".equals(bill.getStatus())) {
             throw new BadRequestException("Cannot void a paid bill. Create a reversal journal entry instead.");
         }
+        refuseIfWrittenOff(bill);
         refuseWhileWaiting(bill);
 
         bill.setStatus("VOID");
@@ -294,11 +296,13 @@ public class BillingService {
                     "Payments on voided bill held as credit. Reason: " + voidReason,
                     adminId
             );
+            advanceService.applyToOpenBills(bill.getSocietyId(), bill.getFlatId(), adminId);
         }
     }
 
     @Transactional
     public void waiveLateFee(UUID societyId, UUID billId, String waiveReason, UUID adminId) {
+        advanceService.lockWithOpenBills(billId); // credit this leaves pays the flat's other bills
         Bill bill = lockBill(billId);
         
         if (!bill.getSocietyId().equals(societyId)) {
@@ -312,6 +316,7 @@ public class BillingService {
         if ("VOID".equals(bill.getStatus())) {
             throw new BadRequestException("Cannot waive late fee for a voided bill");
         }
+        refuseIfWrittenOff(bill);
         refuseWhileWaiting(bill);
 
         long oldLateFee = bill.getLateFeePaise();
@@ -322,9 +327,13 @@ public class BillingService {
         bill.setTotalPaise(bill.getBaseAmountPaise()); // Recalculate
         
         // Paid more than the reduced total (e.g. the bill was PAID including the fee): the
-        // difference becomes credit for the flat.
+        // difference becomes credit for the flat, and the bill keeps only what it needed. The payments
+        // rows keep the history.
         long overpaid = bill.getAmountPaidPaise() - bill.getTotalPaise();
-        if (bill.getAmountPaidPaise() >= bill.getTotalPaise()) {
+        if (overpaid > 0) {
+            bill.setAmountPaidPaise(bill.getTotalPaise());
+        }
+        if (bill.outstandingPaise() <= 0) {
             bill.setStatus("PAID");
         } else if (bill.getAmountPaidPaise() > 0) {
             bill.setStatus("PARTIALLY_PAID");
@@ -380,12 +389,19 @@ public class BillingService {
                     "Late fee waived after payment; overpayment held as credit. Reason: " + waiveReason,
                     adminId
             );
+            advanceService.applyToOpenBills(bill.getSocietyId(), bill.getFlatId(), adminId);
         }
     }
 
     private Bill lockBill(UUID billId) {
         return billRepository.findByIdForUpdate(billId)
                 .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+    }
+
+    private static void refuseIfWrittenOff(Bill bill) {
+        if (bill.getWrittenOffPaise() > 0) {
+            throw new BadRequestException("Part or all of this bill is written off. Reverse the write-off first.");
+        }
     }
 
     /** Changing the bill now could leave a payment that really arrived with nothing to pay. */

@@ -78,6 +78,7 @@ export const BillDetail: React.FC = () => {
             {!!bill.lateFeePaise && <Row label="Late fee" value={rupees(bill.lateFeePaise)} />}
             <Row label="Total" value={rupees(bill.totalPaise)} />
             <Row label="Paid so far" value={rupees(bill.amountPaidPaise)} />
+            {!!bill.writtenOffPaise && <Row label="Written off" value={rupees(bill.writtenOffPaise)} />}
             <Row label="Outstanding" value={rupees(Math.max(0, outstandingPaise(bill)))} strong />
             <Row label="Due date" value={bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-IN') : '-'} />
           </div>
