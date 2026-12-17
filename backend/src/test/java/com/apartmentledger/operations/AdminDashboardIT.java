@@ -113,6 +113,9 @@ class AdminDashboardIT extends PostgresRedisIT {
         expense(t, c3, today, 150000, false);
         expense(t, c1, today, 99999, true);                   // deleted
         expense(t, c1, m.minusMonths(1), 120000, false);      // last month
+        expense(t, c1, m.minusDays(1), 3000, false);          // last day of last month
+        expense(t, c3, m.minusMonths(5), 70000, false);       // the oldest month shown
+        expense(t, c3, m.minusMonths(5).minusDays(1), 88888, false); // a day too old
 
         UUID cc = asSystem(() -> {
             UUID id = UUID.randomUUID();
@@ -155,7 +158,14 @@ class AdminDashboardIT extends PostgresRedisIT {
                 .andExpect(jsonPath("$.collectionTrend[5].expectedPaise").value(650000))
                 .andExpect(jsonPath("$.collectionTrend[5].collectedPaise").value(400000))
                 .andExpect(jsonPath("$.expensesThisMonthPaise").value(350000))
-                .andExpect(jsonPath("$.expensesLastMonthPaise").value(120000))
+                .andExpect(jsonPath("$.expensesLastMonthPaise").value(123000))
+                .andExpect(jsonPath("$.expenseTrend", hasSize(6)))
+                .andExpect(jsonPath("$.expenseTrend[0].month").value(m.minusMonths(5).toString()))
+                .andExpect(jsonPath("$.expenseTrend[0].amountPaise").value(70000))
+                .andExpect(jsonPath("$.expenseTrend[1].amountPaise").value(0))
+                .andExpect(jsonPath("$.expenseTrend[4].amountPaise").value(123000))
+                .andExpect(jsonPath("$.expenseTrend[5].month").value(m.toString()))
+                .andExpect(jsonPath("$.expenseTrend[5].amountPaise").value(350000))
                 .andExpect(jsonPath("$.monthlyBudgetPaise").value(800000))
                 .andExpect(jsonPath("$.billsNotGenerated").value(1))
                 .andExpect(jsonPath("$.unassignedComplaints").value(2))
@@ -181,6 +191,8 @@ class AdminDashboardIT extends PostgresRedisIT {
                 .andExpect(jsonPath("$.monthBilledPaise").value(0))
                 .andExpect(jsonPath("$.collectionTrend", hasSize(6)))
                 .andExpect(jsonPath("$.collectionTrend[5].expectedPaise").value(0))
+                .andExpect(jsonPath("$.expenseTrend", hasSize(6)))
+                .andExpect(jsonPath("$.expenseTrend[5].amountPaise").value(0))
                 .andExpect(jsonPath("$.ageing.days90plus").value(0))
                 .andExpect(jsonPath("$.monthlyBudgetPaise").value(nullValue()))
                 .andExpect(jsonPath("$.billsNotGenerated").value(1)) // the one flat has no bill yet
