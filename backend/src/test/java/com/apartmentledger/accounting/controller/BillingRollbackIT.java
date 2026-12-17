@@ -31,6 +31,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 @SpringBootTest
 @AutoConfigureMockMvc
+@org.springframework.context.annotation.Import(com.apartmentledger.support.ItFixtures.class)
 public class BillingRollbackIT extends com.apartmentledger.support.PostgresRedisIT {
 
     @Autowired
@@ -50,6 +51,9 @@ public class BillingRollbackIT extends com.apartmentledger.support.PostgresRedis
 
     @Autowired
     private JwtService jwtService;
+
+    @Autowired
+    private com.apartmentledger.support.ItFixtures fixtures;
 
     @MockBean
     private LedgerService ledgerService;
@@ -84,7 +88,8 @@ public class BillingRollbackIT extends com.apartmentledger.support.PostgresRedis
                 .build();
         TestScopes.asSystem(() -> flatRepository.save(flat));
 
-        // Generation refuses to run without a billing config, which would make this a 400.
+        // Generation refuses to run without payment details or a billing config, which would make this a 400.
+        fixtures.paymentDetails(societyId, UUID.randomUUID());
         com.apartmentledger.accounting.entity.BillingConfig config = new com.apartmentledger.accounting.entity.BillingConfig();
         config.setSocietyId(societyId);
         config.setDefaultMaintenancePaise(250000L);

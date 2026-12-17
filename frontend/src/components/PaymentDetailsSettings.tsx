@@ -1,4 +1,5 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { useLoad } from '../hooks/useLoad';
 import api from '../services/api';
@@ -124,12 +125,22 @@ export const PaymentDetailsSettings: React.FC = () => {
   const { role } = useAuth();
   const write = canEditPaymentDetails(role);
   const details = useLoad(async () => (await api.get<PaymentDetails>(url)).data);
+  const { hash } = useLocation();
+  const section = useRef<HTMLDivElement>(null);
+  const loaded = !!details.data;
+
+  // PAYMENT_DETAILS_LINK: the router does not scroll to a #fragment by itself.
+  useEffect(() => {
+    if (loaded && hash === '#payment-details') section.current?.scrollIntoView({ block: 'start' });
+  }, [loaded, hash]);
 
   return (
-    <Panel title="Payment details" actions={!write && <Pill tone="blue">Read only</Pill>}>
-      {details.error ? <Alert>{details.error}</Alert> : !details.data ? <Loading /> : (
-        <Form saved={details.data} write={write} onSaved={details.setData} />
-      )}
-    </Panel>
+    <div ref={section} id="payment-details">
+      <Panel title="Payment details" actions={!write && <Pill tone="blue">Read only</Pill>}>
+        {details.error ? <Alert>{details.error}</Alert> : !details.data ? <Loading /> : (
+          <Form saved={details.data} write={write} onSaved={details.setData} />
+        )}
+      </Panel>
+    </div>
   );
 };

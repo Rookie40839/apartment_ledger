@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { checkPaymentDetails, MAX_QR_BYTES, qrFileProblem, toForm, type PaymentDetailsForm } from './paymentDetails.ts';
+import { billsBlocked, checkPaymentDetails, MAX_QR_BYTES, qrFileProblem, toForm, type PaymentDetailsForm } from './paymentDetails.ts';
 
 const form = (over: Partial<PaymentDetailsForm> = {}): PaymentDetailsForm => ({ ...toForm({}), ...over });
 const errorsFor = (over: Partial<PaymentDetailsForm>) => Object.keys(checkPaymentDetails(form(over)).errors);
@@ -11,6 +11,12 @@ test('the saved details come back unchanged, with the QR key', () => {
     ifsc: 'HDFC0001234', bankName: 'HDFC Bank', upiQrS3Key: 'societies/s/payment-qr/q.png',
   };
   assert.deepEqual(checkPaymentDetails(toForm(saved)), { errors: {}, request: saved });
+});
+
+test('Generate is disabled only once we know no payment details are saved', () => {
+  assert.equal(billsBlocked({ configured: false }), true);
+  assert.equal(billsBlocked({ configured: true, upiVpa: 'greenpark@okaxis' }), false);
+  assert.equal(billsBlocked(null), false); // still loading, or the check failed: the server decides
 });
 
 test('spaces are removed from the account number and IFSC, and the IFSC is in capitals', () => {

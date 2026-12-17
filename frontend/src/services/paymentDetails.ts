@@ -32,6 +32,12 @@ export const toForm = (d: PaymentDetails): PaymentDetailsForm => ({
   upiQrS3Key: d.upiQrS3Key ?? '',
 });
 
+/** Opens Settings at the Payment details section. */
+export const PAYMENT_DETAILS_LINK = '/admin/settings#payment-details';
+
+/** The server refuses to create a bill nobody can pay (code PAYMENT_DETAILS_MISSING). Unknown (null) does not block. */
+export const billsBlocked = (details: PaymentDetails | null): boolean => details !== null && !details.configured;
+
 const noSpaces = (s: string) => s.replace(/\s/g, '');
 
 export const checkPaymentDetails = (

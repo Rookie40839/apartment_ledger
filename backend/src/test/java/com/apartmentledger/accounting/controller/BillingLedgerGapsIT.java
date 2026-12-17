@@ -134,6 +134,29 @@ class BillingLedgerGapsIT extends PostgresRedisIT {
         call(post("/api/v1/admin/accounting/bills/special"), staff(a, "ADMIN"), special(a, 0L, AppTime.today()), 400);
     }
 
+    // ---- V1 no bills before payment details ----
+
+    @Test
+    void noBillOfAnyKindUntilPaymentDetailsAreSaved() throws Exception {
+        Tenant t = fixtures.tenantWithoutPaymentDetails();
+        call(post("/api/v1/admin/settings/billing"), staff(t, "ADMIN"),
+                "{\"defaultMaintenancePaise\":250000,\"dueDayOfMonth\":10,\"lateFeeType\":\"FLAT\"}", 200);
+        String month = "{\"societyId\":\"" + t.id() + "\",\"billingMonth\":\"" + AppTime.today().withDayOfMonth(1) + "\"}";
+        String charge = special(t, 10_000L, AppTime.today());
+
+        JsonNode refused = call(post("/api/v1/admin/accounting/bills/generate"), staff(t, "ADMIN"), month, 400);
+        assertEquals("PAYMENT_DETAILS_MISSING", refused.get("code").asText());
+        refused = call(post("/api/v1/admin/accounting/bills/special"), staff(t, "ADMIN"), charge, 400);
+        assertEquals("PAYMENT_DETAILS_MISSING", refused.get("code").asText());
+        assertEquals(0L, flatReceivable(t));
+
+        call(put("/api/v1/admin/settings/payment-details"), staff(t, "ADMIN"),
+                "{\"bankAccountNumber\":\"123456789012\",\"ifsc\":\"HDFC0001234\"}", 200);
+        assertEquals(1, call(post("/api/v1/admin/accounting/bills/generate"), staff(t, "ADMIN"), month, 200)
+                .get("created").asInt());
+        call(post("/api/v1/admin/accounting/bills/special"), staff(t, "ADMIN"), charge, 200);
+    }
+
     // ---- EX-004 budgets ----
 
     @Test

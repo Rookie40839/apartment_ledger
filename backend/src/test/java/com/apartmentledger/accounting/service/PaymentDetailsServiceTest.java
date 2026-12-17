@@ -74,6 +74,33 @@ class PaymentDetailsServiceTest {
         assertTrue(save(null, "123456", "HDFC0001234", null).configured());
     }
 
+    private void saved(String vpa, String account, String ifsc) {
+        SocietyPaymentDetails d = new SocietyPaymentDetails();
+        d.setUpiVpa(vpa);
+        d.setBankAccountNumber(account);
+        d.setIfsc(ifsc);
+        when(detailsRepository.findById(societyId)).thenReturn(Optional.of(d));
+    }
+
+    @Test
+    void billsNeedAUpiIdOrACompleteBankAccount() {
+        when(detailsRepository.findById(societyId)).thenReturn(Optional.empty());
+        BadRequestException e = assertThrows(BadRequestException.class, () -> service.requireConfigured(societyId));
+        assertEquals("PAYMENT_DETAILS_MISSING", e.getCode());
+        assertEquals("Add your society's UPI ID or bank account in Settings > Payment details before generating bills",
+                e.getMessage());
+
+        saved(null, "123456789012", null);
+        assertThrows(BadRequestException.class, () -> service.requireConfigured(societyId), "no IFSC");
+        saved(null, null, "HDFC0001234");
+        assertThrows(BadRequestException.class, () -> service.requireConfigured(societyId), "no account");
+
+        saved("green@okaxis", null, null);
+        service.requireConfigured(societyId);
+        saved(null, "123456789012", "HDFC0001234");
+        service.requireConfigured(societyId);
+    }
+
     @Test
     void refusesInvalidValues() {
         for (String vpa : new String[] {"green", "g@ok", "green@ok1", "green park@okaxis", "green@"}) {

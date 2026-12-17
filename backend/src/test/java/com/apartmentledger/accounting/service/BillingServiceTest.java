@@ -53,6 +53,9 @@ public class BillingServiceTest {
     private AdvanceService advanceService;
 
     @Mock
+    private PaymentDetailsService paymentDetailsService;
+
+    @Mock
     private ApplicationEventPublisher eventPublisher;
 
     @InjectMocks
@@ -120,7 +123,7 @@ public class BillingServiceTest {
         AdvanceService realAdvance = new AdvanceService(realLedger, ledgerRepo, billRepository, paymentRepo,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
         BillingService service = new BillingService(billRepository, billingConfigRepository, flatBillingConfigRepository,
-                flatRepository, residentRepository, realLedger, realAdvance, null, eventPublisher);
+                flatRepository, residentRepository, realLedger, realAdvance, null, paymentDetailsService, eventPublisher);
 
         Flat flat = new Flat();
         flat.setId(UUID.randomUUID());
@@ -229,6 +232,25 @@ public class BillingServiceTest {
         r.setAptCode(aptCode);
         r.setEmail(UUID.randomUUID() + "@example.com");
         return r;
+    }
+
+    @Test
+    void noBillIsCreatedWithoutPaymentDetails() {
+        doThrow(new com.apartmentledger.common.exception.BadRequestException("none", "PAYMENT_DETAILS_MISSING"))
+                .when(paymentDetailsService).requireConfigured(societyId);
+        GenerateBillsRequest request = new GenerateBillsRequest();
+        request.setSocietyId(societyId);
+        request.setBillingMonth(LocalDate.of(2026, 12, 1));
+        var charge = new com.apartmentledger.accounting.dto.SpecialChargeRequest(
+                UUID.randomUUID(), "Lift repair", 10_000L, LocalDate.of(2030, 1, 1));
+
+        for (org.junit.jupiter.api.function.Executable create : List.<org.junit.jupiter.api.function.Executable>of(
+                () -> billingService.generateBills(request, UUID.randomUUID()),
+                () -> billingService.createSpecialCharge(societyId, charge, UUID.randomUUID()))) {
+            var e = assertThrows(com.apartmentledger.common.exception.BadRequestException.class, create);
+            assertEquals("PAYMENT_DETAILS_MISSING", e.getCode());
+        }
+        verifyNoInteractions(billRepository, ledgerService, eventPublisher);
     }
 
     @Test

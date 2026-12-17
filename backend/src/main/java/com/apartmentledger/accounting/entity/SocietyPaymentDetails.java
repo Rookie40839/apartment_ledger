@@ -44,8 +44,8 @@ public class SocietyPaymentDetails {
     @Column(name = "updated_at", nullable = false)
     private ZonedDateTime updatedAt;
 
-    /** Residents can pay (and so submit a UTR) once there is a UPI ID or a bank account. */
+    /** Residents can pay (and so submit a UTR) once there is a UPI ID or a complete bank account. */
     public boolean canReceivePayments() {
-        return upiVpa != null || bankAccountNumber != null;
+        return upiVpa != null || (bankAccountNumber != null && ifsc != null);
     }
 }

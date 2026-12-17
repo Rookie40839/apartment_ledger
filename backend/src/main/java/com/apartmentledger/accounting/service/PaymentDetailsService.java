@@ -56,6 +56,15 @@ public class PaymentDetailsService {
         return find(societyId).canReceivePayments();
     }
 
+    /** Called before any bill is created: a bill nobody can pay only collects late fees. */
+    @Transactional(readOnly = true)
+    public void requireConfigured(UUID societyId) {
+        if (!canReceivePayments(societyId)) {
+            throw new BadRequestException("Add your society's UPI ID or bank account in Settings > Payment details "
+                    + "before generating bills", BadRequestException.PAYMENT_DETAILS_MISSING);
+        }
+    }
+
     @Auditable(module = "SETTINGS", action = "UPDATE_PAYMENT_DETAILS")
     @Transactional
     public PaymentDetailsResponse update(UUID societyId, PaymentDetailsRequest r, UUID adminId) {

@@ -41,10 +41,12 @@ public class BillingService {
     private final LedgerService ledgerService;
     private final AdvanceService advanceService;
     private final LateFeeWaiverRepository lateFeeWaiverRepository;
+    private final PaymentDetailsService paymentDetailsService;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
     @Transactional
     public GenerateBillsResponse generateBills(GenerateBillsRequest request, UUID adminId) {
+        paymentDetailsService.requireConfigured(request.getSocietyId());
         BillingConfig config = billingConfigRepository.findBySocietyId(request.getSocietyId())
                 .orElseThrow(() -> new com.apartmentledger.common.exception.BadRequestException(
                         "Billing config is not set for this society. Configure it in settings before generating bills."));
@@ -158,6 +160,7 @@ public class BillingService {
     @com.apartmentledger.common.audit.Auditable(module = "ACCOUNTING", action = "CREATE_SPECIAL_CHARGE")
     @Transactional
     public Bill createSpecialCharge(UUID societyId, com.apartmentledger.accounting.dto.SpecialChargeRequest request, UUID adminId) {
+        paymentDetailsService.requireConfigured(societyId);
         Flat flat = flatRepository.findById(request.flatId())
                 .filter(f -> societyId.equals(f.getSocietyId()))
                 .orElseThrow(() -> new ResourceNotFoundException("Flat not found"));
