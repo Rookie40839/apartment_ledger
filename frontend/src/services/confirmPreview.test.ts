@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { confirmBody, dayLabel, needsReview, reviewLines } from './confirmPreview.ts';
+import { type ConfirmPreview, confirmBody, dayLabel, needsReview, reviewLines } from './confirmPreview.ts';
 
 const removes = { paymentDate: '2026-12-10', lateFeeRemovedPaise: 5000, parts: [] };
 const nothing = { paymentDate: '2026-12-10', lateFeeRemovedPaise: 0, parts: [] };
@@ -12,8 +12,8 @@ test('only a payment that removes late fees needs a second look', () => {
 });
 
 test('the confirm sends back the number the screen showed', () => {
-  assert.deepEqual(confirmBody(removes), { expectedLateFeeRemovedPaise: 5000 });
-  assert.deepEqual(confirmBody({}), { expectedLateFeeRemovedPaise: 0 });
+  assert.deepEqual(confirmBody(removes), { expectedLateFeeRemovedPaise: 5000, expectedCreditPaise: 0 });
+  assert.deepEqual(confirmBody({}), { expectedLateFeeRemovedPaise: 0, expectedCreditPaise: 0 });
 });
 
 test('says what goes, for confirm and for record', () => {
@@ -25,4 +25,24 @@ test('says what goes, for confirm and for record', () => {
 test('the payment date is the calendar day typed, in any time zone', () => {
   assert.equal(dayLabel('2026-12-10'), '10 Dec 2026');
   assert.equal(dayLabel(undefined), '-');
+});
+
+// ---- L2: credit ----
+
+const withCredit = (over: Partial<ConfirmPreview> = {}): ConfirmPreview => ({
+  paymentDate: '2026-12-10', lateFeeRemovedPaise: 0, parts: [], extraPaise: 50000, creditPaise: 50000,
+  creditPaysMonths: ['2026-11-01'], ...over,
+});
+
+test('credit alone needs review, and the body carries the amount the screen showed', () => {
+  assert.equal(needsReview(withCredit()), true);
+  assert.equal(needsReview(withCredit({ creditPaise: 0 })), false);
+  assert.deepEqual(confirmBody(withCredit()), { expectedLateFeeRemovedPaise: 0, expectedCreditPaise: 50000 });
+});
+
+test('the review names the credit, the flat and the bill it pays first', () => {
+  const lines = reviewLines(withCredit(), 'Confirming', 'ZAA001');
+  assert.equal(lines[0], '₹500.00 will be kept as credit for ZAA001.');
+  assert.equal(lines[1], 'It will pay November 2026 first.');
+  assert.deepEqual(reviewLines(withCredit({ creditPaysMonths: [] }), 'Confirming', 'ZAA001').length, 1);
 });

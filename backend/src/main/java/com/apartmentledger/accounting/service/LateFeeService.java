@@ -111,6 +111,15 @@ public class LateFeeService {
         return fees > 0 && amountPaise == bill.outstandingPaise() - fees ? fees : 0;
     }
 
+    /**
+     * L2: the same for a UTR part that may be more than the bill owes, the rest becoming credit: the fees go
+     * when the part covers the bill without them.
+     */
+    public long feesRemovedByAtLeast(Bill bill, long amountPaise, LocalDate paymentDate) {
+        long fees = feesChargedAfter(bill, paymentDate);
+        return fees > 0 && amountPaise >= bill.outstandingPaise() - fees ? fees : 0;
+    }
+
     /** Nobody removes a fee without having seen it: {@code expected} is the number their screen showed. */
     public static void requireSeen(long removedPaise, Long expected) {
         if (expected == null ? removedPaise > 0 : expected != removedPaise) {

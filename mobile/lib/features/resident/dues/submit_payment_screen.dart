@@ -28,6 +28,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
   };
   final _utr = TextEditingController();
   final _note = TextEditingController();
+  final _extra = TextEditingController();
   String _method = 'UPI';
   DateTime _date = indiaToday();
   UtrFormCheck _check = const UtrFormCheck();
@@ -41,6 +42,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
     }
     _utr.dispose();
     _note.dispose();
+    _extra.dispose();
     super.dispose();
   }
 
@@ -64,6 +66,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
       utr: _utr.text,
       date: _date,
       note: _note.text,
+      extra: _extra.text,
     );
     setState(() {
       _check = check;
@@ -79,6 +82,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
             utr: _utr.text.trim(),
             paymentDate: DateFormat('yyyy-MM-dd').format(_date),
             note: note.isEmpty ? null : note,
+            extraPaise: check.extraPaise,
           );
       ref.invalidate(billsProvider);
       ref.invalidate(paymentsProvider);
@@ -153,6 +157,19 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
           onTap: _busy ? null : _pickDate,
         ),
         if (_check.dateError != null) Text(_check.dateError!, style: TextStyle(color: error, fontSize: 12)),
+        const SizedBox(height: 4),
+        TextField(
+          controller: _extra,
+          enabled: !_busy,
+          keyboardType: const TextInputType.numberWithOptions(decimal: true),
+          decoration: InputDecoration(
+            labelText: 'Extra (kept as credit)',
+            hintText: '0',
+            helperText: 'Only if you sent more than your bills. The committee confirms it.',
+            helperMaxLines: 2,
+            errorText: _check.extraError,
+          ),
+        ),
         const SizedBox(height: 4),
         TextField(
           controller: _note,

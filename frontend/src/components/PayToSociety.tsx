@@ -137,6 +137,9 @@ export const PayToSociety: React.FC<{ bills: BillToPay[]; details: SocietyPaymen
           '12-digit UTR from your UPI app or bank SMS')}
         {field('paymentDate', 'Payment date',
           <input className={inputCls} type="date" value={form.paymentDate} min={earliestDateFor(bills)} max={todayInIndia()} onChange={set('paymentDate')} />)}
+        {field('extra', 'Extra (kept as credit)',
+          <input className={inputCls} inputMode="decimal" value={form.extra ?? ''} onChange={set('extra')} placeholder="0" />,
+          'Only if you sent more than your bills. The committee confirms it.')}
         {field('note', 'Note (optional)', <textarea className={inputCls} rows={2} value={form.note} onChange={set('note')} />)}
         <Button type="submit" className="w-full" isLoading={busy}>Submit payment</Button>
       </form>

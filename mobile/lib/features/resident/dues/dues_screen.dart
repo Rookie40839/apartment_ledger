@@ -42,6 +42,7 @@ class StatusChip extends StatelessWidget {
       'SUBMITTED' => ('Waiting for confirmation', const Color(0xFFD97706)),
       'FAILED' => ('Rejected', AppColors.danger),
       'FLAGGED' => ('Under review', const Color(0xFFD97706)),
+      'CREDITED' => ('Kept as credit', AppColors.action), // L2: its bill was paid meanwhile; this part went to credit
       _ => ('Due', AppColors.forest),
     };
     return Container(

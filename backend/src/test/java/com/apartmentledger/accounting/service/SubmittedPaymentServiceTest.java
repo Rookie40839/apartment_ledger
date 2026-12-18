@@ -61,6 +61,7 @@ class SubmittedPaymentServiceTest {
     @Mock private PaymentDetailsService paymentDetailsService;
     @Mock private PaymentService paymentService;
     @Mock private NotificationService notificationService;
+    @Mock private AdvanceService advanceService;
     @InjectMocks private SubmittedPaymentService service;
 
     private final UUID societyId = UUID.randomUUID();
@@ -295,7 +296,7 @@ class SubmittedPaymentServiceTest {
     void confirmAppliesEachPartAsAnOfflinePayment() {
         Bill second = newBill(today.withDayOfMonth(1));
         PaymentSubmission s = waiting(100_000L, second);
-        service.confirm(societyId, s.getId(), reviewer, null);
+        service.confirm(societyId, s.getId(), reviewer, null, null);
         assertEquals("CONFIRMED", s.getStatus());
         assertEquals(reviewer, s.getReviewedBy());
         for (Payment p : partsOf(s)) {
@@ -313,40 +314,99 @@ class SubmittedPaymentServiceTest {
         Bill second = newBill(today.withDayOfMonth(1));
         List<UUID> ids = java.util.stream.Stream.of(bill.getId(), second.getId()).sorted().toList();
         submit(split(new Allocation(ids.get(1), 100L), new Allocation(ids.get(0), 100L)));
-        service.confirm(societyId, waiting(100L, second).getId(), reviewer, null);
+        service.confirm(societyId, waiting(100L, second).getId(), reviewer, null, null);
         org.mockito.ArgumentCaptor<UUID> locked = org.mockito.ArgumentCaptor.forClass(UUID.class);
         verify(billRepository, org.mockito.Mockito.times(4)).findByIdForUpdate(locked.capture());
         assertEquals(List.of(ids.get(0), ids.get(1), ids.get(0), ids.get(1)), locked.getAllValues());
     }
 
+    /**
+     * L2: a bill that owes less than its part now (another payment, a waiver) takes what it owes and the rest
+     * becomes credit; nothing is confirmed until the confirmer has seen that credit.
+     */
     @Test
-    void confirmReChecksEveryBillAndAppliesNoneIfOneFails() {
+    void aPartLargerThanTheBillNowOwesPaysTheBillAndTheRestBecomesCredit() {
         Bill second = newBill(today.withDayOfMonth(1).minusMonths(1));
         PaymentSubmission s = waiting(100_000L, second);
-        second.setAmountPaidPaise(200_001L);
-        String month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH).format(second.getBillingMonth());
-        BadRequestException e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer, null));
-        assertTrue(e.getMessage().contains(month), e.getMessage());
+        second.setAmountPaidPaise(200_001L); // owes 99,999
+
+        assertThrows(ConflictException.class, () -> service.confirm(societyId, s.getId(), reviewer, null, null));
+        assertThrows(ConflictException.class, () -> service.confirm(societyId, s.getId(), reviewer, null, 2L));
+        assertEquals("SUBMITTED", s.getStatus());
+        verifyNoInteractions(paymentService, advanceService);
+
+        service.confirm(societyId, s.getId(), reviewer, null, 1L);
+
+        Payment secondPart = partsOf(s).stream().filter(p -> p.getBillId().equals(second.getId())).findFirst().orElseThrow();
+        assertEquals(99_999L, secondPart.getAmountPaise(), "the payment row is what reached the bill");
+        verify(paymentService).applyOfflinePayment(second, secondPart, reviewer);
+        verify(advanceService).recordAdvance(eq(societyId), any(), any(), eq(1L), eq("PAYMENT_SUBMISSION"), eq(s.getId()),
+                eq("Extra from UTR 412345678901"), eq(reviewer));
+        verify(advanceService).applyToOpenBills(eq(societyId), any(), eq(reviewer));
+    }
+
+    /** L2: a bill paid meanwhile takes nothing; its part becomes credit whole and is marked CREDITED. */
+    @Test
+    void aPartForABillPaidMeanwhileBecomesCreditWhole() {
+        Bill second = newBill(today.withDayOfMonth(1).minusMonths(1));
+        PaymentSubmission s = waiting(100_000L, second);
         second.setStatus("PAID");
-        e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer, null));
+        second.setAmountPaidPaise(300_000L);
+
+        service.confirm(societyId, s.getId(), reviewer, null, 100_000L);
+
+        Payment secondPart = partsOf(s).stream().filter(p -> p.getBillId().equals(second.getId())).findFirst().orElseThrow();
+        assertEquals("CREDITED", secondPart.getStatus());
+        verify(paymentService, never()).applyOfflinePayment(eq(second), any(), any());
+        verify(paymentService).applyOfflinePayment(eq(bill), any(), eq(reviewer));
+        verify(advanceService).recordAdvance(eq(societyId), any(), any(), eq(100_000L), eq("PAYMENT_SUBMISSION"),
+                eq(s.getId()), any(), eq(reviewer));
+    }
+
+    /** A written-off bill still refuses, as before L2. */
+    @Test
+    void aWrittenOffBillStillRefusesAndNothingIsApplied() {
+        Bill second = newBill(today.withDayOfMonth(1).minusMonths(1));
+        PaymentSubmission s = waiting(100_000L, second);
+        second.setStatus("WRITTEN_OFF");
+        String month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH).format(second.getBillingMonth());
+        BadRequestException e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer, null, null));
         assertTrue(e.getMessage().contains(month), e.getMessage());
         assertEquals("SUBMITTED", s.getStatus());
         assertTrue(partsOf(s).stream().allMatch(p -> "SUBMITTED".equals(p.getStatus())));
-        verifyNoInteractions(paymentService);
+        verifyNoInteractions(paymentService, advanceService);
+    }
+
+    /** L2: an extra on top of the parts; refused when negative; old apps that send none give 0. */
+    @Test
+    void anExtraIsAddedToTheTotalAndKeptOnTheSubmission() {
+        SubmittedPaymentDto sent = submit(new SubmitPaymentRequest(null, null, "UPI", "412345678901", today, null,
+                List.of(new Allocation(bill.getId(), 100_000L)), 50_000L));
+        assertEquals(150_000L, sent.amountPaise());
+        assertEquals(50_000L, sent.extraPaise());
+        assertEquals(100_000L, savedPayments(1).get(0).getAmountPaise(), "the extra is on no bill");
+
+        assertTrue(rejectedExtra(-1L).getMessage().contains("cannot be negative"));
+        assertEquals(0L, submit(request(100L, "UPI", "512345678901", today, null)).extraPaise());
+    }
+
+    private BadRequestException rejectedExtra(long extra) {
+        return assertThrows(BadRequestException.class, () -> submit(new SubmitPaymentRequest(null, null, "UPI",
+                "612345678901", today, null, List.of(new Allocation(bill.getId(), 100L)), extra)));
     }
 
     @Test
     void aPaymentSomeoneElseHandledIsAConflict() {
         PaymentSubmission s = waiting(100_000L);
         s.setStatus("CONFIRMED");
-        assertThrows(ConflictException.class, () -> service.confirm(societyId, s.getId(), reviewer, null));
+        assertThrows(ConflictException.class, () -> service.confirm(societyId, s.getId(), reviewer, null, null));
         assertThrows(ConflictException.class, () -> service.reject(societyId, s.getId(), "no", reviewer));
     }
 
     @Test
     void anotherSocietysPaymentIsNotFound() {
         PaymentSubmission s = waiting(100_000L);
-        assertThrows(ResourceNotFoundException.class, () -> service.confirm(UUID.randomUUID(), s.getId(), reviewer, null));
+        assertThrows(ResourceNotFoundException.class, () -> service.confirm(UUID.randomUUID(), s.getId(), reviewer, null, null));
         assertThrows(ResourceNotFoundException.class, () -> service.reject(UUID.randomUUID(), s.getId(), "no", reviewer));
     }
 

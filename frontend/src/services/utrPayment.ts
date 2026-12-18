@@ -88,6 +88,8 @@ export interface UtrForm {
   utr: string;
   paymentDate: string;
   note: string;
+  /** L2: sent beyond the bills, kept as credit for the flat once confirmed. Empty means none. */
+  extra?: string;
 }
 
 export type UtrFormErrors = Partial<Record<Exclude<keyof UtrForm, 'amounts'>, string>> & { amounts?: Record<string, string> };
@@ -120,6 +122,10 @@ export const checkUtrForm = (
   const note = form.note.trim();
   if (note.length > MAX_NOTE) errors.note = `Keep the note to ${MAX_NOTE} characters.`;
 
+  const extraText = (form.extra ?? '').trim();
+  const extraPaise = extraText === '' ? 0 : toPaise(extraText);
+  if (extraPaise === null || extraPaise < 0) errors.extra = 'Enter the extra amount, for example 500, or leave it empty.';
+
   if (Object.keys(errors).length > 0) return { errors, request: null };
   return {
     errors,
@@ -129,6 +135,7 @@ export const checkUtrForm = (
       utr: form.utr.trim(),
       paymentDate: form.paymentDate,
       note: note || undefined,
+      ...(extraPaise ? { extraPaise } : {}),
     },
   };
 };

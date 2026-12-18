@@ -10,7 +10,7 @@ import { billsToPay, billSubmission, isPayable, outstandingPaise } from '../../s
 type Tab = 'bills' | 'payments' | 'statement';
 
 const statusClass = (status: string) =>
-  status === 'PAID' || status === 'CONFIRMED'
+  status === 'PAID' || status === 'CONFIRMED' || status === 'CREDITED'
     ? 'bg-green-100 text-green-700'
     : status === 'PENDING' || status === 'PARTIALLY_PAID' || status === 'SUBMITTED'
       ? 'bg-yellow-100 text-yellow-700'
@@ -19,7 +19,10 @@ const statusClass = (status: string) =>
         : 'bg-red-100 text-red-700';
 
 const statusLabel = (status: string) =>
-  status === 'SUBMITTED' ? 'Waiting for confirmation' : status === 'FAILED' ? 'REJECTED' : status.replace('_', ' ');
+  status === 'SUBMITTED' ? 'Waiting for confirmation'
+    : status === 'FAILED' ? 'REJECTED'
+      : status === 'CREDITED' ? 'Kept as credit' // L2: the bill was paid meanwhile; this part went to the flat's credit
+        : status.replace('_', ' ');
 
 export const StatusPill: React.FC<{ status: string }> = ({ status }) => (
   <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClass(status)}`}>{statusLabel(status)}</span>

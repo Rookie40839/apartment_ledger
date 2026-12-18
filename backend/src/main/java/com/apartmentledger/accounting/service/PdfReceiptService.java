@@ -10,7 +10,9 @@ import com.lowagie.text.FontFactory;
 import com.lowagie.text.Paragraph;
 import com.lowagie.text.pdf.PdfPTable;
 import com.lowagie.text.pdf.PdfWriter;
+import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
@@ -18,6 +20,19 @@ import java.io.ByteArrayOutputStream;
 @Slf4j
 @Service
 public class PdfReceiptService {
+
+    /** L2: to say how much of the same transfer went to the flat's credit. Absent in plain unit tests. */
+    @Autowired(required = false)
+    private LedgerEntryRepository ledgerEntryRepository;
+
+    /** What the confirm of this payment's UTR put on the flat's credit (L2); 0 for anything else. */
+    long keptAsCredit(Payment payment) {
+        if (ledgerEntryRepository == null || payment.getSubmissionId() == null) return 0L;
+        return ledgerEntryRepository.findByReferenceTypeAndReferenceId(SubmittedPaymentService.CREDIT_REFERENCE,
+                        payment.getSubmissionId()).stream()
+                .filter(e -> AdvanceService.ACCOUNT.equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
+                .mapToLong(com.apartmentledger.accounting.entity.LedgerEntry::getAmountPaise).sum();
+    }
 
     /** A receipt says the society has the money, so only a CONFIRMED payment has one. */
     public static void requireConfirmed(Payment payment) {
@@ -66,7 +81,15 @@ public class PdfReceiptService {
             table.addCell(bill != null ? bill.getAptCode() : "N/A");
             
             document.add(table);
-            
+
+            long credit = keptAsCredit(payment);
+            if (credit > 0) {
+                document.add(new Paragraph(" "));
+                document.add(new Paragraph(String.format("Rs. %d.%02d of this transfer was kept as credit for the flat. "
+                        + "It pays the flat's bills, oldest first.", credit / 100, credit % 100),
+                        FontFactory.getFont(FontFactory.HELVETICA, 11)));
+            }
+
             document.add(new Paragraph(" "));
             Paragraph footer = new Paragraph("Thank you for your payment!", FontFactory.getFont(FontFactory.HELVETICA, 10));
             footer.setAlignment(Element.ALIGN_CENTER);

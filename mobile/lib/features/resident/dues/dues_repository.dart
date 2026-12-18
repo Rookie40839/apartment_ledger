@@ -225,6 +225,7 @@ abstract class DuesRepository {
     required String utr,
     required String paymentDate, // yyyy-MM-dd
     String? note,
+    int extraPaise = 0, // L2: kept as credit for the flat once confirmed
   });
   Future<Uint8List> receipt(String paymentId);
 
@@ -283,6 +284,7 @@ class DioDuesRepository implements DuesRepository {
     required String utr,
     required String paymentDate,
     String? note,
+    int extraPaise = 0,
   }) =>
       _run(() async {
         await _dio.post<void>('$_base/payments/submit', data: {
@@ -293,6 +295,7 @@ class DioDuesRepository implements DuesRepository {
           'utr': utr,
           'paymentDate': paymentDate,
           if (note != null) 'note': note,
+          if (extraPaise > 0) 'extraPaise': extraPaise,
         });
       });
 

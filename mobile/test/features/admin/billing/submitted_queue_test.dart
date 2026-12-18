@@ -165,7 +165,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Confirm').last);
     await tester.pumpAndSettle();
     expect(repo.confirmed, ['s1']);
-    expect(repo.sent?.body, {'expectedLateFeeRemovedPaise': 5000});
+    expect(repo.sent?.body, {'expectedLateFeeRemovedPaise': 5000, 'expectedCreditPaise': 0});
   });
 
   testWidgets('a confirm that removes nothing does not mention late fees', (tester) async {

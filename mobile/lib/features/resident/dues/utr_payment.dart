@@ -57,7 +57,13 @@ DateTime earliestDateFor(List<BillToPay> bills) =>
 
 class UtrFormCheck {
   const UtrFormCheck(
-      {this.allocations = const [], this.amountErrors = const {}, this.utrError, this.dateError, this.noteError});
+      {this.allocations = const [],
+      this.amountErrors = const {},
+      this.utrError,
+      this.dateError,
+      this.noteError,
+      this.extraPaise = 0,
+      this.extraError});
 
   /// What goes to each bill. Use it only when [ok].
   final List<Allocation> allocations;
@@ -68,7 +74,12 @@ class UtrFormCheck {
   final String? dateError;
   final String? noteError;
 
-  bool get ok => amountErrors.isEmpty && utrError == null && dateError == null && noteError == null;
+  /// L2: sent beyond the bills, kept as credit once the committee confirms it. 0 when the field is empty.
+  final int extraPaise;
+  final String? extraError;
+
+  bool get ok =>
+      amountErrors.isEmpty && utrError == null && dateError == null && noteError == null && extraError == null;
 }
 
 UtrFormCheck checkUtrForm({
@@ -77,8 +88,10 @@ UtrFormCheck checkUtrForm({
   required String utr,
   required DateTime date,
   required String note,
+  String extra = '',
   DateTime? today,
 }) {
+  final extraPaise = extra.trim().isEmpty ? 0 : parseRupeesToPaise(extra);
   final allocations = <Allocation>[];
   final amountErrors = <String, String>{};
   for (final b in bills) {
@@ -105,6 +118,8 @@ UtrFormCheck checkUtrForm({
             ? 'That date is too long before ${bills.length > 1 ? 'the latest of these bills' : 'this bill'}.'
             : null,
     noteError: note.trim().length > maxPaymentNote ? 'Keep the note to $maxPaymentNote characters.' : null,
+    extraPaise: extraPaise ?? 0,
+    extraError: extraPaise == null || extraPaise < 0 ? 'Enter the extra amount, for example 500, or leave it empty.' : null,
   );
 }
 

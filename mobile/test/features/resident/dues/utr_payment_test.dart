@@ -31,6 +31,18 @@ void main() {
       expect(_check().allocations, [(billId: 'b1', amountPaise: 250050)]);
     });
 
+    test('L2: the extra is optional, in paise, and never negative', () {
+      UtrFormCheck withExtra(String extra) => checkUtrForm(
+          bills: [_may], amountTexts: {'b1': '2500.50'}, utr: '412345678901', date: _today, note: '', extra: extra, today: _today);
+      expect(withExtra('').extraPaise, 0);
+      expect(withExtra('').ok, isTrue);
+      expect(withExtra('500').extraPaise, 50000);
+      for (final bad in ['-5', 'abc', '1.234']) {
+        expect(withExtra(bad).extraError, isNotNull, reason: bad);
+        expect(withExtra(bad).ok, isFalse, reason: bad);
+      }
+    });
+
     test('the amount is above zero and at most what the bill needs', () {
       for (final bad in ['', '0', '-1', 'abc', '2500.51', '1.234']) {
         expect(_check(amount: bad).amountErrors.keys, ['b1'], reason: bad);
@@ -112,6 +124,14 @@ void main() {
       expect(sent is String ? jsonDecode(sent) : sent, {
         'allocations': [{'billId': 'b1', 'amountPaise': 250050}], 'paymentMethod': 'UPI', 'utr': '412345678901', 'paymentDate': '2026-05-20',
       });
+    });
+
+    test('L2: an extra is sent in paise, and only when there is one', () async {
+      final (r, a) = repo((_) => FakeResponse(200, '{}'));
+      await r.submitPayment(allocations: [(billId: 'b1', amountPaise: 250050)], method: 'UPI', utr: '412345678901',
+          paymentDate: '2026-05-20', extraPaise: 50000);
+      final sent = a.calls.single.data;
+      expect((sent is String ? jsonDecode(sent) : sent)['extraPaise'], 50000);
     });
 
     test('400 and 409 carry the server message', () async {

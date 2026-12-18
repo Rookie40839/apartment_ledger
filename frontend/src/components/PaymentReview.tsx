@@ -9,10 +9,12 @@ export const PaymentReview: React.FC<{
   preview: ConfirmPreview | null;
   title: string;
   verb: 'Confirming' | 'Recording';
+  /** L2: named in the credit line. */
+  flat?: string;
   action: string;
   onClose: () => void;
   onConfirm: (preview: ConfirmPreview) => Promise<void>;
-}> = ({ preview, title, verb, action, onClose, onConfirm }) => {
+}> = ({ preview, title, verb, flat, action, onClose, onConfirm }) => {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const go = async () => {
@@ -33,7 +35,7 @@ export const PaymentReview: React.FC<{
         <div className="space-y-4">
           {error && <Alert>{error}</Alert>}
           <p>
-            Paid on <strong>{dayLabel(preview.paymentDate)}</strong>. {reviewLines(preview, verb).join(' ')}
+            Paid on <strong>{dayLabel(preview.paymentDate)}</strong>. {reviewLines(preview, verb, flat).join(' ')}
           </p>
           <p className="text-sm text-[var(--color-neutral-600)]">Check this date on the bank statement.</p>
           <div className="flex justify-end gap-2">

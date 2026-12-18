@@ -2776,6 +2776,8 @@ export interface components {
             paymentDate?: string;
             note?: string;
             allocations?: components["schemas"]["Allocation"][];
+            /** Format: int64 */
+            extraPaise?: number;
         };
         BillShare: {
             /** Format: uuid */
@@ -2817,6 +2819,8 @@ export interface components {
             allocations?: components["schemas"]["BillShare"][];
             enteredBy?: components["schemas"]["PaymentActor"];
             confirmedBy?: components["schemas"]["PaymentActor"];
+            /** Format: int64 */
+            extraPaise?: number;
         };
         RejectRequest: {
             reason?: string;
@@ -2879,9 +2883,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
-            pinned?: boolean;
             closed?: boolean;
             removed?: boolean;
+            pinned?: boolean;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -3088,6 +3092,8 @@ export interface components {
         ConfirmPaymentRequest: {
             /** Format: int64 */
             expectedLateFeeRemovedPaise?: number;
+            /** Format: int64 */
+            expectedCreditPaise?: number;
         };
         RecordPaymentRequest: {
             /** Format: uuid */
@@ -3714,6 +3720,8 @@ export interface components {
             /** Format: int64 */
             totalCollectedPaise?: number;
             /** Format: int64 */
+            keptAsCreditPaise?: number;
+            /** Format: int64 */
             paidFromCreditPaise?: number;
             /** Format: int64 */
             flaggedPaise?: number;
@@ -3775,6 +3783,11 @@ export interface components {
             /** Format: int64 */
             lateFeeRemovedPaise?: number;
             parts?: components["schemas"]["PreviewPart"][];
+            /** Format: int64 */
+            extraPaise?: number;
+            /** Format: int64 */
+            creditPaise?: number;
+            creditPaysMonths?: string[];
         };
         PreviewPart: {
             /** Format: uuid */
@@ -3787,6 +3800,10 @@ export interface components {
             outstandingPaise?: number;
             /** Format: int64 */
             lateFeeRemovedPaise?: number;
+            /** Format: int64 */
+            appliedPaise?: number;
+            /** Format: int64 */
+            toCreditPaise?: number;
         };
         TrialBalanceResponse: {
             /** Format: uuid */

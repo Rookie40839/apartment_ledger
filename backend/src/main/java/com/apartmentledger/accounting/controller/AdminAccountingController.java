@@ -221,7 +221,8 @@ public class AdminAccountingController {
     /**
      * Confirms a resident's submission (all its bills or none) or a FLAGGED payment; each service method
      * re-checks under a lock. {@code id} is the submission's, or a payment's. When late fees would be removed,
-     * the body must say how much, as confirm-preview showed it; otherwise 409.
+     * or (L2) part of the money would become credit, the body must say how much, as confirm-preview showed it;
+     * otherwise 409.
      */
     @PostMapping("/payments/{id}/confirm")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
@@ -231,7 +232,8 @@ public class AdminAccountingController {
         Long expected = body == null ? null : body.expectedLateFeeRemovedPaise();
         java.util.Optional<UUID> submission = submittedPaymentService.submissionId(principal.societyId(), id);
         if (submission.isPresent()) {
-            submittedPaymentService.confirm(principal.societyId(), submission.get(), principal.userId(), expected);
+            submittedPaymentService.confirm(principal.societyId(), submission.get(), principal.userId(), expected,
+                    body == null ? null : body.expectedCreditPaise());
         } else {
             paymentService.confirmFlagged(principal.societyId(), id, principal.userId(), expected);
         }
