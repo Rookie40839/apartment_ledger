@@ -6,7 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.apartmentledger.common.AppTime;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -34,7 +34,7 @@ class RecurringExpenseIT extends PostgresRedisIT {
     @Autowired private CommitteeAlerts alerts;
     @Autowired private ItFixtures fixtures;
     @Autowired private JdbcTemplate jdbc;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     @AfterEach
     void realClock() {

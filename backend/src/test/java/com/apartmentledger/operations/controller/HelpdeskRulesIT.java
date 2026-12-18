@@ -15,7 +15,8 @@ import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.security.JwtService;
 import com.apartmentledger.operations.entity.ComplaintCategory;
 import com.apartmentledger.operations.repository.ComplaintCategoryRepository;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
+import com.apartmentledger.support.Mail;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -44,7 +45,7 @@ class HelpdeskRulesIT extends PostgresRedisIT {
     @Autowired private ObjectMapper objectMapper;
     @Autowired private ComplaintCategoryRepository categoryRepository;
     @Autowired private SocietyRepository societyRepository;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     @Test
     void complaintsInOneSocietyGetConsecutiveTicketNumbers_andEachSocietyStartsAtOne() throws Exception {
@@ -70,8 +71,7 @@ class HelpdeskRulesIT extends PostgresRedisIT {
                         .content("{\"status\":\"IN_PROGRESS\",\"note\":\"plumber booked\"}"))
                 .andExpect(status().isOk());
 
-        verify(sesEmailService, timeout(5000)).sendEmail(eq(t.resident().getEmail()),
-                contains(complaint.get("ticketId").asText()), anyString());
+        verify(emailSender, timeout(5000)).send(Mail.mail(t.resident().getEmail(), complaint.get("ticketId").asText(), null));
     }
 
     private JsonNode file(Tenant t) throws Exception {

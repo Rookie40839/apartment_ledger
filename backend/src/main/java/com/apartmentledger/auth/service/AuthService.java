@@ -13,7 +13,10 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.common.Emails;
+import com.apartmentledger.operations.email.EmailCategory;
+import com.apartmentledger.operations.email.EmailMessage;
+import com.apartmentledger.operations.email.EmailSender;
 import java.time.Instant;
 import java.util.List;
 import java.util.UUID;
@@ -30,7 +33,7 @@ public class AuthService {
     private final PasswordEncoder passwordEncoder;
     private final OtpService otpService;
     private final org.springframework.data.redis.core.StringRedisTemplate redisTemplate;
-    private final SesEmailService sesEmailService;
+    private final EmailSender emailSender;
     private final org.springframework.core.env.Environment environment;
     private final SocietyRepository societyRepository;
     private final FlatRepository flatRepository;
@@ -115,11 +118,12 @@ public class AuthService {
         }
         String otp = otpService.generateOtp(identifier, purpose);
         if (environment.acceptsProfiles(org.springframework.core.env.Profiles.of("dev"))) {
-            log.info("DEV OTP for {} ({}): {}", identifier, purpose, otp);
+            log.info("DEV OTP for {} ({}): {}", Emails.mask(identifier), purpose, otp);
         }
         try {
-            sesEmailService.sendEmail(identifier, OtpEmailTemplate.subject(purpose),
-                    OtpEmailTemplate.html(otp, otpService.expiryMinutes()));
+            emailSender.send(EmailMessage.of(EmailCategory.CRITICAL, "otp", identifier, OtpEmailTemplate.subject(purpose),
+                    OtpEmailTemplate.html(otp, otpService.expiryMinutes()))
+                    .withText(OtpEmailTemplate.text(otp, otpService.expiryMinutes())));
         } catch (RuntimeException e) {
             // Do not reveal failure to the caller: for account-bound purposes that would leak existence.
             log.error("Failed to send OTP email (purpose: {})", purpose, e);

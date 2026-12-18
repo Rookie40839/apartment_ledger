@@ -13,6 +13,13 @@ final class OtpEmailTemplate {
         };
     }
 
+    /** The same, for mail apps that do not show HTML. */
+    static String text(String otp, int expiryMinutes) {
+        return "Your ApartmentLedger code is: " + otp + "\n\nIt expires in " + expiryMinutes
+                + " minutes and can be used once.\nIf you did not request this, you can ignore this email."
+                + " Never share this code with anyone.";
+    }
+
     static String html(String otp, int expiryMinutes) {
         return "<div style=\"font-family:Arial,sans-serif;max-width:480px\">"
                 + "<p>Your ApartmentLedger code is:</p>"

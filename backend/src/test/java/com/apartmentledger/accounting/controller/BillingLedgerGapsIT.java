@@ -18,7 +18,8 @@ import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
 import com.apartmentledger.accounting.service.AccountingScheduler;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.security.JwtService;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
+import com.apartmentledger.support.Mail;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -53,7 +54,7 @@ class BillingLedgerGapsIT extends PostgresRedisIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private ExpenseCategoryRepository categoryRepository;
     @Autowired private AccountingScheduler accountingScheduler;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     private String staff(Tenant t, String role) {
         return "Bearer " + jwtService.generateAccessToken(t.admin().getId(), t.id(), List.of(role), "ADMIN", null);
@@ -223,7 +224,7 @@ class BillingLedgerGapsIT extends PostgresRedisIT {
         int alerts = asSystem(() -> jdbc.queryForObject("SELECT COUNT(*) FROM notifications WHERE user_id = ? "
                 + "AND type = 'TRIAL_BALANCE_ALERT'", Integer.class, t.admin().getId()));
         assertEquals(1, alerts);
-        verify(sesEmailService, times(1)).sendEmail(eq(t.admin().getEmail()), anyString(), contains("12.34"));
+        verify(emailSender, times(1)).send(Mail.mail(t.admin().getEmail(), null, "12.34"));
     }
 
     @Test

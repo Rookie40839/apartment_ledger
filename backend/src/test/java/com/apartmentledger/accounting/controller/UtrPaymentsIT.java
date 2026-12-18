@@ -20,7 +20,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.security.JwtService;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
+import com.apartmentledger.support.Mail;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -62,7 +63,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
     @Autowired private com.apartmentledger.accounting.service.AccountingScheduler scheduler;
     @Autowired private com.apartmentledger.accounting.repository.BillRepository billRepository;
     @Autowired private ObjectMapper json;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     private String admin(Tenant t, String role) {
         return jwtService.generateAccessToken(t.admin().getId(), t.id(), List.of(role), "ADMIN", null);
@@ -172,8 +173,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
         assertEquals(300_000L, after.getAmountPaidPaise());
         assertEquals(300_000L, ledgerRows(payment, "BANK", "DEBIT"));
         assertEquals(300_000L, ledgerRows(payment, "ACCOUNTS_RECEIVABLE", "CREDIT"));
-        verify(sesEmailService, timeout(10_000)).sendEmailWithAttachment(
-                eq(t.resident().getEmail()), eq("Payment Received"), anyString(), any());
+        verify(emailSender, timeout(10_000)).send(Mail.attached(t.resident().getEmail(), "Payment Received"));
         call(get(RESIDENT + "/payments/" + payment + "/receipt"), resident(t), null).andExpect(status().isOk());
         call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isConflict());
     }

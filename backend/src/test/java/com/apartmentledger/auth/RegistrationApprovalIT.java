@@ -28,7 +28,8 @@ import com.apartmentledger.auth.repository.SocietyRepository;
 import com.apartmentledger.auth.service.OtpService;
 import com.apartmentledger.common.HashUtils;
 import com.apartmentledger.config.security.JwtService;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
+import com.apartmentledger.support.Mail;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -84,7 +85,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
     @Autowired private PasswordEncoder passwordEncoder;
     @Autowired private OtpService otpService;
     @Autowired private PlatformAdminSync.Updater platformAdmins;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     @AfterEach
     void noPlatformAdminsLeftBehind() {
@@ -181,7 +182,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertEquals("GREEN", reg.get("locationMatch").asText());
         assertEquals("OCCUPIED", flat(flat[0].getId()).getStatus());
         assertNotNull(json(login(email, 200)).get("accessToken"));
-        verify(sesEmailService, never()).sendEmail(eq(t.admin().getEmail()), contains("Approval needed"), anyString());
+        verify(emailSender, never()).send(Mail.mail(t.admin().getEmail(), "Approval needed", null));
     }
 
     @Test
@@ -195,7 +196,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertEquals("PENDING_APPROVAL", reg.get("status").asText());
         assertEquals("VACANT", flat(flat[0].getId()).getStatus(), "not occupied until approved");
         assertCode(login(email, 403), "ACCOUNT_PENDING_APPROVAL");
-        verify(sesEmailService).sendEmail(eq(t.admin().getEmail()), contains("Approval needed"), contains("no location"));
+        verify(emailSender).send(Mail.mail(t.admin().getEmail(), "Approval needed", "no location"));
 
         // OTP sign-in is refused the same way.
         String otp = otpService.generateOtp(email, "LOGIN");
@@ -215,7 +216,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertNotNull(approved.getDecidedAt());
         assertEquals("OCCUPIED", flat(flat[0].getId()).getStatus());
         assertNotNull(json(login(email, 200)).get("accessToken"));
-        verify(sesEmailService).sendEmail(eq(email), contains("approved"), anyString());
+        verify(emailSender).send(Mail.mail(email, "approved", null));
         assertEquals(0, json(call(get("/api/v1/admin/approvals"), staff(t, "ADMIN"), null, 200)).size());
 
         call(post("/api/v1/admin/approvals/resident/" + id + "/approve"), staff(t, "ADMIN"), null, 409);
@@ -254,7 +255,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertEquals("REJECTED", rejected.getStatus());
         assertEquals("Not a resident of this flat", rejected.getRejectionReason());
         assertCode(login(email, 403), "ACCOUNT_REJECTED");
-        verify(sesEmailService).sendEmail(eq(email), contains("not approved"), contains("Not a resident of this flat"));
+        verify(emailSender).send(Mail.mail(email, "not approved", "Not a resident of this flat"));
         call(post("/api/v1/admin/approvals/resident/" + id + "/approve"), staff(t, "ADMIN"), null, 409);
     }
 
@@ -297,7 +298,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertEquals("PENDING_APPROVAL", json(call(post("/api/v1/admin/register"), null, body2, 201)).get("status").asText(),
                 "W6: staff wait even with a perfect location");
         assertCode(login(email2, 403), "ACCOUNT_PENDING_APPROVAL");
-        verify(sesEmailService).sendEmail(eq(t.admin().getEmail()), contains("AUDITOR"), contains("Every staff account"));
+        verify(emailSender).send(Mail.mail(t.admin().getEmail(), "AUDITOR", "Every staff account"));
     }
 
     // ---- W6: an invite belongs to one address, and a rejection is not for ever ----
@@ -342,7 +343,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertEquals(false, info.contains(invited), "the link alone does not reveal the address");
 
         call(post("/api/v1/invite/" + token + "/email-code"), null, null, 200);
-        verify(sesEmailService).sendEmail(eq(invited), anyString(), anyString());
+        verify(emailSender).send(Mail.mail(invited, null, null));
         String otp = redis.opsForValue().get("otp:" + invited + ":REGISTRATION");
         String wrong = "000000".equals(otp) ? "111111" : "000000";
         call(post("/api/v1/invite/" + token + "/email-code/verify"), null, "{\"otp\":\"" + wrong + "\"}", 401);
@@ -448,8 +449,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         UUID societyId = UUID.fromString(reg.get("societyId").asText());
         assertEquals("PENDING_APPROVAL", reg.get("status").asText());
         assertCode(login(founder, 403), "ACCOUNT_PENDING_APPROVAL");
-        verify(sesEmailService, atLeastOnce()).sendEmail(eq(platform.admin().getEmail()), contains("Approval needed"),
-                contains("not accurate enough"));
+        verify(emailSender, atLeastOnce()).send(Mail.mail(platform.admin().getEmail(), "Approval needed", "not accurate enough"));
 
         // Ordinary admins, even SUPER_ADMIN, cannot reach the platform endpoints.
         call(get("/api/v1/platform/societies/pending"), staff(platform, "SUPER_ADMIN"), null, 403);

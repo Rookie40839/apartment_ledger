@@ -46,7 +46,7 @@ public class OtpService {
 
         redisTemplate.opsForValue().set(key, otp, Duration.ofSeconds(expirySeconds));
         redisTemplate.delete(attemptsKey(identifier, purpose));
-        log.info("OTP generated for {} (purpose: {})", identifier, purpose);
+        log.info("OTP generated for {} (purpose: {})", com.apartmentledger.common.Emails.mask(identifier), purpose);
 
         return otp;
     }

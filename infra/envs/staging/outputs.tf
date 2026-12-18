@@ -23,6 +23,3 @@ output "ssm_parameter_path" {
   value       = module.app_host.ssm_path
 }
 
-output "ses_dkim_records" {
-  value = module.email.dkim_records
-}

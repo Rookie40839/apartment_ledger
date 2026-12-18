@@ -1,5 +1,6 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.operations.email.EmailSender;
 import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.operations.entity.Notification;
@@ -23,7 +24,7 @@ import static org.mockito.Mockito.*;
 class NotificationBroadcastTest {
 
     @Mock private NotificationRepository notificationRepository;
-    @Mock private SesEmailService sesEmailService;
+    @Mock private EmailSender emailSender;
     @Mock private PushService pushService;
     @Mock private ResidentRepository residentRepository;
     @InjectMocks private NotificationService notificationService;

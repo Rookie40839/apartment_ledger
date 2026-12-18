@@ -3,18 +3,6 @@ variable "app_host" {
   type        = string
 }
 
-variable "ses_domain" {
-  description = "Domain to verify in SES for staging mail. Empty while staging uses a DuckDNS name."
-  type        = string
-  default     = ""
-}
-
-variable "ses_sender_addresses" {
-  description = "Addresses to verify in SES (the sender, and in the sandbox every recipient you test with)."
-  type        = list(string)
-  default     = []
-}
-
 variable "instance_type" {
   type    = string
   default = "t4g.small"

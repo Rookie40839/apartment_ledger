@@ -23,13 +23,6 @@ output "ssm_parameter_path" {
   value       = module.app_host.ssm_path
 }
 
-output "ses_dkim_records" {
-  value = module.email.dkim_records
-}
-
-output "ses_mail_from_records" {
-  value = module.email.mail_from_records
-}
 
 output "db_endpoint" {
   description = "POSTGRES_HOST parameter."

@@ -8,7 +8,7 @@ An accounting-first management app for one apartment society at a time. A commit
 - **Web:** React + Vite (`frontend/`). It is the older web client. Its `public/` folder holds the static delete-account and privacy-policy pages, which `pages.yml` publishes.
 - **Cloud:**
   - S3 for documents, helpdesk photos and expense invoices
-  - SES for email
+  - Brevo for email (transactional API, `operations/email`; not AWS). Every email goes through `EmailSender`, with a daily budget for the free plan
   - Firebase (optional) for push notifications and SMS verification of mobile numbers
 
 ## What exists
