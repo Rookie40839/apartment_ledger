@@ -9,7 +9,7 @@ variable "env" {
 }
 
 variable "github_repository" {
-  description = "owner/repo"
+  description = "Repository part of the OIDC sub claim: owner@owner_id/repo@repo_id (immutable format)"
   type        = string
 }
 
