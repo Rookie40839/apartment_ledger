@@ -18,7 +18,11 @@ variable "budget_emails" {
 }
 
 variable "github_repository" {
-  description = "owner/repo allowed to deploy."
+  # GitHub OIDC subject format for repositories created after 15 Jul 2026 (this one was created
+  # 18 Aug 2026): owner@owner_id/repo@repo_id. The IDs never change, so a deleted and re-created
+  # repository with the same name cannot assume the role.
+  # https://github.blog/changelog/2026-04-23-immutable-subject-claims-for-github-actions-oidc-tokens
+  description = "owner@owner_id/repo@repo_id allowed to deploy, as it appears in the OIDC sub claim."
   type        = string
-  default     = "Rookie40839/apartment_ledger"
+  default     = "Rookie40839@183851111/apartment_ledger@1338513627"
 }
