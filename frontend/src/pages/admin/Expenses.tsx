@@ -8,6 +8,9 @@ import { canWriteAccounts } from '../../services/permissions';
 import { toPaise } from '../../services/money';
 import { Budgets, OverBudgetBanner, RecurringExpenses, type BudgetCategory } from './ExpensePlanning';
 import { todayInIndia } from '../../services/utrPayment';
+import { apiMessage, apiStatus } from '../../services/errors';
+import { putPresigned, openSignedUrl } from '../../services/files';
+import { INVOICE_TYPES, invoiceFileProblem, openInvoice, saveExpense } from '../../services/invoices';
 
 type ExpenseCategory = BudgetCategory;
 
@@ -28,10 +31,12 @@ export const Expenses: React.FC = () => {
     expenseDate: todayInIndia(),
     amount: '',
     vendor: '',
-    description: '',
-    invoiceFileName: ''
+    description: ''
   });
-  const [submitting, setSubmitting] = useState(false);
+  const [invoice, setInvoice] = useState<File | null>(null);
+  const [formError, setFormError] = useState('');
+  const [notice, setNotice] = useState('');
+  const [submitting, setSubmitting] = useState<'' | 'upload' | 'save'>('');
 
   const fetchExpenses = async () => {
     try {
@@ -65,43 +70,53 @@ export const Expenses: React.FC = () => {
     }
   }, [societyId]);
 
+  /** L4: the invoice goes to S3 first; if that fails, nothing is saved and the form keeps what was typed. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
+    setFormError('');
+    if (!formData.categoryId) return setFormError('Choose a category.');
+    const amountPaise = toPaise(formData.amount);
+    if (amountPaise === null || amountPaise <= 0) return setFormError('Enter an amount in rupees, like 1500 or 1500.50.');
+    setSubmitting(invoice ? 'upload' : 'save');
     try {
-      if (!formData.categoryId) {
-        alert('Please select a category');
-        setSubmitting(false);
-        return;
-      }
-      const amountPaise = toPaise(formData.amount);
-      if (amountPaise === null || amountPaise <= 0) {
-        alert('Enter an amount in rupees, like 1500 or 1500.50');
-        setSubmitting(false);
-        return;
-      }
-      const payload = {
+      await saveExpense({
+        uploadUrl: async (file: File) => (await api.get<{ url: string; s3Key: string }>('/admin/accounting/expenses/invoice-upload-url', {
+          params: { fileName: file.name, contentType: file.type.toLowerCase(), sizeBytes: file.size },
+        })).data,
+        put: (url: string, file: File) => putPresigned(url, file, file.type.toLowerCase()),
+        post: async (expense) => {
+          setSubmitting('save');
+          await api.post('/admin/accounting/expenses', expense);
+        },
+      }, {
         societyId,
         categoryId: formData.categoryId,
         expenseDate: formData.expenseDate,
         amountPaise,
         vendor: formData.vendor,
         description: formData.description,
-        invoiceFileName: formData.invoiceFileName
-      };
-      
-      await api.post('/admin/accounting/expenses', payload).catch(() => {
-        throw new Error('Failed to add expense');
-      });
-      
+      }, invoice);
       await fetchExpenses();
       await fetchCategories();
       setIsModalOpen(false);
-      setFormData({ ...formData, amount: '', vendor: '', description: '', invoiceFileName: '' });
-    } catch (err: any) {
-      alert(err.message);
+      setFormData({ ...formData, amount: '', vendor: '', description: '' });
+      setInvoice(null);
+    } catch (err) {
+      setFormError(apiMessage(err, 'Could not save the expense.'));
     } finally {
-      setSubmitting(false);
+      setSubmitting('');
+    }
+  };
+
+  const viewInvoice = async (expenseId: string) => {
+    setNotice('');
+    try {
+      await openInvoice({
+        downloadUrl: async (id) => (await api.get<{ url: string }>(`/admin/accounting/expenses/${id}/invoice-url`)).data.url,
+        open: openSignedUrl,
+      }, expenseId);
+    } catch (err) {
+      setNotice(apiStatus(err) === 404 ? 'This expense has no invoice.' : apiMessage(err, 'Could not open the invoice.'));
     }
   };
 
@@ -118,6 +133,12 @@ export const Expenses: React.FC = () => {
         {error && (
           <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
             {error}
+          </div>
+        )}
+
+        {notice && (
+          <div role="alert" className="mb-6 p-4 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg">
+            {notice}
           </div>
         )}
 
@@ -146,10 +167,7 @@ export const Expenses: React.FC = () => {
                     <td className="py-3 font-medium text-[var(--color-neutral-900)]">₹{(expense.amountPaise / 100).toFixed(2)}</td>
                     <td className="py-3">
                       {expense.invoiceS3Key ? (
-                        <a href="#" className="text-[var(--color-primary-600)] hover:underline" onClick={(e) => {
-                          e.preventDefault();
-                          alert('Mock: Download Invoice ' + expense.invoiceS3Key);
-                        }}>View</a>
+                        <button type="button" className="text-[var(--color-primary-600)] hover:underline" onClick={() => viewInvoice(expense.id)}>View</button>
                       ) : '-'}
                     </td>
                   </tr>
@@ -162,6 +180,9 @@ export const Expenses: React.FC = () => {
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add Expense">
         <form onSubmit={handleSubmit} className="space-y-4">
+          {formError && (
+            <div role="alert" className="p-3 bg-red-50 text-red-800 border border-red-200 rounded-lg text-sm">{formError}</div>
+          )}
           <div>
             <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Category</label>
             <select
@@ -216,16 +237,25 @@ export const Expenses: React.FC = () => {
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Invoice / Receipt (Mock Upload)</label>
+            <label htmlFor="expense-invoice" className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Invoice / receipt (optional)</label>
             <Input
+              id="expense-invoice"
               type="file"
-              onChange={(e) => setFormData({ ...formData, invoiceFileName: e.target.files?.[0]?.name || '' })}
+              accept={INVOICE_TYPES.join(',')}
+              onChange={(e) => {
+                const file = e.target.files?.[0] ?? null;
+                const problem = file && invoiceFileProblem(file);
+                setFormError(problem || '');
+                setInvoice(problem ? null : file);
+                if (problem) e.target.value = '';
+              }}
             />
+            <p className="text-xs text-[var(--color-neutral-500)] mt-1">PDF, PNG, JPEG or WebP, up to 5 MB.</p>
           </div>
           <div className="pt-4 flex justify-end gap-3">
             <Button variant="secondary" type="button" onClick={() => setIsModalOpen(false)}>Cancel</Button>
-            <Button type="submit" disabled={submitting}>
-              {submitting ? 'Saving...' : 'Add Expense'}
+            <Button type="submit" disabled={!!submitting}>
+              {submitting === 'upload' ? 'Uploading invoice...' : submitting === 'save' ? 'Saving...' : 'Add Expense'}
             </Button>
           </div>
         </form>
