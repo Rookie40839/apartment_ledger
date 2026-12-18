@@ -98,9 +98,15 @@ export const InviteManagement: React.FC = () => {
     }
   };
 
-  const copyToClipboard = () => {
-    navigator.clipboard.writeText(generatedLink);
-    alert('Link copied to clipboard!');
+  const copyToClipboard = async () => {
+    try {
+      await navigator.clipboard.writeText(generatedLink);
+      setError('');
+      setSuccess('Link copied.');
+    } catch {
+      setSuccess('');
+      setError('Could not copy the link. Select it and copy it yourself.');
+    }
   };
 
   return (

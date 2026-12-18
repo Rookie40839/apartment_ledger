@@ -11,6 +11,17 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
     List<LedgerEntry> findBySocietyIdAndAccountTypeOrderByCreatedAtDesc(UUID societyId, String accountType);
     List<LedgerEntry> findByFlatIdOrderByCreatedAtDesc(UUID flatId);
     List<LedgerEntry> findByReferenceTypeAndReferenceId(String referenceType, UUID referenceId);
+
+    /**
+     * F2: money that came from the bank straight into flats' credit since [from] (a UTR's extra, a part its bill
+     * could not take, an online excess). Credit spent on bills is not new money and is not in here.
+     */
+    @org.springframework.data.jpa.repository.Query("""
+            select coalesce(sum(e.amountPaise), 0) from LedgerEntry e where e.societyId = :societyId
+              and e.accountType = 'RESIDENT_ADVANCE' and e.entryType = 'CREDIT'
+              and e.referenceType in ('PAYMENT_SUBMISSION', 'ADVANCE') and e.createdAt >= :from""")
+    long sumCreditFromBankSince(@org.springframework.data.repository.query.Param("societyId") UUID societyId,
+                                @org.springframework.data.repository.query.Param("from") java.time.ZonedDateTime from);
     boolean existsByRazorpayPaymentIdAndAccountType(String razorpayPaymentId, String accountType);
     List<LedgerEntry> findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(UUID societyId, UUID flatId, String accountType);
 

@@ -62,6 +62,7 @@ class UtrPaymentsIT extends PostgresRedisIT {
     @Autowired private JdbcTemplate jdbc;
     @Autowired private com.apartmentledger.accounting.service.AccountingScheduler scheduler;
     @Autowired private com.apartmentledger.accounting.repository.BillRepository billRepository;
+    @Autowired private com.apartmentledger.accounting.repository.LedgerEntryRepository ledgerEntryRepository;
     @Autowired private ObjectMapper json;
     @MockBean private EmailSender emailSender;
 
@@ -497,6 +498,9 @@ class UtrPaymentsIT extends PostgresRedisIT {
                 .andExpect(jsonPath("$[0].totalCollectedPaise").value(400_000))
                 .andExpect(jsonPath("$[0].keptAsCreditPaise").value(100_000))
                 .andExpect(jsonPath("$[0].paidFromCreditPaise").value(100_000));
+        // F2: the digest's query sees the 1,000 that came in as credit, and only that (not the credit it spent)
+        assertEquals(100_000L, asTenant(t.id(), () -> ledgerEntryRepository.sumCreditFromBankSince(t.id(),
+                java.time.ZonedDateTime.now().minusHours(1))));
 
         // The resident is told about the credit (the listener runs after commit, on another thread).
         long told = 0;
@@ -611,10 +615,11 @@ class UtrPaymentsIT extends PostgresRedisIT {
         asSystem(() -> jdbc.update("UPDATE bills SET late_fee_paise = 1000, total_paise = 301000 WHERE id = ?", bill.getId()));
         String id = submitted(t, bill, 100_000L, utr());
         String url = "/api/v1/admin/accounting/bills/" + bill.getId();
-        for (String change : List.of("/void", "/waive-late-fee")) {
-            call(post(url + change).param("reason", "Wrong"), admin(t, "ADMIN"), null).andExpect(status().isConflict())
-                    .andExpect(jsonPath("$.message", containsString("waiting for confirmation")));
-        }
+        call(post(url + "/void").param("reason", "Wrong"), admin(t, "ADMIN"), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message", containsString("waiting for confirmation")));
+        // F4: same rule, and the message says what to do
+        call(post(url + "/waive-late-fee").param("reason", "Wrong"), admin(t, "ADMIN"), null).andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value("Confirm or reject the pending payment first, then waive the fee."));
         call(post(ADMIN + "/" + id + "/reject"), admin(t, "ADMIN"), "{\"note\":\"Not received\"}").andExpect(status().isOk());
         call(post(url + "/void").param("reason", "Wrong"), admin(t, "ADMIN"), null).andExpect(status().isOk());
     }

@@ -56,6 +56,7 @@ public class ReminderScheduler {
     private final SocietyRepository societyRepository;
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
+    private final com.apartmentledger.accounting.repository.LedgerEntryRepository ledgerEntryRepository;
     private final com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     private final ComplaintRepository complaintRepository;
     private final MeetingRepository meetingRepository;
@@ -177,19 +178,26 @@ public class ReminderScheduler {
         LocalDate today = AppTime.today();
         ZonedDateTime startOfDay = today.atStartOfDay(AppTime.ZONE);
         transactionTemplate.executeWithoutResult(status -> {
-            List<Payment> payments = paymentRepository.findConfirmedSince(societyId, startOfDay);
+            // F2: only new money counts as received. An ADVANCE payment spends credit the flat already had; that
+            // credit was counted when it came in, so it gets its own line here and is not counted again.
+            List<Payment> confirmed = paymentRepository.findConfirmedSince(societyId, startOfDay);
+            List<Payment> payments = confirmed.stream().filter(p -> !"ADVANCE".equals(p.getPaymentMethod())).toList();
+            long creditSpentPaise = confirmed.stream().filter(p -> "ADVANCE".equals(p.getPaymentMethod()))
+                    .mapToLong(Payment::getAmountPaise).sum();
+            long creditInPaise = ledgerEntryRepository.sumCreditFromBankSince(societyId, startOfDay);
             long toConfirm = submissionRepository.countBySocietyIdAndStatus(societyId, "SUBMITTED");
-            long paidPaise = payments.stream().mapToLong(Payment::getAmountPaise).sum();
+            long paidPaise = payments.stream().mapToLong(Payment::getAmountPaise).sum() + creditInPaise;
             long complaints = complaintRepository.countBySocietyIdAndCreatedAtGreaterThanEqual(
                     societyId, startOfDay.toOffsetDateTime());
             // The next 7 days, today included.
             long dueSoon = billRepository.countBySocietyIdAndDueDateBetweenAndStatusIn(
                     societyId, today, today.plusDays(6), UNPAID);
-            if (payments.isEmpty() && complaints == 0 && dueSoon == 0 && toConfirm == 0) return;
+            if (confirmed.isEmpty() && creditInPaise == 0 && complaints == 0 && dueSoon == 0 && toConfirm == 0) return;
 
             String body = payments.size() + (payments.size() == 1 ? " payment" : " payments") + " received today ("
                     + rupees(paidPaise) + "), " + complaints + (complaints == 1 ? " new complaint" : " new complaints")
                     + ", " + dueSoon + (dueSoon == 1 ? " bill" : " bills") + " due in the next 7 days."
+                    + (creditSpentPaise == 0 ? "" : " " + rupees(creditSpentPaise) + " of flats' credit paid bills.")
                     + (toConfirm == 0 ? "" : " " + toConfirm
                         + (toConfirm == 1 ? " payment is" : " payments are") + " waiting for you to confirm.");
             for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", DIGEST_ROLES)) {

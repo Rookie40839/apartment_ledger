@@ -3,6 +3,7 @@ import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { canManageCommunity } from '../../services/permissions';
 import { uploadFileToS3 } from '../../services/s3Service';
+import { apiMessage } from '../../services/errors';
 
 interface Document {
   id: string;
@@ -24,6 +25,7 @@ export const AdminDocuments = () => {
   const [title, setTitle] = useState('');
   const [category, setCategory] = useState('POLICY');
   const [uploading, setUploading] = useState(false);
+  const [uploadError, setUploadError] = useState('');
 
   const fetchDocuments = async () => {
     try {
@@ -45,6 +47,7 @@ export const AdminDocuments = () => {
     if (!file || !title) return;
 
     setUploading(true);
+    setUploadError('');
     try {
       // 1. Upload to S3 (server generates s3Key)
       const s3Key = await uploadFileToS3(file);
@@ -63,8 +66,7 @@ export const AdminDocuments = () => {
       setFile(null);
       fetchDocuments();
     } catch (error) {
-      console.error('Upload failed', error);
-      alert('Upload failed');
+      setUploadError(apiMessage(error, 'The upload failed. Please try again.'));
     } finally {
       setUploading(false);
     }
@@ -83,6 +85,9 @@ export const AdminDocuments = () => {
 
       {canUpload && <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] p-6 mb-8">
         <h2 className="text-lg font-medium text-[var(--color-neutral-900)] mb-4">Upload Document</h2>
+        {uploadError && (
+          <div role="alert" className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">{uploadError}</div>
+        )}
         <form onSubmit={handleUpload} className="flex gap-4 items-end">
           <div className="flex-1">
             <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Title</label>
