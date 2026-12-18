@@ -76,8 +76,9 @@ public class NotificationListener {
             if (event.paymentId() == null) {
                 // The whole amount went to the flat's credit: there is no payments row to receipt.
                 String title = "Payment held as credit";
-                String body = "We received your payment of " + amount + reference + ". No bill was due, so it is "
-                        + "held as credit for your flat and will be used against your next bill.";
+                // L2: also the part of a confirmed UTR that went to credit (an extra, or a bill paid meanwhile).
+                String body = amount + " of your payment" + reference + " is held as credit for your flat. "
+                        + "It pays your bills, oldest first, including bills that come later.";
                 notificationService.sendNotification(event.societyId(), event.residentId(), "RESIDENT",
                         "PAYMENT_RECEIVED", title, body, "/resident/dues", event.residentEmail());
                 log.info("Handled PaymentReceivedEvent (credit only) for resident {}", event.residentId());

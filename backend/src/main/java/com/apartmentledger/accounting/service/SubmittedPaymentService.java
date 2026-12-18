@@ -48,7 +48,12 @@ import org.springframework.transaction.annotation.Transactional;
  * {@link Payment} per bill, submitted, confirmed and rejected together.
  *
  * <p>Locks: the submission first, then its bills in ascending id order, so two requests that touch
- * the same bills cannot end up waiting for each other.
+ * the same bills cannot end up waiting for each other. Confirm also locks the flat's other open bills, in the
+ * same ascending order, because credit it creates pays them (L2).
+ *
+ * <p>L2: money the society received is never refused at confirm. A part larger than its bill now owes pays the
+ * bill and the rest becomes credit; a part whose bill was paid or voided meanwhile becomes credit whole
+ * (status CREDITED); the submission's extra becomes credit. The confirmer must have seen that amount.
  */
 @Slf4j
 @Service
@@ -56,6 +61,9 @@ import org.springframework.transaction.annotation.Transactional;
 public class SubmittedPaymentService {
 
     public static final String SUBMITTED = "SUBMITTED";
+    /** L2: a part whose bill could take none of it; the whole part went to the flat's credit. */
+    public static final String CREDITED = "CREDITED";
+    static final String CREDIT_REFERENCE = "PAYMENT_SUBMISSION";
     /** A submission in one of these holds its UTR. A rejected one gives it back. */
     static final List<String> ACTIVE = List.of(SUBMITTED, "CONFIRMED");
     static final int MAX_PENDING_PER_BILL = 3;
@@ -81,6 +89,7 @@ public class SubmittedPaymentService {
     private final PaymentDetailsService paymentDetailsService;
     private final PaymentService paymentService;
     private final NotificationService notificationService;
+    private final AdvanceService advanceService;
 
     /** Spaces removed and uppercased, so one UTR typed two ways is still one UTR. Null when blank. */
     /** The UTR behind a reference the committee typed: null for cash, or when it does not look like one. */
@@ -157,6 +166,9 @@ public class SubmittedPaymentService {
             checkAllocation(bills.get(i), allocations.get(i).amountPaise(), r.paymentDate());
             total = Math.addExact(total, allocations.get(i).amountPaise());
         }
+        long extra = r.extra();
+        if (extra < 0) throw new BadRequestException("The extra amount cannot be negative");
+        total = Math.addExact(total, extra);
 
         PaymentSubmission submission = new PaymentSubmission();
         submission.setSocietyId(societyId);
@@ -166,6 +178,7 @@ public class SubmittedPaymentService {
         submission.setPaymentMethod(r.paymentMethod());
         submission.setPaymentDate(r.paymentDate());
         submission.setTotalPaise(total);
+        submission.setExtraPaise(extra);
         submission.setStatus(SUBMITTED);
         submission.setNote(note);
         submission.setSubmittedBy(residentId);
@@ -181,6 +194,7 @@ public class SubmittedPaymentService {
                 bills.stream().collect(Collectors.toMap(Bill::getId, Function.identity())), null);
         String body = dto.aptCode() + " submitted Rs. " + rupees(total)
                 + (bills.size() == 1 ? "" : " for " + bills.size() + " bills")
+                + (extra > 0 ? " (Rs. " + rupees(extra) + " of it extra, to keep as credit)" : "")
                 + ", UTR " + submission.getUtr() + ". Check it against the bank statement.";
         for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(
                 societyId, "ACTIVE", CONFIRMER_ROLES)) {
@@ -278,7 +292,7 @@ public class SubmittedPaymentService {
         SubmittedPaymentDto.BillShare first = allocations.get(0);
         return new SubmittedPaymentDto(s.getId(), s.getStatus(), first.billId(), s.getFlatId(), first.aptCode(),
                 enteredBy == null ? null : enteredBy.name(), s.getTotalPaise(), s.getPaymentMethod(), s.getUtr(), s.getPaymentDate(),
-                s.getSubmittedAt(), s.getNote(), allocations, enteredBy, null);
+                s.getSubmittedAt(), s.getNote(), allocations, enteredBy, null, s.getExtraPaise());
     }
 
     /**
@@ -297,56 +311,113 @@ public class SubmittedPaymentService {
     @Transactional(readOnly = true)
     public ConfirmPreviewDto preview(UUID societyId, UUID submissionId) {
         PaymentSubmission submission = requireSubmitted(submissionRepository.findById(submissionId), societyId);
-        Map<UUID, Bill> bills = billRepository.findAllById(parts(submission).stream().map(Payment::getBillId).toList())
+        List<Payment> payments = parts(submission);
+        Map<UUID, Bill> bills = billRepository.findAllById(payments.stream().map(Payment::getBillId).toList())
                 .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
-        return ConfirmPreviewDto.of(submission.getPaymentDate(), parts(submission).stream()
-                .map(p -> paymentService.previewPart(bills.get(p.getBillId()), p.getAmountPaise(), p.getPaymentDate()))
+        List<Split> splits = payments.stream().map(p -> split(bills.get(p.getBillId()), p)).toList();
+        long credit = credit(submission, splits);
+        List<LocalDate> pays = credit > 0 ? creditPays(submission, splits, credit) : List.of();
+        return ConfirmPreviewDto.of(submission.getPaymentDate(), splits.stream().map(Split::preview)
                 .sorted(Comparator.comparing(ConfirmPreviewDto.PreviewPart::billingMonth)
-                        .thenComparing(ConfirmPreviewDto.PreviewPart::billId)).toList());
+                        .thenComparing(ConfirmPreviewDto.PreviewPart::billId)).toList(),
+                submission.getExtraPaise(), pays);
+    }
+
+    /** L2: what confirm does with one part: late fees it removes, what goes to the bill, what becomes credit. */
+    record Split(Bill bill, Payment part, long feesRemoved, long applied, long toCredit) {
+        ConfirmPreviewDto.PreviewPart preview() {
+            return new ConfirmPreviewDto.PreviewPart(bill.getId(), bill.getBillingMonth(), part.getAmountPaise(),
+                    bill.outstandingPaise(), feesRemoved, applied, toCredit);
+        }
+    }
+
+    /**
+     * Written off: refused, as before L2 (reverse the write-off first). Paid, voided or cancelled: all credit.
+     * Otherwise the bill takes what it owes once fees charged after the payment date are gone.
+     */
+    private Split split(Bill bill, Payment part) {
+        long amount = part.getAmountPaise();
+        if ("WRITTEN_OFF".equals(bill.getStatus())) {
+            throw new BadRequestException("Bill is written off (" + name(bill) + "). Nothing was confirmed. "
+                    + "Reverse the write-off first, or reject this payment.");
+        }
+        if (!isPayable(bill)) return new Split(bill, part, 0L, 0L, amount);
+        long fees = lateFeeService.feesRemovedByAtLeast(bill, amount, part.getPaymentDate());
+        long owes = Math.max(0L, bill.outstandingPaise() - fees);
+        if (amount > owes && bill.getWrittenOffPaise() > 0) {
+            throw new BadRequestException("This payment puts Rs. " + rupees(amount) + " on " + name(bill)
+                    + ", more than the bill still owes (Rs. " + rupees(owes) + "), and part of the bill is written off. "
+                    + "Nothing was confirmed. Reverse the write-off first, or reject this payment.");
+        }
+        long applied = Math.min(amount, owes);
+        return new Split(bill, part, fees, applied, amount - applied);
+    }
+
+    private static long credit(PaymentSubmission submission, List<Split> splits) {
+        return submission.getExtraPaise() + splits.stream().mapToLong(Split::toCredit).sum();
+    }
+
+    /** The months of the flat's open bills the credit will pay, oldest first, as {@link AdvanceService#applyToOpenBills} does. */
+    private List<LocalDate> creditPays(PaymentSubmission submission, List<Split> splits, long credit) {
+        Map<UUID, Split> own = splits.stream().collect(Collectors.toMap(s -> s.bill().getId(), Function.identity()));
+        long available = Math.max(0L, advanceService.balance(submission.getSocietyId(), submission.getFlatId())) + credit;
+        List<LocalDate> months = new ArrayList<>();
+        for (UUID id : billRepository.findOpenBillIds(submission.getFlatId())) {
+            if (available <= 0) break;
+            Split split = own.get(id);
+            if (split == null && paymentRepository.isWaiting(id)) continue;
+            Bill bill = split != null ? split.bill() : billRepository.findById(id).orElse(null);
+            if (bill == null) continue;
+            long owes = bill.outstandingPaise() - (split == null ? 0L : split.feesRemoved() + split.applied());
+            if (owes <= 0) continue;
+            available -= Math.min(owes, available);
+            months.add(bill.getBillingMonth());
+        }
+        return months;
+    }
+
+    /** Nothing becomes credit unless the confirmer's screen showed that amount (L2), like late fees (L1). */
+    static void requireCreditSeen(long creditPaise, Long expected) {
+        LateFeeService.requireSeen(creditPaise, expected);
     }
 
     /**
      * The money is in the bank: apply each part like an offline payment, or none of them. Every bill is
-     * checked again under its lock, because it may have been paid or voided since.
+     * checked again under its lock, because it may have been paid or voided since: what a bill can no longer
+     * take becomes credit for the flat (L2), which then pays the flat's open bills, oldest first.
      *
      * @param expectedLateFeeRemovedPaise what the preview showed; needed when late fees would be removed
+     * @param expectedCreditPaise what the preview showed; needed when credit would be created
      */
     @Auditable(module = "ACCOUNTING", action = "CONFIRM_SUBMITTED_PAYMENT")
     @Transactional
-    public void confirm(UUID societyId, UUID submissionId, UUID reviewerId, Long expectedLateFeeRemovedPaise) {
+    public void confirm(UUID societyId, UUID submissionId, UUID reviewerId, Long expectedLateFeeRemovedPaise,
+                        Long expectedCreditPaise) {
         PaymentSubmission submission = lockSubmitted(societyId, submissionId);
         List<Payment> payments = parts(submission);
-        List<Bill> bills = new ArrayList<>();
-        for (Payment payment : payments) {
-            Bill bill = lockBill(payment.getBillId());
-            if (!isPayable(bill)) {
-                throw new BadRequestException("Bill is not payable (" + name(bill) + ", status: " + bill.getStatus()
-                        + "). Nothing was confirmed. Reject this payment instead.");
-            }
-            long outstanding = bill.outstandingPaise();
-            if (payment.getAmountPaise() > outstanding) {
-                throw new BadRequestException("This payment puts Rs. " + rupees(payment.getAmountPaise()) + " on "
-                        + name(bill) + ", more than the bill still owes (Rs. " + rupees(outstanding)
-                        + "). Nothing was confirmed. Reject this payment instead.");
-            }
-            bills.add(bill);
-        }
-        long[] feesRemoved = new long[payments.size()];
-        for (int i = 0; i < payments.size(); i++) {
-            feesRemoved[i] = lateFeeService.feesRemovedBy(bills.get(i), payments.get(i).getAmountPaise(), payments.get(i).getPaymentDate());
-        }
-        LateFeeService.requireSeen(java.util.Arrays.stream(feesRemoved).sum(), expectedLateFeeRemovedPaise);
+        Map<UUID, Bill> locked = lockWithOpenBills(submission.getFlatId(), payments);
+        List<Split> splits = payments.stream().map(p -> split(locked.get(p.getBillId()), p)).toList();
+        LateFeeService.requireSeen(splits.stream().mapToLong(Split::feesRemoved).sum(), expectedLateFeeRemovedPaise);
+        long credit = credit(submission, splits);
+        requireCreditSeen(credit, expectedCreditPaise);
+
         ZonedDateTime now = ZonedDateTime.now();
         review(submission, "CONFIRMED", null, reviewerId, now);
-        for (int i = 0; i < payments.size(); i++) {
-            Payment payment = payments.get(i);
-            payment.setStatus("CONFIRMED");
+        for (Split split : splits) {
+            Payment payment = split.part();
+            Bill bill = split.bill();
             payment.setReviewedBy(reviewerId);
             payment.setReviewedAt(now);
             payment.setRecordedBy(reviewerId);
+            if (split.applied() == 0) {
+                payment.setStatus(CREDITED);
+                paymentRepository.save(payment);
+                continue;
+            }
+            payment.setStatus("CONFIRMED");
+            payment.setAmountPaise(split.applied());
             // PaymentReceivedEvent tells the resident, with the receipt for this bill.
-            Bill bill = bills.get(i);
-            if (feesRemoved[i] > 0) {
+            if (split.feesRemoved() > 0) {
                 lateFeeService.removeFeesChargedAfter(bill, payment.getPaymentDate(), reviewerId);
             }
             if (payment.getAmountPaise() == bill.outstandingPaise()) {
@@ -354,6 +425,22 @@ public class SubmittedPaymentService {
             }
             paymentService.applyOfflinePayment(bill, payment, reviewerId);
         }
+        if (credit > 0) {
+            String aptCode = payments.get(0).getAptCode();
+            advanceService.recordAdvance(societyId, submission.getFlatId(), aptCode, credit, CREDIT_REFERENCE,
+                    submission.getId(), "Extra from UTR " + submission.getUtr(), reviewerId);
+            paymentService.publishCreditHeld(societyId, submission.getFlatId(), aptCode, credit, submission.getUtr());
+            advanceService.applyToOpenBills(societyId, submission.getFlatId(), reviewerId);
+        }
+    }
+
+    /** The submission's bills and the flat's other open bills, locked in ascending id order. */
+    private Map<UUID, Bill> lockWithOpenBills(UUID flatId, List<Payment> payments) {
+        java.util.TreeSet<UUID> ids = new java.util.TreeSet<>(billRepository.findOpenBillIds(flatId));
+        payments.forEach(p -> ids.add(p.getBillId()));
+        Map<UUID, Bill> locked = new java.util.HashMap<>();
+        for (UUID id : ids) locked.put(id, lockBill(id));
+        return locked;
     }
 
     /** The money did not arrive: FAILED with a note the resident sees. Nothing reaches the ledger. */

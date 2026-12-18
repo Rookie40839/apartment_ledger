@@ -7,11 +7,20 @@ const rupees = (paise: number | null | undefined) =>
 /** L1: what confirming or recording a payment would do, from the server, before it happens. */
 export type ConfirmPreview = components['schemas']['ConfirmPreviewDto'];
 
-/** Something the treasurer must see first; otherwise the payment goes through in one click as before. */
-export const needsReview = (p: ConfirmPreview): boolean => (p.lateFeeRemovedPaise ?? 0) > 0;
+/** Something the treasurer must see first (late fees removed, or L2 credit); otherwise one click as before. */
+export const needsReview = (p: ConfirmPreview): boolean => (p.lateFeeRemovedPaise ?? 0) > 0 || (p.creditPaise ?? 0) > 0;
 
 /** What the screen showed, so the server can refuse if the payment changed since. */
-export const confirmBody = (p: ConfirmPreview) => ({ expectedLateFeeRemovedPaise: p.lateFeeRemovedPaise ?? 0 });
+export const confirmBody = (p: ConfirmPreview) => ({
+  expectedLateFeeRemovedPaise: p.lateFeeRemovedPaise ?? 0,
+  expectedCreditPaise: p.creditPaise ?? 0,
+});
+
+/** "November 2026", from an ISO date. */
+export const monthName = (iso: string): string => {
+  const [y, m] = iso.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
+};
 
 /** "10 Dec 2026", from an ISO date, read as a calendar day (no time zone shift). */
 export const dayLabel = (iso?: string | null): string => {
@@ -21,5 +30,13 @@ export const dayLabel = (iso?: string | null): string => {
 };
 
 /** The sentence after "Paid on <date>." */
-export const reviewLines = (p: ConfirmPreview, verb: 'Confirming' | 'Recording'): string[] =>
-  needsReview(p) ? [`${verb} removes ${rupees(p.lateFeeRemovedPaise)} of late fees charged after that date.`] : [];
+export const reviewLines = (p: ConfirmPreview, verb: 'Confirming' | 'Recording', flat?: string): string[] => {
+  const lines: string[] = [];
+  if ((p.lateFeeRemovedPaise ?? 0) > 0) lines.push(`${verb} removes ${rupees(p.lateFeeRemovedPaise)} of late fees charged after that date.`);
+  if ((p.creditPaise ?? 0) > 0) {
+    lines.push(`${rupees(p.creditPaise)} will be kept as credit for ${flat || 'the flat'}.`);
+    const months = p.creditPaysMonths ?? [];
+    if (months.length > 0) lines.push(`It will pay ${months.map(monthName).join(', then ')} first.`);
+  }
+  return lines;
+};

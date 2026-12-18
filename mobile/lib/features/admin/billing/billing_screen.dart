@@ -465,7 +465,7 @@ class _ReviewTile extends ConsumerWidget {
         content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text('${formatPaise(amountPaise)} from ${aptCode ?? 'the flat'} will be applied to ${billCount > 1 ? '$billCount bills' : 'the bill'} '
               'and recorded in the books.'),
-          ...paymentReviewLines(ctx, preview!, 'Confirming'),
+          ...paymentReviewLines(ctx, preview!, 'Confirming', flat: aptCode),
         ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),

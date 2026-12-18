@@ -121,6 +121,7 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
         preview={review?.preview ?? null}
         title={`Confirm payment from ${review?.p.aptCode ?? ''}`}
         verb="Confirming"
+        flat={review?.p.aptCode ?? undefined}
         action="Confirm"
         onClose={() => setReview(null)}
         onConfirm={(preview) => send(review!.p, preview)}

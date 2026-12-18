@@ -132,7 +132,7 @@ public class PaymentService {
 
     ConfirmPreviewDto.PreviewPart previewPart(Bill bill, long amountPaise, LocalDate paymentDate) {
         return new ConfirmPreviewDto.PreviewPart(bill.getId(), bill.getBillingMonth(), amountPaise, bill.outstandingPaise(),
-                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate));
+                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate), amountPaise, 0L);
     }
 
     /** What {@link #recordOfflinePayment} would do to the bill's late fees. Nothing is changed. */
@@ -423,6 +423,11 @@ public class PaymentService {
                     savedPayment != null ? savedPayment.getId() : null);
         }
         return savedPayment;
+    }
+
+    /** L2: money of a UTR the committee confirmed went to the flat's credit; the residents are told (no receipt). */
+    void publishCreditHeld(UUID societyId, UUID flatId, String aptCode, long amountPaise, String reference) {
+        publishPaymentReceived(societyId, flatId, aptCode, amountPaise, reference, null);
     }
 
     private void publishPaymentReceived(UUID societyId, UUID flatId, String aptCode, long amountPaise,

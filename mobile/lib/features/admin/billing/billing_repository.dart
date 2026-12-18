@@ -69,19 +69,25 @@ class SubmittedPayment {
 
 /// L1: what confirming or recording a payment would do, from the server, before it happens.
 class ConfirmPreview {
-  const ConfirmPreview({this.paymentDate, this.lateFeeRemovedPaise = 0});
+  const ConfirmPreview({this.paymentDate, this.lateFeeRemovedPaise = 0, this.creditPaise = 0, this.creditPaysMonths = const []});
   final String? paymentDate;
   final int lateFeeRemovedPaise;
 
+  /// L2: what becomes credit for the flat, and the months of the open bills it then pays, oldest first.
+  final int creditPaise;
+  final List<String> creditPaysMonths;
+
   /// Something the treasurer must see before it happens.
-  bool get needsReview => lateFeeRemovedPaise > 0;
+  bool get needsReview => lateFeeRemovedPaise > 0 || creditPaise > 0;
 
   /// What the screen showed, so the server can refuse if the payment changed since.
-  Map<String, dynamic> get body => {'expectedLateFeeRemovedPaise': lateFeeRemovedPaise};
+  Map<String, dynamic> get body => {'expectedLateFeeRemovedPaise': lateFeeRemovedPaise, 'expectedCreditPaise': creditPaise};
 
   factory ConfirmPreview.fromJson(Map<String, dynamic> j) => ConfirmPreview(
         paymentDate: jsonStrOrNull(j, 'paymentDate'),
         lateFeeRemovedPaise: jsonInt(j, 'lateFeeRemovedPaise'),
+        creditPaise: (j['creditPaise'] as num?)?.toInt() ?? 0, // absent from servers before L2
+        creditPaysMonths: [for (final m in (j['creditPaysMonths'] as List?) ?? const []) '$m'],
       );
 }
 

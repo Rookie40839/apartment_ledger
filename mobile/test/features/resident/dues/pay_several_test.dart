@@ -33,7 +33,7 @@ class _Repo extends Fake implements DuesRepository {
       configured: true, upiVpa: 'soc@okaxis', upiLink: 'upi://pay?pa=soc@okaxis&am=1000.00', payablePaise: 100000);
   @override
   Future<void> submitPayment({required List<Allocation> allocations, required String method, required String utr,
-      required String paymentDate, String? note}) async {
+      required String paymentDate, String? note, int extraPaise = 0}) async {
     sent = allocations;
     this.utr = utr;
   }

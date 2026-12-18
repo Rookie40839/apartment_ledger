@@ -94,3 +94,10 @@ test('paid and payable bills', () => {
   assert.equal(isPayable({ ...b('WRITTEN_OFF', 400), writtenOffPaise: 600 }), false);
   assert.equal(isPaid({ ...b('WRITTEN_OFF', 400), writtenOffPaise: 600 }), false);
 });
+
+test('L2: an extra amount is optional, in paise, and never negative', () => {
+  assert.equal(checkUtrForm(form({ extra: '' }), [bill], today).request?.extraPaise, undefined);
+  assert.equal(checkUtrForm(form({ extra: '500' }), [bill], today).request?.extraPaise, 50000);
+  assert.deepEqual(errorsFor({ extra: '-5' }), ['extra']);
+  assert.deepEqual(errorsFor({ extra: 'abc' }), ['extra']);
+});

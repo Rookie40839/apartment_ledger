@@ -10,9 +10,21 @@ import java.util.UUID;
  *
  * <p>App builds from before split payments send {@code billId} and {@code amountPaise} instead; they
  * are read as one allocation, and ignored when allocations are given.
+ *
+ * <p>L2: {@code extraPaise} is money sent beyond the bills, kept as credit for the flat once confirmed.
+ * Builds from before L2 do not send it: 0.
  */
 public record SubmitPaymentRequest(UUID billId, Long amountPaise, String paymentMethod, String utr,
-                                   LocalDate paymentDate, String note, List<Allocation> allocations) {
+                                   LocalDate paymentDate, String note, List<Allocation> allocations, Long extraPaise) {
+
+    public SubmitPaymentRequest(UUID billId, Long amountPaise, String paymentMethod, String utr,
+                                LocalDate paymentDate, String note, List<Allocation> allocations) {
+        this(billId, amountPaise, paymentMethod, utr, paymentDate, note, allocations, null);
+    }
+
+    public long extra() {
+        return extraPaise == null ? 0L : extraPaise;
+    }
 
     public record Allocation(UUID billId, Long amountPaise) {}
 

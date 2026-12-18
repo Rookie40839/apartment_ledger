@@ -411,8 +411,12 @@ class UtrPaymentsIT extends PostgresRedisIT {
                 "SELECT count(*) FROM payments WHERE society_id = ?", Integer.class, t.id())));
     }
 
+    /**
+     * L2: a bill that received another payment while the UTR waited takes what it still owes; the rest becomes
+     * credit, but only once the confirmer has seen the amount (409 before). The ledger stays balanced.
+     */
     @Test
-    void confirmChangesNothingIfOneBillWasPaidMeanwhile() throws Exception {
+    void aBillPaidMeanwhileTakesWhatItOwesAndTheRestBecomesCredit() throws Exception {
         Tenant t = configured();
         Bill[] bills = monthlyBills(t, 2);
         String id = body(submitSplit(resident(t), utr(), 300_000L, bills).andExpect(status().isOk())).get("id").asText();
@@ -420,20 +424,102 @@ class UtrPaymentsIT extends PostgresRedisIT {
                 {"billId":"%s","amountPaise":1000,"paymentMethod":"CASH","paymentDate":"%s"}"""
                 .formatted(bills[1].getId(), AppTime.today())).andExpect(status().isOk());
 
-        String month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH)
-                .format(bills[1].getBillingMonth());
-        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isBadRequest())
-                .andExpect(jsonPath("$.message", containsString(month)));
-        assertEquals(0L, fixtures.reload(bills[0]).getAmountPaidPaise());
-        assertEquals(1_000L, fixtures.reload(bills[1]).getAmountPaidPaise());
-        assertEquals(2, (int) asSystem(() -> jdbc.queryForObject(
-                "SELECT count(*) FROM payments WHERE submission_id = ?::uuid AND status = 'SUBMITTED'", Integer.class, id)));
+        call(get(ADMIN + "/" + id + "/confirm-preview"), admin(t, "ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.creditPaise").value(1000))
+                .andExpect(jsonPath("$.parts[*].toCreditPaise", org.hamcrest.Matchers.containsInAnyOrder(0, 1000)))
+                .andExpect(jsonPath("$.parts[*].appliedPaise", org.hamcrest.Matchers.containsInAnyOrder(300_000, 299_000)));
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), null).andExpect(status().isConflict());
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), "{\"expectedCreditPaise\":999}")
+                .andExpect(status().isConflict());
+        assertEquals(0L, fixtures.reload(bills[0]).getAmountPaidPaise(), "nothing confirmed yet");
 
-        // Rejecting by the id of one of its payments, as an older app would, rejects the whole transfer.
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), "{\"expectedCreditPaise\":1000}")
+                .andExpect(status().isOk());
+        assertEquals(300_000L, fixtures.reload(bills[0]).getAmountPaidPaise());
+        assertEquals(300_000L, fixtures.reload(bills[1]).getAmountPaidPaise());
+        assertEquals("PAID", fixtures.reload(bills[1]).getStatus());
+        assertEquals(299_000L, asSystem(() -> jdbc.queryForObject(
+                "SELECT amount_paise FROM payments WHERE submission_id = ?::uuid AND bill_id = ?", Long.class, id, bills[1].getId())));
+        assertEquals(1_000L, asSystem(() -> jdbc.queryForObject("SELECT COALESCE(SUM(amount_paise), 0) FROM ledger_entries"
+                + " WHERE society_id = ? AND account_type = 'RESIDENT_ADVANCE' AND entry_type = 'CREDIT'"
+                + " AND reference_type = 'PAYMENT_SUBMISSION'", Long.class, t.id())));
+        assertEquals(601_000L, asSystem(() -> jdbc.queryForObject("SELECT SUM(amount_paise) FROM ledger_entries"
+                + " WHERE society_id = ? AND account_type = 'BANK' AND entry_type = 'DEBIT'", Long.class, t.id())),
+                "every rupee that reached the bank is on the ledger once");
+        assertEquals(0L, asSystem(() -> jdbc.queryForObject("SELECT SUM(CASE entry_type WHEN 'DEBIT' THEN amount_paise"
+                + " ELSE -amount_paise END) FROM ledger_entries WHERE society_id = ?", Long.class, t.id())), "ledger balances");
+    }
+
+    /** Rejecting by the id of one of its payments, as an older app would, rejects the whole transfer. */
+    @Test
+    void rejectingByOnePartRejectsTheWholeTransfer() throws Exception {
+        Tenant t = configured();
+        Bill[] bills = monthlyBills(t, 2);
+        String id = body(submitSplit(resident(t), utr(), 300_000L, bills).andExpect(status().isOk())).get("id").asText();
         call(post(ADMIN + "/" + part(id, bills[0]) + "/reject"), admin(t, "ADMIN"), "{\"note\":\"Paid twice\"}")
                 .andExpect(status().isOk());
         assertEquals(2, (int) asSystem(() -> jdbc.queryForObject(
                 "SELECT count(*) FROM payments WHERE submission_id = ?::uuid AND status = 'FAILED'", Integer.class, id)));
+    }
+
+    /**
+     * L2: an exact payment for this month's bill plus an extra. The preview names the credit and the older bill
+     * it will pay; after confirm the credit pays that bill, and the collections report counts every rupee once.
+     */
+    @Test
+    void anExtraBecomesCreditThatPaysTheOldestOpenBillAndIsCollectedOnce() throws Exception {
+        Tenant t = configured();
+        Bill[] bills = monthlyBills(t, 2); // [0] this month, [1] last month, both owing 3,000
+        String id = body(call(post(RESIDENT + "/payments/submit"), resident(t), """
+                {"paymentMethod":"UPI","utr":"%s","paymentDate":"%s","allocations":[{"billId":"%s","amountPaise":300000}],
+                 "extraPaise":100000}""".formatted(utr(), AppTime.today(), bills[0].getId()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.amountPaise").value(400_000))
+                .andExpect(jsonPath("$.extraPaise").value(100_000))).get("id").asText();
+
+        call(get(ADMIN + "/" + id + "/confirm-preview"), admin(t, "ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.extraPaise").value(100_000))
+                .andExpect(jsonPath("$.creditPaise").value(100_000))
+                .andExpect(jsonPath("$.creditPaysMonths[0]").value(bills[1].getBillingMonth().toString()));
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), "{}").andExpect(status().isConflict());
+        call(post(ADMIN + "/" + id + "/confirm"), admin(t, "ADMIN"), "{\"expectedCreditPaise\":100000}")
+                .andExpect(status().isOk());
+
+        assertEquals("PAID", fixtures.reload(bills[0]).getStatus());
+        assertEquals(100_000L, fixtures.reload(bills[1]).getAmountPaidPaise(), "the credit paid the older bill");
+        assertEquals("PARTIALLY_PAID", fixtures.reload(bills[1]).getStatus());
+        assertEquals(0L, asSystem(() -> jdbc.queryForObject("SELECT COALESCE(SUM(CASE entry_type WHEN 'CREDIT' THEN amount_paise"
+                + " ELSE -amount_paise END), 0) FROM ledger_entries WHERE society_id = ? AND account_type = 'RESIDENT_ADVANCE'",
+                Long.class, t.id())), "no credit left over");
+        assertEquals(400_000L, asSystem(() -> jdbc.queryForObject("SELECT SUM(amount_paise) FROM ledger_entries"
+                + " WHERE society_id = ? AND account_type = 'BANK' AND entry_type = 'DEBIT'", Long.class, t.id())));
+
+        call(get("/api/v1/admin/accounting/reports/collections"), admin(t, "ADMIN"), null).andExpect(status().isOk())
+                .andExpect(jsonPath("$[0].totalCollectedPaise").value(400_000))
+                .andExpect(jsonPath("$[0].keptAsCreditPaise").value(100_000))
+                .andExpect(jsonPath("$[0].paidFromCreditPaise").value(100_000));
+
+        // The resident is told about the credit (the listener runs after commit, on another thread).
+        long told = 0;
+        for (int i = 0; i < 100 && told == 0; i++) {
+            told = asSystem(() -> jdbc.queryForObject("SELECT count(*) FROM notifications WHERE society_id = ?"
+                    + " AND user_id = ? AND body LIKE 'Rs. 1000.00 of your payment%held as credit%'", Long.class,
+                    t.id(), t.resident().getId()));
+            if (told == 0) Thread.sleep(100);
+        }
+        assertEquals(1L, told, "the resident's notification names the credit");
+    }
+
+    /** L2: an extra cannot be negative, and an extra alone (no bill) is not a submission. */
+    @Test
+    void anExtraMustBePositiveAndNeedsABill() throws Exception {
+        Tenant t = configured();
+        Bill bill = bill(t, 300_000L);
+        call(post(RESIDENT + "/payments/submit"), resident(t), """
+                {"paymentMethod":"UPI","utr":"%s","paymentDate":"%s","allocations":[{"billId":"%s","amountPaise":1000}],
+                 "extraPaise":-1}""".formatted(utr(), AppTime.today(), bill.getId())).andExpect(status().isBadRequest());
+        call(post(RESIDENT + "/payments/submit"), resident(t), """
+                {"paymentMethod":"UPI","utr":"%s","paymentDate":"%s","allocations":[],"extraPaise":1000}"""
+                .formatted(utr(), AppTime.today())).andExpect(status().isBadRequest());
     }
 
     /** Two transfers over the same two bills, listed in opposite orders, confirmed at once: no deadlock, each applied once. */

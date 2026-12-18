@@ -41,6 +41,10 @@ public class PaymentSubmission {
     @Column(name = "total_paise", nullable = false)
     private Long totalPaise;
 
+    /** L2: sent on top of the bill parts, to keep as credit for the flat. Included in {@link #totalPaise}. */
+    @Column(name = "extra_paise", nullable = false)
+    private Long extraPaise = 0L;
+
     @Column(name = "status", nullable = false, length = 20)
     private String status; // SUBMITTED, CONFIRMED, FAILED
 

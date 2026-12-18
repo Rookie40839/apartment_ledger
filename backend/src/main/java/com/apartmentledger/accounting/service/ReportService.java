@@ -14,7 +14,9 @@ import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
+import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.BillRepository;
+import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.common.AppTime;
 import lombok.RequiredArgsConstructor;
@@ -38,6 +40,7 @@ public class ReportService {
 
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
+    private final LedgerEntryRepository ledgerEntryRepository;
     private final PaymentAuditTrail auditTrail;
     private final FlatRepository flatRepository;
     private final ExpenseRepository expenseRepository;
@@ -171,6 +174,9 @@ public class ReportService {
                 .distinct().sorted().toList();
     }
 
+    /** Ledger references of credit that arrived from the bank (Dr BANK / Cr RESIDENT_ADVANCE). */
+    private static final Set<String> CREDIT_FROM_BANK = Set.of("PAYMENT_SUBMISSION", "ADVANCE");
+
     public List<CollectionReportResponse> getCollectionReport(UUID societyId) {
         // Collected = CONFIRMED money received. Credit spent on a bill (ADVANCE) was counted when it came in,
         // so it has its own column. FLAGGED (possible duplicates) are shown separately so the
@@ -178,25 +184,38 @@ public class ReportService {
         List<Payment> allPayments = paymentRepository.findBySocietyIdOrderByPaymentDateDesc(societyId).stream()
                 .filter(p -> "CONFIRMED".equals(p.getStatus()) || "FLAGGED".equals(p.getStatus()))
                 .toList();
+        // L2: money that came in straight to a flat's credit (a UTR's extra, a part its bill could not take, an
+        // online excess) is received money too; the ADVANCE payment that later spends it is not counted again.
+        Map<UUID, List<LedgerEntry>> keptAsCredit = ledgerEntryRepository
+                .findBySocietyIdAndAccountTypeOrderByCreatedAtDesc(societyId, AdvanceService.ACCOUNT).stream()
+                .filter(e -> e.getFlatId() != null && "CREDIT".equals(e.getEntryType())
+                        && CREDIT_FROM_BANK.contains(e.getReferenceType()))
+                .collect(Collectors.groupingBy(LedgerEntry::getFlatId));
+        Map<UUID, List<Payment>> byFlat = new java.util.LinkedHashMap<>(
+                allPayments.stream().collect(Collectors.groupingBy(Payment::getFlatId)));
+        keptAsCredit.keySet().forEach(flatId -> byFlat.putIfAbsent(flatId, List.of()));
 
         PaymentAuditTrail.Trail trail = auditTrail.of(allPayments);
-        return allPayments.stream()
-                .collect(Collectors.groupingBy(Payment::getFlatId))
+        return byFlat
                 .entrySet().stream()
                 .map(entry -> {
                     UUID flatId = entry.getKey();
+                    List<LedgerEntry> credits = keptAsCredit.getOrDefault(flatId, List.of());
+                    long credit = credits.stream().mapToLong(LedgerEntry::getAmountPaise).sum();
                     List<Payment> flaggedPayments = entry.getValue().stream()
                             .filter(p -> "FLAGGED".equals(p.getStatus())).toList();
                     List<Payment> flatPayments = entry.getValue().stream()
                             .filter(p -> "CONFIRMED".equals(p.getStatus()) && !"ADVANCE".equals(p.getPaymentMethod())).toList();
                     
-                    String flatCode = entry.getValue().get(0).getAptCode();
-                    long totalCollected = flatPayments.stream().mapToLong(Payment::getAmountPaise).sum();
+                    String flatCode = entry.getValue().isEmpty() ? credits.get(0).getAptCode()
+                            : entry.getValue().get(0).getAptCode();
+                    long totalCollected = flatPayments.stream().mapToLong(Payment::getAmountPaise).sum() + credit;
                     
                     CollectionReportResponse response = new CollectionReportResponse();
                     response.setFlatId(flatId);
                     response.setFlatCode(flatCode);
                     response.setTotalCollectedPaise(totalCollected);
+                    response.setKeptAsCreditPaise(credit);
                     response.setPaidFromCreditPaise(entry.getValue().stream()
                             .filter(p -> "CONFIRMED".equals(p.getStatus()) && "ADVANCE".equals(p.getPaymentMethod()))
                             .mapToLong(Payment::getAmountPaise).sum());
