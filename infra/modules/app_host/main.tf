@@ -107,15 +107,6 @@ data "aws_iam_policy_document" "app" {
     actions   = ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"]
     resources = ["${var.bucket_arn}/*"]
   }
-
-  dynamic "statement" {
-    for_each = length(var.ses_identity_arns) > 0 ? [1] : []
-    content {
-      sid       = "SendEmail"
-      actions   = ["ses:SendEmail", "ses:SendRawEmail"]
-      resources = var.ses_identity_arns
-    }
-  }
 }
 
 resource "aws_iam_role_policy" "app" {

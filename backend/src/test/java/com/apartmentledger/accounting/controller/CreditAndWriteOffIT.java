@@ -18,7 +18,7 @@ import com.apartmentledger.accounting.service.LedgerService;
 import com.apartmentledger.accounting.service.ReportService;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.security.JwtService;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -53,7 +53,7 @@ class CreditAndWriteOffIT extends PostgresRedisIT {
     @Autowired private AdvanceService advanceService;
     @Autowired private ReportService reportService;
     @Autowired private LedgerService ledgerService;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     private final LocalDate thisMonth = AppTime.today().withDayOfMonth(1);
 

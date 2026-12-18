@@ -2,7 +2,11 @@ package com.apartmentledger.operations.service;
 
 import com.apartmentledger.auth.entity.Resident;
 import com.apartmentledger.auth.repository.ResidentRepository;
+import com.apartmentledger.common.Emails;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
+import com.apartmentledger.operations.email.EmailCategory;
+import com.apartmentledger.operations.email.EmailMessage;
+import com.apartmentledger.operations.email.EmailSender;
 import com.apartmentledger.operations.entity.Notification;
 import com.apartmentledger.operations.repository.NotificationRepository;
 import lombok.RequiredArgsConstructor;
@@ -16,7 +20,9 @@ import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
 
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Service
@@ -25,9 +31,24 @@ import java.util.UUID;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
-    private final SesEmailService sesEmailService;
+    private final EmailSender emailSender;
     private final PushService pushService;
     private final ResidentRepository residentRepository;
+
+    /**
+     * L3: the same mail to many people, skipped first when the day's email budget runs low. Everything else
+     * that goes through here is NORMAL; OTP, invite code and approval mail is CRITICAL and does not come here.
+     */
+    static final Set<String> BULK_TYPES = Set.of("BILL_DUE_REMINDER", "BILL_OVERDUE_REMINDER", "MEETING_REMINDER",
+            "ADMIN_DIGEST", "BILL_GENERATED", "NEW_NOTICE", "NEW_POLL", "NEW_MEETING");
+
+    static EmailCategory categoryOf(String type) {
+        return type != null && BULK_TYPES.contains(type) ? EmailCategory.BULK : EmailCategory.NORMAL;
+    }
+
+    private static EmailMessage email(String type, String to, String subject, String html) {
+        return EmailMessage.of(categoryOf(type), type == null ? null : type.toLowerCase(Locale.ROOT), to, subject, html);
+    }
 
     @Transactional
     public void sendNotification(UUID societyId, UUID userId, String userType, String type, String title, String body, String link, String email) {
@@ -49,7 +70,7 @@ public class NotificationService {
             // Titles and bodies carry user text (complaint titles, comments): escape it for the email.
             String htmlBody = String.format("<html><body><h3>%s</h3><p>%s</p></body></html>",
                     HtmlUtils.htmlEscape(title), HtmlUtils.htmlEscape(body == null ? "" : body));
-            emailAfterCommit(email, () -> sesEmailService.sendEmail(email, title, htmlBody));
+            emailAfterCommit(email, () -> emailSender.send(email(type, email, title, htmlBody)));
         }
     }
 
@@ -73,7 +94,7 @@ public class NotificationService {
         pushAfterCommit(societyId, userId, title, body, link);
 
         if (email != null && !email.isEmpty()) {
-            emailAfterCommit(email, () -> sesEmailService.sendEmailWithAttachment(email, title, emailHtml, attachment));
+            emailAfterCommit(email, () -> emailSender.send(email(type, email, title, emailHtml).withAttachment(attachment)));
         }
     }
 
@@ -101,7 +122,7 @@ public class NotificationService {
             try {
                 send.run();
             } catch (Exception e) {
-                log.error("Failed to send email to {}", email, e);
+                log.error("Failed to send email to {}", Emails.mask(email), e);
             }
         });
     }

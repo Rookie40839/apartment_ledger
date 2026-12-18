@@ -17,14 +17,28 @@ Nothing here has been run. No paid resource is created until you decide to.
 | `APP_AWS_ENABLED` | `true` (S3 for documents, helpdesk photos, invoices) |
 | `AWS_S3_BUCKET`, `AWS_REGION` | bucket not the dev default |
 | `RAZORPAY_KEY_ID/KEY_SECRET/WEBHOOK_SECRET` | only if `RAZORPAY_ENABLED=true` (default `false`): live values, `RAZORPAY_MOCK_ENABLED=false` |
+| `EMAIL_PROVIDER`, `BREVO_API_KEY`, `EMAIL_FROM_ADDRESS` | `brevo`, a key and a sender (section 1b) |
 
 The dev passwords in `application.yml` and `docker-compose.yml` (`alpass123`, `alredis123`) are committed in a public repo: treat them as burned and never reuse them.
 
-## 1b. Email (SES)
-OTP login, password reset and notification emails are sent through Amazon SES. Before testing with real users:
-- Verify the sender identity (`AWS_SES_FROM_EMAIL`, ideally a domain you own).
-- New SES accounts start in sandbox, which only allows sending to verified addresses. Request production access in the SES console, or every resident's OTP email will fail. The app logs the failure and tells the user nothing, by design.
-- Give the app's IAM role `ses:SendEmail` and `s3:PutObject/GetObject` on the bucket.
+## 1b. Email (Brevo)
+Every email (sign-in codes, password reset, invite codes, approvals, receipts, reminders, the admin digest) is sent through Brevo's transactional API (`operations/email/BrevoEmailSender`). Without `EMAIL_PROVIDER=brevo` the app only logs that an email would go (development); the `prod` profile refuses to start that way.
+
+| Variable (SSM `/apartmentledger/<env>/`) | Value |
+|---|---|
+| `EMAIL_PROVIDER` | `brevo` |
+| `BREVO_API_KEY` | the Brevo API key, stored as a **SecureString**. Never in a file, a chat or the repository |
+| `EMAIL_FROM_ADDRESS` | a sender verified in Brevo, for example `no-reply@<yourdomain>` |
+| `EMAIL_FROM_NAME` | optional, default `ApartmentLedger` |
+| `EMAIL_REPLY_TO` | optional: an inbox someone reads. Without a mailbox on the domain, replies to `no-reply@` are lost |
+| `EMAIL_DAILY_LIMIT` | optional, default `300` (the free plan's daily limit). `0` turns the limit off on a paid plan |
+| `EMAIL_CRITICAL_RESERVE` | optional, default `60`: kept for sign-in codes, invites and approvals |
+
+- **The daily limit.** Brevo's free plan sends 300 emails a day. The app counts what it sends per IST day in Redis. Once `EMAIL_DAILY_LIMIT - EMAIL_CRITICAL_RESERVE` emails have gone, it stops sending receipts, reminders and other non-critical mail for the rest of the day and logs `Email skipped: daily limit` once per kind. The in-app notification and push still go. Sign-in codes always go.
+- **Authorize the server's IP in Brevo** (Security > Authorized IPs): the Elastic IP from `terraform output public_ip`, for each environment. If Brevo blocks unknown IPs and this one is missing, every send fails even with a valid key.
+- The free plan adds a "Sent with Brevo" footer to every email; a paid plan removes it.
+- A failed email is logged with the masked address and never undoes what it was about; the OTP endpoint never tells the caller a send failed.
+- Domain authentication (Brevo code, DKIM, DMARC) is done in Brevo and at your DNS provider. The steps are in the description of the pull request "L3: send email through Brevo, and mask emails in logs".
 
 ## 1c. Database roles (row-level security)
 Tenant isolation is enforced by PostgreSQL row-level security (migration V23). The application sets the caller's society on every connection; rows of other societies are invisible and unwritable. For this to mean anything the application must **not** connect as a superuser or a role with `BYPASSRLS`. In `prod` the app refuses to start if it does (`RlsStartupCheck`).
@@ -69,13 +83,13 @@ One Graviton EC2 server per environment. Everything is in the repo: `infra/` (Te
 | Containers (`deploy/docker-compose.yml`) | Caddy, backend, Redis, Postgres (profile `staging-db`) | Caddy, backend, Redis |
 | Database | Postgres 16 container on the server, daily `pg_dump` to S3 (DP2) | RDS PostgreSQL 16 `db.t4g.micro`, private subnets, encrypted, deletion protection, 14-day backups, `rds.force_ssl`, master password managed by RDS |
 | Files | S3 bucket, public access blocked, SSE-S3, CORS for PUT from the app, lifecycle on `backups/` and `releases/` | same |
-| Email | SES; verified addresses until the domain exists | SES domain identity with DKIM and MAIL FROM |
+| Email | Brevo (not AWS); see section 1b | same |
 | Network | VPC with public subnets (server) and private subnets; no NAT gateway; security group allows 80 and 443 only | same |
 | Budget | AWS Budgets email alert at 80 % actual and 100 % forecast | same |
 
 - **Caddy** terminates HTTPS (Let's Encrypt, renewed automatically) for three names from env vars: `<domain>` (the public site in `site/`), `app.<domain>` (the React build, with `/api/*` passed to the backend) and `api.<domain>` (Android; only `/actuator/health/*` is public). It sends HSTS, the web app's CSP (`deploy/csp.caddy`, generated by `npm run gen:csp`) and the other security headers. Staging uses the DuckDNS name the same way.
 - **The backend** has no published port. Redis has a password, no published port and no persistence (rate limits and one-time codes only). The JVM sizes itself from the container's memory (`MaxRAMPercentage=75`) and exits on out-of-memory so Compose restarts it. Rate limits and OTPs are in Redis, and scheduled jobs are guarded by ShedLock, so a second server later needs no code change.
-- **Secrets** live in SSM Parameter Store under `/apartmentledger/<env>/` (SecureString for secrets; one parameter per variable from section 1, plus `SPRING_FLYWAY_USER/PASSWORD` for `al_owner`, `ACME_EMAIL`, `APP_DOMAIN`, `API_DOMAIN`, `SITE_DOMAIN` and, on staging, `DB_ROOT_USER/PASSWORD`). On boot, `deploy/start.sh` reads them with the instance role into root-only files on tmpfs (`/run/apartmentledger`) and starts Compose. Nothing secret is written to the repository or to the server's disk. The instance role can read only its own path, use only its own bucket, and send mail only as its SES identities.
+- **Secrets** live in SSM Parameter Store under `/apartmentledger/<env>/` (SecureString for secrets; one parameter per variable from section 1, plus `SPRING_FLYWAY_USER/PASSWORD` for `al_owner`, `ACME_EMAIL`, `APP_DOMAIN`, `API_DOMAIN`, `SITE_DOMAIN` and, on staging, `DB_ROOT_USER/PASSWORD`). On boot, `deploy/start.sh` reads them with the instance role into root-only files on tmpfs (`/run/apartmentledger`) and starts Compose. Nothing secret is written to the repository or to the server's disk. The instance role can read only its own path, and use only its own bucket. Email goes to Brevo over HTTPS with the API key (section 1b), not through AWS.
 - **Access to the server** is through SSM Session Manager only: no SSH port, no key pair. IMDSv2 is required.
 - **Deploys:** run `deploy.yml` with the environment. It builds the arm64 image (pushed to GHCR), the web app and the site, uploads the bundle to `s3://<bucket>/releases/<sha>/`, runs `start.sh` on the server through SSM Run Command, and waits for `https://api.<host>/actuator/health/readiness` to report UP. AWS access uses GitHub OIDC with a role per environment (only `s3:PutObject` on `releases/` and `ssm:SendCommand` on its server).
 - **Database roles:** `deploy/db-roles.sql` creates `al_owner` and `al_app` (section 1c). Run it once before the first deploy and once more after Flyway's first run.

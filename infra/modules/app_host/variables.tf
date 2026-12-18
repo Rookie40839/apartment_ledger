@@ -37,12 +37,6 @@ variable "bucket_arn" {
   type        = string
 }
 
-variable "ses_identity_arns" {
-  description = "SES identities the app may send as (email module)."
-  type        = list(string)
-  default     = []
-}
-
 variable "compose_version" {
   description = "Docker Compose plugin release."
   type        = string

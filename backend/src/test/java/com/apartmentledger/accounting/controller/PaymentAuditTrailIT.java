@@ -13,7 +13,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.security.JwtService;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -47,7 +47,7 @@ class PaymentAuditTrailIT extends PostgresRedisIT {
     @Autowired private ItFixtures fixtures;
     @Autowired private JwtService jwtService;
     @Autowired private JdbcTemplate jdbc;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     private ResultActions call(MockHttpServletRequestBuilder request, Tenant t, String role, String body) throws Exception {
         String token = "RESIDENT".equals(role)

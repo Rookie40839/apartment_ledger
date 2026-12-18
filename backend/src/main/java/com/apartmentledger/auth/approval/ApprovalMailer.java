@@ -1,6 +1,8 @@
 package com.apartmentledger.auth.approval;
 
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailCategory;
+import com.apartmentledger.operations.email.EmailMessage;
+import com.apartmentledger.operations.email.EmailSender;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -19,7 +21,7 @@ import org.springframework.web.util.HtmlUtils;
 @RequiredArgsConstructor
 public class ApprovalMailer {
 
-    private final SesEmailService sesEmailService;
+    private final EmailSender emailSender;
 
     /** A new registration is waiting: tell every approver. */
     public void requestToApprovers(List<String> approverEmails, String what, String who, String reason) {
@@ -84,7 +86,7 @@ public class ApprovalMailer {
         }
         Runnable task = () -> {
             try {
-                sesEmailService.sendEmail(to, subject, html);
+                emailSender.send(EmailMessage.of(EmailCategory.CRITICAL, "approval", to, subject, html));
             } catch (RuntimeException e) {
                 log.error("Approval email failed: {}", subject, e);
             }

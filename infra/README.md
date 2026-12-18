@@ -9,7 +9,6 @@ infra/
     network/        VPC, 2 public + 2 private subnets, internet gateway, no NAT gateway
     app_host/       EC2 t4g (Graviton, AL2023), Elastic IP, security group 80/443, instance role
     storage/        S3 bucket: private, SSE-S3, CORS for presigned PUT, lifecycle
-    email/          SES identities (domain with DKIM, or single addresses)
     database/       RDS PostgreSQL 16 (production only)
     budget/         monthly AWS Budgets alert by email
     github_deploy/  GitHub OIDC role for .github/workflows/deploy.yml
@@ -54,17 +53,16 @@ check the AWS Pricing Calculator before applying.
 | Elastic IP `aws_eip.app` (public IPv4, in use) | 1 | $0.005 per hour (AmazonVPC, 2026-12-14) | $3.65 |
 | CloudWatch agent metrics (memory, disk) | 2 custom metrics | $0.30 per metric-month, first 10,000 (AmazonCloudWatch, 2026-12-11) | $0.60 |
 | S3 bucket `aws_s3_bucket.this` | by use | $0.025 per GB-month (first 50 TB); $0.005 per 1,000 PUT/LIST; $0.004 per 10,000 GET (AmazonS3, 2026-12-14) | by use |
-| SES sending | by use | $0.0001 per recipient, i.e. $0.10 per 1,000 (AmazonSES `APS3-Recipients`, 2026-11-04) | by use |
 | Data out to the internet | by use | $0.1093 per GB beyond the global free tier, first 10 TB (AWSDataTransfer, 2026-12-10) | by use |
 | SSM parameters `/apartmentledger/staging/*` | Standard tier | The price list charges only Advanced parameters ($0.05 per parameter-month) and higher-throughput API calls (AWSSystemsManager, 2026-12-10); Standard parameters are not listed | $0 |
 | KMS key `alias/aws/ssm` (decrypting SecureStrings) | AWS managed | The $1 per key-month charge is for customer managed keys (awskms, 2026-12-10); request charges apply | about $0 |
 | AWS Budgets `aws_budgets_budget.monthly` | 1 budget, no actions | $0.00 per budget-day (AWSBudgets `BudgetsUsage`, 2026-09-11) | $0 |
-| VPC, subnets, route table, internet gateway, security groups, IAM roles and policies, instance profile, GitHub OIDC provider, SES identities | n/a | No line item in the price lists (AmazonVPC lists IPv4, NAT gateways and endpoints; none are created here) | $0 |
+| VPC, subnets, route table, internet gateway, security groups, IAM roles and policies, instance profile, GitHub OIDC provider | n/a | No line item in the price lists (AmazonVPC lists IPv4, NAT gateways and endpoints; none are created here) | $0 |
 | **Fixed total** | | | **about $14.25 + usage** |
 
 ### Production
 
-Everything in staging (with the SES domain identity and MAIL FROM instead of single addresses), plus:
+Everything in staging, plus:
 
 | Resource (Terraform) | Size | Unit price (source, publication date) | Per month |
 |---|---|---|---|
@@ -74,5 +72,7 @@ Everything in staging (with the SES domain identity and MAIL FROM instead of sin
 | Secrets Manager secret (RDS-managed master password) | 1 | $0.40 per secret-month (AWSSecretsManager, 2026-12-10) | $0.40 |
 | DB subnet group, parameter group, DB security group | n/a | No line item | $0 |
 | **Fixed total** | | | **about $32.60 + usage** |
+
+Email is not an AWS cost: it goes through Brevo (free plan: 300 emails a day, with a "Sent with Brevo" footer; paid plans by volume). The SES identities DP1 planned were removed in L3; if they were ever applied, the next `terraform plan` destroys them, which is expected. Brevo setup: `docs/deployment.md` section 1b.
 
 Not created by DP1 and priced when added: CloudWatch alarms in DP3 ($0.10 per alarm metric-month, AmazonCloudWatch 2026-12-11), AWS Backup for the 90-day RDS snapshots (DP3), RDS storage autoscaling beyond 20 GB.

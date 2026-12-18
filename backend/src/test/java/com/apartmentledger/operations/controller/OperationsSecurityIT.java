@@ -1,5 +1,6 @@
 package com.apartmentledger.operations.controller;
 
+import com.apartmentledger.operations.email.EmailSender;
 import com.apartmentledger.accounting.service.RazorpayService;
 import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.config.CorsConfig;
@@ -73,7 +74,7 @@ public class OperationsSecurityIT {
     @MockBean private DashboardService dashboardService;
     @MockBean private ComplaintService complaintService;
     @MockBean private ResidentRepository residentRepository;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
     @MockBean private RazorpayService razorpayService;
 
     private String token(UUID userId, UUID societyId, String role, String userType, UUID flatId) {

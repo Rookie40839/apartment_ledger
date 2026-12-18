@@ -13,7 +13,8 @@ import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ForbiddenException;
 import com.apartmentledger.common.exception.UnauthorizedException;
 import com.apartmentledger.config.security.JwtService;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
+import com.apartmentledger.support.Mail;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
@@ -44,7 +45,7 @@ class AuthServiceTest {
     @Mock private PasswordEncoder passwordEncoder;
     @Mock private OtpService otpService;
     @Mock private StringRedisTemplate redisTemplate;
-    @Mock private SesEmailService sesEmailService;
+    @Mock private EmailSender emailSender;
     @Mock private Environment environment;
     @Mock private SocietyRepository societyRepository;
     @Mock private FlatRepository flatRepository;
@@ -64,7 +65,7 @@ class AuthServiceTest {
     void sendOtpRejectsNonEmailIdentifier() {
         assertThrows(BadRequestException.class,
                 () -> service.sendOtp(new OtpSendRequest("9876543210", "LOGIN")));
-        verifyNoInteractions(otpService, sesEmailService);
+        verifyNoInteractions(otpService, emailSender);
     }
 
     @Test
@@ -81,7 +82,7 @@ class AuthServiceTest {
         assertDoesNotThrow(() -> service.sendOtp(new OtpSendRequest("nobody@x.com", "LOGIN")));
 
         verify(otpService, never()).generateOtp(anyString(), anyString());
-        verifyNoInteractions(sesEmailService);
+        verifyNoInteractions(emailSender);
     }
 
     @Test
@@ -91,16 +92,20 @@ class AuthServiceTest {
 
         service.sendOtp(new OtpSendRequest("a@x.com", "LOGIN"));
 
-        ArgumentCaptor<String> body = ArgumentCaptor.forClass(String.class);
-        verify(sesEmailService).sendEmail(eq("a@x.com"), anyString(), body.capture());
-        assertTrue(body.getValue().contains("123456"));
+        ArgumentCaptor<com.apartmentledger.operations.email.EmailMessage> mail =
+                ArgumentCaptor.forClass(com.apartmentledger.operations.email.EmailMessage.class);
+        verify(emailSender).send(mail.capture());
+        assertEquals("a@x.com", mail.getValue().to());
+        assertEquals(com.apartmentledger.operations.email.EmailCategory.CRITICAL, mail.getValue().category());
+        assertTrue(mail.getValue().html().contains("123456"));
+        assertTrue(mail.getValue().text().contains("123456"), "a plain-text version too");
     }
 
     @Test
     void emailFailureDoesNotSurfaceToTheCaller() {
         when(adminRepository.findByEmail("a@x.com")).thenReturn(Optional.of(admin("ACTIVE")));
         when(otpService.generateOtp("a@x.com", "LOGIN")).thenReturn("123456");
-        doThrow(new RuntimeException("ses down")).when(sesEmailService).sendEmail(anyString(), anyString(), anyString());
+        doThrow(new RuntimeException("ses down")).when(emailSender).send(Mail.mail(null, null, null));
 
         assertDoesNotThrow(() -> service.sendOtp(new OtpSendRequest("a@x.com", "LOGIN")));
     }

@@ -94,7 +94,7 @@ public class InviteService {
                     .orElse(null);
         }
 
-        log.info("Invite created for {} (role: {}, society: {})", request.email(), request.targetRole(), societyId);
+        log.info("Invite created for {} (role: {}, society: {})", com.apartmentledger.common.Emails.mask(request.email()), request.targetRole(), societyId);
 
         return new InviteResponse(
                 invite.getId(),
@@ -158,7 +158,7 @@ public class InviteService {
         }
 
         inviteTokenRepository.delete(invite);
-        log.info("Invite revoked: {} (role: {})", invite.getEmail(), invite.getTargetRole());
+        log.info("Invite revoked: {} (role: {})", com.apartmentledger.common.Emails.mask(invite.getEmail()), invite.getTargetRole());
     }
 
     @Transactional(readOnly = true)

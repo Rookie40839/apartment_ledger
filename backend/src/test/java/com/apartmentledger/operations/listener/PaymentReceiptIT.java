@@ -21,7 +21,8 @@ import com.apartmentledger.accounting.repository.PaymentOrderRepository;
 import com.apartmentledger.accounting.service.PaymentService;
 import com.apartmentledger.operations.service.EmailAttachment;
 import com.apartmentledger.common.AppTime;
-import com.apartmentledger.operations.service.SesEmailService;
+import com.apartmentledger.operations.email.EmailSender;
+import com.apartmentledger.support.Mail;
 import com.apartmentledger.support.ItFixtures;
 import com.apartmentledger.support.ItFixtures.Tenant;
 import com.apartmentledger.support.PostgresRedisIT;
@@ -50,7 +51,7 @@ class PaymentReceiptIT extends PostgresRedisIT {
     @Autowired private TransactionTemplate transactionTemplate;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private PaymentOrderRepository paymentOrderRepository;
-    @MockBean private SesEmailService sesEmailService;
+    @MockBean private EmailSender emailSender;
 
     @Test
     void aRolledBackPaymentNotifiesNobody() {
@@ -63,8 +64,8 @@ class PaymentReceiptIT extends PostgresRedisIT {
             return null;
         }));
 
-        verify(sesEmailService, after(3000).never()).sendEmail(anyString(), anyString(), anyString());
-        verify(sesEmailService, never()).sendEmailWithAttachment(anyString(), anyString(), anyString(), any());
+        verify(emailSender, after(3000).never()).send(Mail.mail(null, null, null));
+        verify(emailSender, never()).send(Mail.attached(null, null));
         assertEquals(0, notifications(t), "no in-app notification for money that was never recorded");
     }
 
@@ -76,15 +77,18 @@ class PaymentReceiptIT extends PostgresRedisIT {
         Payment payment = asTenant(t.id(),
                 () -> paymentService.recordOfflinePayment(offline(t, bill, 100_000L), t.admin().getId()));
 
-        ArgumentCaptor<EmailAttachment> attachment = ArgumentCaptor.forClass(EmailAttachment.class);
-        ArgumentCaptor<String> html = ArgumentCaptor.forClass(String.class);
-        verify(sesEmailService, timeout(10_000)).sendEmailWithAttachment(
-                eq(t.resident().getEmail()), eq("Payment Received"), html.capture(), attachment.capture());
-        EmailAttachment pdf = attachment.getValue();
+        ArgumentCaptor<com.apartmentledger.operations.email.EmailMessage> mail =
+                ArgumentCaptor.forClass(com.apartmentledger.operations.email.EmailMessage.class);
+        verify(emailSender, timeout(10_000)).send(Mail.attached(t.resident().getEmail(), "Payment Received"));
+        verify(emailSender, org.mockito.Mockito.atLeastOnce()).send(mail.capture());
+        var receipt = mail.getAllValues().stream().filter(m -> !m.attachments().isEmpty()).findFirst().orElseThrow();
+        assertEquals(com.apartmentledger.operations.email.EmailCategory.NORMAL, receipt.category());
+        EmailAttachment pdf = receipt.attachments().get(0);
+        String htmlText = receipt.html();
         assertEquals("application/pdf", pdf.contentType());
         assertEquals("receipt-" + payment.getId() + ".pdf", pdf.filename());
         assertTrue(new String(pdf.data(), 0, 5, StandardCharsets.US_ASCII).startsWith("%PDF"), "a real PDF");
-        assertFalse(html.getValue().contains("amazonaws.com"), "no presigned S3 link that dies after 15 minutes");
+        assertFalse(htmlText.contains("amazonaws.com"), "no presigned S3 link that dies after 15 minutes");
 
         String body = lastBody(t);
         assertFalse(body.contains("<") || body.contains(">"), "in-app body is plain text: " + body);
@@ -108,9 +112,8 @@ class PaymentReceiptIT extends PostgresRedisIT {
         asSystem(() -> paymentService.handleCapturedPayment(order.getRazorpayOrderId(),
                 "pay_" + UUID.randomUUID(), 300_000L, "INR"));
 
-        verify(sesEmailService, timeout(10_000)).sendEmail(eq(t.resident().getEmail()), eq("Payment held as credit"),
-                anyString());
-        verify(sesEmailService, never()).sendEmailWithAttachment(anyString(), anyString(), anyString(), any());
+        verify(emailSender, timeout(10_000)).send(Mail.mail(t.resident().getEmail(), "Payment held as credit", null));
+        verify(emailSender, never()).send(Mail.attached(null, null));
         String body = lastBody(t);
         assertTrue(body.contains("held as credit"), body);
         assertFalse(body.contains("<"), body);

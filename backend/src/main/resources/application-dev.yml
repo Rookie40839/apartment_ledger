@@ -17,6 +17,8 @@ springdoc:
 app:
   razorpay:
     mock-enabled: true
+  email:
+    provider: log
 
 logging:
   level:

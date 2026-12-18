@@ -87,8 +87,19 @@ app:
     region: ${AWS_REGION:ap-south-1}
     s3:
       bucket-name: ${AWS_S3_BUCKET:apartment-ledger-docs-dev}
-    ses:
-      from-email: ${AWS_SES_FROM_EMAIL:noreply@apartmentledger.com}
+
+  # L3: every email goes through Brevo. Without EMAIL_PROVIDER=brevo it is only logged (development).
+  email:
+    provider: ${EMAIL_PROVIDER:log}
+    from-address: ${EMAIL_FROM_ADDRESS:}
+    from-name: ${EMAIL_FROM_NAME:ApartmentLedger}
+    reply-to: ${EMAIL_REPLY_TO:}
+    # Brevo's free plan sends 300 a day; 60 of them are kept for OTPs and other critical mail. 0 turns the limit off.
+    daily-limit: ${EMAIL_DAILY_LIMIT:300}
+    critical-reserve: ${EMAIL_CRITICAL_RESERVE:60}
+    brevo:
+      base-url: ${BREVO_API_URL:https://api.brevo.com/v3}
+      api-key: ${BREVO_API_KEY:}
 
   payments:
     razorpay:

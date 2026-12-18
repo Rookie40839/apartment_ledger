@@ -19,22 +19,14 @@ module "storage" {
   backup_retention_days = 30
 }
 
-module "email" {
-  source              = "../../modules/email"
-  domain              = var.domain
-  mail_from_subdomain = "mail"
-  email_addresses     = []
-}
-
 module "app_host" {
-  source            = "../../modules/app_host"
-  name              = local.name
-  env               = local.env
-  vpc_id            = module.network.vpc_id
-  subnet_id         = module.network.public_subnet_ids[0]
-  instance_type     = var.instance_type
-  bucket_arn        = module.storage.bucket_arn
-  ses_identity_arns = module.email.identity_arns
+  source        = "../../modules/app_host"
+  name          = local.name
+  env           = local.env
+  vpc_id        = module.network.vpc_id
+  subnet_id     = module.network.public_subnet_ids[0]
+  instance_type = var.instance_type
+  bucket_arn    = module.storage.bucket_arn
 }
 
 module "database" {
