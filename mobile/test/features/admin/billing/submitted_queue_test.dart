@@ -42,8 +42,15 @@ class _Repo extends Fake implements BillingRepository {
     record();
   }
 
+  ConfirmPreview preview = const ConfirmPreview(paymentDate: '2026-12-10');
+  ConfirmPreview? sent;
   @override
-  Future<void> confirmPayment(String id) => _handle(() => confirmed.add(id));
+  Future<ConfirmPreview> confirmPreview(String id) async => preview;
+  @override
+  Future<void> confirmPayment(String id, ConfirmPreview shown) => _handle(() {
+        confirmed.add(id);
+        sent = shown;
+      });
   @override
   Future<void> rejectPayment(String id, String note) => _handle(() => rejected.add((id, note)));
 }
@@ -145,6 +152,27 @@ void main() {
     await _confirm(tester);
     expect(find.text('Payment is CONFIRMED, not awaiting review'), findsOneWidget);
     expect(find.textContaining('To confirm'), findsNothing);
+  });
+
+  testWidgets('L1: a confirm that removes late fees says so, with the date to check', (tester) async {
+    final repo = _Repo()..preview = const ConfirmPreview(paymentDate: '2026-12-10', lateFeeRemovedPaise: 5000);
+    await _open(tester, AppRole.admin, repo);
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('Confirming removes ₹50.00 of late fees charged after that date.', findRichText: true), findsOneWidget);
+    expect(find.textContaining('Paid on 10 Dec 2026', findRichText: true), findsOneWidget);
+    expect(find.text('Check this date on the bank statement.'), findsOneWidget);
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm').last);
+    await tester.pumpAndSettle();
+    expect(repo.confirmed, ['s1']);
+    expect(repo.sent?.body, {'expectedLateFeeRemovedPaise': 5000});
+  });
+
+  testWidgets('a confirm that removes nothing does not mention late fees', (tester) async {
+    await _open(tester, AppRole.admin, _Repo());
+    await tester.tap(find.widgetWithText(FilledButton, 'Confirm'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('late fees', findRichText: true), findsNothing);
   });
 
   testWidgets('an auditor sees the queue but cannot act on it', (tester) async {

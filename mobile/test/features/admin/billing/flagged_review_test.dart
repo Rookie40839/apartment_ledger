@@ -30,7 +30,9 @@ class _Repo extends Fake implements BillingRepository {
   @override
   Future<List<SubmittedPayment>> submittedPayments() async => const [];
   @override
-  Future<void> confirmPayment(String id) async {
+  Future<ConfirmPreview> confirmPreview(String id) async => const ConfirmPreview();
+  @override
+  Future<void> confirmPayment(String id, ConfirmPreview shown) async {
     confirmed.add(id);
     flagged = const [];
   }

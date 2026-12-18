@@ -14,4 +14,6 @@ public class RecordPaymentRequest {
     private LocalDate paymentDate;
     private String referenceId;
     private String notes;
+    /** L1: the late fees the form said this would remove (payments/offline/preview). */
+    private Long expectedLateFeeRemovedPaise;
 }

@@ -6,6 +6,8 @@ import com.apartmentledger.accounting.dto.BalanceSheetResponse;
 import com.apartmentledger.accounting.service.AdvanceService;
 import jakarta.validation.Valid;
 import com.apartmentledger.accounting.dto.CollectionReportResponse;
+import com.apartmentledger.accounting.dto.ConfirmPaymentRequest;
+import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
 import com.apartmentledger.accounting.dto.GenerateBillsResponse;
 import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
@@ -61,6 +63,8 @@ import java.util.List;
 import java.util.UUID;
 
 import com.apartmentledger.accounting.dto.AdminPaymentDto;
+import com.apartmentledger.accounting.dto.ConfirmPaymentRequest;
+import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.PaymentReviewResponse;
 import com.apartmentledger.accounting.service.PaymentAuditTrail;
 import com.apartmentledger.config.security.SecurityUtils;
@@ -176,6 +180,25 @@ public class AdminAccountingController {
         return ResponseEntity.ok(payment);
     }
     
+    /** L1: what recording this payment would do to the bill's late fees, so the form can say it first. */
+    @GetMapping("/payments/offline/preview")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<ConfirmPreviewDto> previewOfflinePayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+            @RequestParam UUID billId, @RequestParam long amountPaise,
+            @RequestParam @org.springframework.format.annotation.DateTimeFormat(iso = org.springframework.format.annotation.DateTimeFormat.ISO.DATE)
+            java.time.LocalDate paymentDate) {
+        return ResponseEntity.ok(paymentService.previewOffline(principal.societyId(), billId, amountPaise, paymentDate));
+    }
+
+    /** L1: what confirming this payment would do. {@code id} as for confirm. */
+    @GetMapping("/payments/{id}/confirm-preview")
+    public ResponseEntity<ConfirmPreviewDto> previewConfirm(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                            @PathVariable UUID id) {
+        return ResponseEntity.ok(submittedPaymentService.submissionId(principal.societyId(), id)
+                .map(submission -> submittedPaymentService.preview(principal.societyId(), submission))
+                .orElseGet(() -> paymentService.previewFlagged(principal.societyId(), id)));
+    }
+
     // FLAGGED PAYMENT REVIEW (offline payments held back as possible duplicates)
     @GetMapping("/payments/flagged")
     public ResponseEntity<List<AdminPaymentDto>> listFlaggedPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
@@ -197,17 +220,20 @@ public class AdminAccountingController {
 
     /**
      * Confirms a resident's submission (all its bills or none) or a FLAGGED payment; each service method
-     * re-checks under a lock. {@code id} is the submission's, or a payment's.
+     * re-checks under a lock. {@code id} is the submission's, or a payment's. When late fees would be removed,
+     * the body must say how much, as confirm-preview showed it; otherwise 409.
      */
     @PostMapping("/payments/{id}/confirm")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
     public ResponseEntity<PaymentReviewResponse> confirmPayment(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                                @PathVariable UUID id) {
+                                                                @PathVariable UUID id,
+                                                                @RequestBody(required = false) ConfirmPaymentRequest body) {
+        Long expected = body == null ? null : body.expectedLateFeeRemovedPaise();
         java.util.Optional<UUID> submission = submittedPaymentService.submissionId(principal.societyId(), id);
         if (submission.isPresent()) {
-            submittedPaymentService.confirm(principal.societyId(), submission.get(), principal.userId());
+            submittedPaymentService.confirm(principal.societyId(), submission.get(), principal.userId(), expected);
         } else {
-            paymentService.confirmFlagged(principal.societyId(), id, principal.userId());
+            paymentService.confirmFlagged(principal.societyId(), id, principal.userId(), expected);
         }
         return ResponseEntity.ok(new PaymentReviewResponse(id, "CONFIRMED"));
     }

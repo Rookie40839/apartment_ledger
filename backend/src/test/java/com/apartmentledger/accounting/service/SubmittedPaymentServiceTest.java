@@ -295,7 +295,7 @@ class SubmittedPaymentServiceTest {
     void confirmAppliesEachPartAsAnOfflinePayment() {
         Bill second = newBill(today.withDayOfMonth(1));
         PaymentSubmission s = waiting(100_000L, second);
-        service.confirm(societyId, s.getId(), reviewer);
+        service.confirm(societyId, s.getId(), reviewer, null);
         assertEquals("CONFIRMED", s.getStatus());
         assertEquals(reviewer, s.getReviewedBy());
         for (Payment p : partsOf(s)) {
@@ -313,7 +313,7 @@ class SubmittedPaymentServiceTest {
         Bill second = newBill(today.withDayOfMonth(1));
         List<UUID> ids = java.util.stream.Stream.of(bill.getId(), second.getId()).sorted().toList();
         submit(split(new Allocation(ids.get(1), 100L), new Allocation(ids.get(0), 100L)));
-        service.confirm(societyId, waiting(100L, second).getId(), reviewer);
+        service.confirm(societyId, waiting(100L, second).getId(), reviewer, null);
         org.mockito.ArgumentCaptor<UUID> locked = org.mockito.ArgumentCaptor.forClass(UUID.class);
         verify(billRepository, org.mockito.Mockito.times(4)).findByIdForUpdate(locked.capture());
         assertEquals(List.of(ids.get(0), ids.get(1), ids.get(0), ids.get(1)), locked.getAllValues());
@@ -325,10 +325,10 @@ class SubmittedPaymentServiceTest {
         PaymentSubmission s = waiting(100_000L, second);
         second.setAmountPaidPaise(200_001L);
         String month = java.time.format.DateTimeFormatter.ofPattern("MMMM yyyy", java.util.Locale.ENGLISH).format(second.getBillingMonth());
-        BadRequestException e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer));
+        BadRequestException e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer, null));
         assertTrue(e.getMessage().contains(month), e.getMessage());
         second.setStatus("PAID");
-        e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer));
+        e = assertThrows(BadRequestException.class, () -> service.confirm(societyId, s.getId(), reviewer, null));
         assertTrue(e.getMessage().contains(month), e.getMessage());
         assertEquals("SUBMITTED", s.getStatus());
         assertTrue(partsOf(s).stream().allMatch(p -> "SUBMITTED".equals(p.getStatus())));
@@ -339,14 +339,14 @@ class SubmittedPaymentServiceTest {
     void aPaymentSomeoneElseHandledIsAConflict() {
         PaymentSubmission s = waiting(100_000L);
         s.setStatus("CONFIRMED");
-        assertThrows(ConflictException.class, () -> service.confirm(societyId, s.getId(), reviewer));
+        assertThrows(ConflictException.class, () -> service.confirm(societyId, s.getId(), reviewer, null));
         assertThrows(ConflictException.class, () -> service.reject(societyId, s.getId(), "no", reviewer));
     }
 
     @Test
     void anotherSocietysPaymentIsNotFound() {
         PaymentSubmission s = waiting(100_000L);
-        assertThrows(ResourceNotFoundException.class, () -> service.confirm(UUID.randomUUID(), s.getId(), reviewer));
+        assertThrows(ResourceNotFoundException.class, () -> service.confirm(UUID.randomUUID(), s.getId(), reviewer, null));
         assertThrows(ResourceNotFoundException.class, () -> service.reject(UUID.randomUUID(), s.getId(), "no", reviewer));
     }
 

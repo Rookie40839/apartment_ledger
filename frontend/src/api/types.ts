@@ -2212,6 +2212,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/payments/{id}/confirm-preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewConfirm"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounting/payments/submitted": {
         parameters: {
             query?: never;
@@ -2220,6 +2236,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["listSubmittedPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounting/payments/offline/preview": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["previewOfflinePayment"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2847,9 +2879,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
-            removed?: boolean;
             pinned?: boolean;
             closed?: boolean;
+            removed?: boolean;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -2985,7 +3017,7 @@ export interface components {
             lateFeeType?: string;
             /**
              * Format: int64
-             * @description FLAT: the fee in paise. PERCENTAGE: basis points of the bill, so 1% = 100 and 2.5% = 250 (at most 10000). Null or 0: no late fee.
+             * @description FLAT: the fee in paise. PERCENTAGE: basis points of the part of the bill still unpaid, earlier late fees not included, so 1% = 100 and 2.5% = 250 (at most 10000). Null or 0: no late fee.
              */
             lateFeeValuePaise?: number;
             /**
@@ -3053,6 +3085,10 @@ export interface components {
             id?: string;
             status?: string;
         };
+        ConfirmPaymentRequest: {
+            /** Format: int64 */
+            expectedLateFeeRemovedPaise?: number;
+        };
         RecordPaymentRequest: {
             /** Format: uuid */
             societyId?: string;
@@ -3065,6 +3101,8 @@ export interface components {
             paymentDate?: string;
             referenceId?: string;
             notes?: string;
+            /** Format: int64 */
+            expectedLateFeeRemovedPaise?: number;
         };
         Payment: {
             /** Format: uuid */
@@ -3730,6 +3768,25 @@ export interface components {
             enteredBy?: components["schemas"]["PaymentActor"];
             confirmedBy?: components["schemas"]["PaymentActor"];
             rejectedBy?: components["schemas"]["PaymentActor"];
+        };
+        ConfirmPreviewDto: {
+            /** Format: date */
+            paymentDate?: string;
+            /** Format: int64 */
+            lateFeeRemovedPaise?: number;
+            parts?: components["schemas"]["PreviewPart"][];
+        };
+        PreviewPart: {
+            /** Format: uuid */
+            billId?: string;
+            /** Format: date */
+            billingMonth?: string;
+            /** Format: int64 */
+            amountPaise?: number;
+            /** Format: int64 */
+            outstandingPaise?: number;
+            /** Format: int64 */
+            lateFeeRemovedPaise?: number;
         };
         TrialBalanceResponse: {
             /** Format: uuid */
@@ -5624,7 +5681,11 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ConfirmPaymentRequest"];
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -7372,6 +7433,28 @@ export interface operations {
             };
         };
     };
+    previewConfirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmPreviewDto"];
+                };
+            };
+        };
+    };
     listSubmittedPayments: {
         parameters: {
             query?: never;
@@ -7388,6 +7471,30 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SubmittedPaymentDto"][];
+                };
+            };
+        };
+    };
+    previewOfflinePayment: {
+        parameters: {
+            query: {
+                billId: string;
+                amountPaise: number;
+                paymentDate: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ConfirmPreviewDto"];
                 };
             };
         };

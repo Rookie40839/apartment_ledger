@@ -307,7 +307,8 @@ class BillingAccountingRulesTest {
 
     /** What confirming a submission does to the bill. */
     private void confirm(Bill bill, long amount, LocalDate paidOn) {
-        if (amount == bill.getTotalPaise() - bill.getAmountPaidPaise()) lateFeeService.settleSkipped(bill, paidOn);
+        if (lateFeeService.feesRemovedBy(bill, amount, paidOn) > 0) lateFeeService.removeFeesChargedAfter(bill, paidOn, adminId);
+        if (amount == bill.outstandingPaise()) lateFeeService.settleSkipped(bill, paidOn);
         pay(bill, amount);
     }
 
@@ -481,6 +482,122 @@ class BillingAccountingRulesTest {
         Bill bill = billDue(DUE, 0L, "PENDING");
         nightOf(DUE.plusDays(1));
         assertEquals(12_500L, bill.getLateFeePaise());
+    }
+
+    // ---- L1: the date the resident paid decides ----
+
+    /** Due and paid on the 10th, the UTR entered on the 13th, confirmed on the 15th. The fee of the 11th goes. */
+    @Test
+    void paidOnTheDueDateButEnteredAfterTheFee_removesTheFee() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        assertEquals(510_000L, bill.getTotalPaise());
+        nightOf(DUE.plusDays(4), bill);
+        nightOf(DUE.plusDays(5), bill);
+        confirm(bill, 500_000L, DUE);
+        assertEquals("PAID", bill.getStatus());
+        assertEquals(500_000L, bill.getTotalPaise());
+        assertEquals(0L, bill.getLateFeePaise());
+        assertEquals(1, waivers.size());
+        assertEquals(10_000L, waivers.get(0).getWaivedAmountPaise());
+        assertEquals("Paid on 10 Nov 2026, before this fee was charged", waivers.get(0).getReason());
+        assertEquals(adminId, waivers.get(0).getWaivedBy());
+        assertEquals(0L, ledger.stream().filter(e -> "LATE_FEE".equals(e.getAccountType()))
+                .mapToLong(e -> "CREDIT".equals(e.getEntryType()) ? e.getAmountPaise() : -e.getAmountPaise()).sum());
+        assertTrialBalanceEqual();
+    }
+
+    @Test
+    void paidAfterTheFeeNight_keepsTheFee() {
+        Bill part = billDue(DUE, 0L, "PENDING");
+        Bill full = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        confirm(part, 500_000L, DUE.plusDays(1)); // the night of that same day had already charged it
+        confirm(full, 510_000L, DUE.plusDays(2));
+        assertEquals("PARTIALLY_PAID", part.getStatus());
+        assertEquals(10_000L, part.outstandingPaise());
+        assertEquals("PAID", full.getStatus());
+        assertTrue(waivers.isEmpty());
+    }
+
+    /** Two months' fees, paid between them: only the second goes. */
+    @Test
+    void onlyFeesChargedAfterThePaymentDateAreRemoved() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        nightOf(DUE.plusMonths(1).plusDays(1));
+        assertEquals(520_000L, bill.getTotalPaise());
+        LocalDate between = DUE.plusDays(20);
+        assertEquals(10_000L, lateFeeService.feesChargedAfter(bill, between));
+        assertEquals(20_000L, lateFeeService.feesChargedAfter(bill, DUE));
+        assertEquals(0L, lateFeeService.feesRemovedBy(bill, 500_000L, between), "does not pay the first fee");
+        confirm(bill, 510_000L, between);
+        assertEquals("PAID", bill.getStatus());
+        assertEquals(10_000L, bill.getLateFeePaise());
+        assertTrialBalanceEqual();
+    }
+
+    @Test
+    void aWaivedFeeIsNotRemovedAgain_norOneOnABillWithAWriteOff() {
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        nightOf(DUE.plusDays(1));
+        billingService.waiveLateFee(societyId, bill.getId(), "goodwill", adminId);
+        assertEquals(0L, lateFeeService.feesChargedAfter(bill, DUE));
+        waivers.forEach(w -> w.setCreatedAt(AppTime.now()));
+        nightOf(DUE.plusMonths(1).plusDays(1));
+        assertEquals(10_000L, bill.getLateFeePaise());
+        assertEquals(10_000L, lateFeeService.feesChargedAfter(bill, DUE), "the new one, not both");
+        bill.setWrittenOffPaise(10_000L);
+        assertEquals(0L, lateFeeService.feesChargedAfter(bill, DUE));
+    }
+
+    /** 2% on a 5,000 bill with 4,000 paid charges 20, not 100. An earlier fee is not charged on. */
+    @Test
+    void aPercentageFeeIsOnTheUnpaidPart() {
+        config.setLateFeeType("PERCENTAGE");
+        config.setLateFeeValuePaise(200L);
+        Bill part = billDue(DUE, 400_000L, "PARTIALLY_PAID");
+        Bill untouched = billDue(DUE, 0L, "PENDING");
+        Bill writtenOff = billDue(DUE, 400_000L, "PARTIALLY_PAID");
+        writtenOff.setWrittenOffPaise(100_000L);
+        Bill onlyFeeLeft = billDue(DUE, 500_000L, "PARTIALLY_PAID");
+        onlyFeeLeft.setLateFeePaise(10_000L);
+        onlyFeeLeft.setTotalPaise(510_000L);
+        nightOf(DUE.plusDays(1));
+        assertEquals(2_000L, part.getLateFeePaise());
+        assertEquals(10_000L, untouched.getLateFeePaise());
+        assertEquals(0L, writtenOff.getLateFeePaise());
+        assertEquals(10_000L, onlyFeeLeft.getLateFeePaise(), "nothing more on a bill that only owes a fee");
+        nightOf(DUE.plusMonths(1).plusDays(1));
+        assertEquals(20_000L, untouched.getLateFeePaise(), "no fee on a fee");
+        assertTrialBalanceEqual();
+    }
+
+    @Test
+    void aPartPaymentRemovesNothing_andTheNextFeeIsOnTheRest() {
+        config.setLateFeeType("PERCENTAGE");
+        config.setLateFeeValuePaise(200L);
+        Bill bill = billDue(DUE, 0L, "PENDING");
+        confirm(bill, 400_000L, DUE);
+        nightOf(DUE.plusDays(1));
+        assertEquals(2_000L, bill.getLateFeePaise());
+        assertEquals(0L, lateFeeService.feesRemovedBy(bill, 50_000L, DUE));
+        confirm(bill, 50_000L, DUE);
+        assertEquals(2_000L, bill.getLateFeePaise());
+        confirm(bill, 50_000L, DUE);
+        assertEquals("PAID", bill.getStatus(), "the last part, with the fee gone, pays it all");
+    }
+
+    /** The fee held back while a payment waits is worked out before that payment is applied. */
+    @Test
+    void aHeldBackPercentageFeeIsOnWhatWasUnpaidBeforeThePayment() {
+        config.setLateFeeType("PERCENTAGE");
+        config.setLateFeeValuePaise(200L);
+        Bill bill = billDue(DUE, 400_000L, "PARTIALLY_PAID");
+        nightOf(DUE.plusDays(1), bill);
+        confirm(bill, 100_000L, DUE.plusDays(3));
+        assertEquals(2_000L, bill.getLateFeePaise());
+        assertEquals(2_000L, bill.outstandingPaise());
     }
 
     @Test
