@@ -334,7 +334,10 @@ public class BillingService {
             throw new BadRequestException("Cannot waive late fee for a voided bill");
         }
         refuseIfWrittenOff(bill);
-        refuseWhileWaiting(bill);
+        // F4: the rule stays; the message says what to do.
+        if (paymentRepository.isWaiting(bill.getId())) {
+            throw new com.apartmentledger.common.exception.ConflictException(WAIVE_WHILE_WAITING);
+        }
 
         long oldLateFee = bill.getLateFeePaise();
         
@@ -420,6 +423,8 @@ public class BillingService {
             throw new BadRequestException("Part or all of this bill is written off. Reverse the write-off first.");
         }
     }
+
+    static final String WAIVE_WHILE_WAITING = "Confirm or reject the pending payment first, then waive the fee.";
 
     /** Changing the bill now could leave a payment that really arrived with nothing to pay. */
     private void refuseWhileWaiting(Bill bill) {

@@ -432,12 +432,12 @@ class BillingAccountingRulesTest {
         assertEquals(10_000L, bill.getLateFeePaise());
         advanceService.recordAdvance(societyId, flatId, "A101", 200_000L, "ADVANCE", UUID.randomUUID(), "cash", adminId);
         waitFor(bill);
-        for (org.junit.jupiter.api.function.Executable change : List.<org.junit.jupiter.api.function.Executable>of(
-                () -> billingService.voidBill(societyId, bill.getId(), "x", adminId),
-                () -> billingService.waiveLateFee(societyId, bill.getId(), "x", adminId))) {
-            var e = assertThrows(com.apartmentledger.common.exception.ConflictException.class, change);
-            assertTrue(e.getMessage().contains("waiting for confirmation"));
-        }
+        var voided = assertThrows(com.apartmentledger.common.exception.ConflictException.class,
+                () -> billingService.voidBill(societyId, bill.getId(), "x", adminId));
+        assertTrue(voided.getMessage().contains("waiting for confirmation"));
+        var waived = assertThrows(com.apartmentledger.common.exception.ConflictException.class,
+                () -> billingService.waiveLateFee(societyId, bill.getId(), "x", adminId));
+        assertEquals("Confirm or reject the pending payment first, then waive the fee.", waived.getMessage()); // F4
         assertNull(advanceService.applyAdvanceToBill(societyId, bill.getId(), adminId));
         assertEquals("OVERDUE", bill.getStatus());
         assertEquals(510_000L, bill.getTotalPaise());

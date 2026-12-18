@@ -140,6 +140,21 @@ class BrevoEmailSenderTest {
         assertFalse(out.getAll().contains(KEY));
     }
 
+    /** F1: in every profile, a missing or bad sender stops the app at startup, naming the setting. */
+    @Test
+    void aMissingOrInvalidSenderFailsAtStartupNamingTheSetting() {
+        for (String bad : new String[] {null, "", "  ", "no-reply", "no-reply@", "@society.test", "a b@society.test"}) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> new BrevoEmailSender(
+                    RestClient.builder(), KEY, bad, null, null, Duration.ZERO, new ObjectMapper()), String.valueOf(bad));
+            assertTrue(e.getMessage().contains("EMAIL_FROM_ADDRESS"), e.getMessage());
+        }
+        IllegalArgumentException fromConfig = assertThrows(IllegalArgumentException.class, () -> new EmailConfig().emailSender(
+                "brevo", "http://localhost:1/v3", KEY, "", "ApartmentLedger", "", 300, 60, null, new ObjectMapper()));
+        assertTrue(fromConfig.getMessage().contains("EMAIL_FROM_ADDRESS"), fromConfig.getMessage());
+        assertDoesNotThrow(() -> new BrevoEmailSender(RestClient.builder(), KEY, " no-reply@society.test ", null, null,
+                Duration.ZERO, new ObjectMapper()));
+    }
+
     @Test
     void refusesAddressesThatCouldAddHeaders() {
         assertThrows(IllegalArgumentException.class, () -> sender.send(

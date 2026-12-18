@@ -34,7 +34,7 @@ public class BrevoEmailSender implements EmailSender {
                             Duration retryAfter, ObjectMapper json) {
         this.client = http.defaultHeader("api-key", apiKey).build();
         this.json = json;
-        this.sender = Map.of("email", requireHeaderSafe(fromAddress), "name", fromName == null || fromName.isBlank() ? "ApartmentLedger" : fromName);
+        this.sender = Map.of("email", requireFromAddress(fromAddress), "name", fromName == null || fromName.isBlank() ? "ApartmentLedger" : fromName);
         this.replyTo = replyTo == null || replyTo.isBlank() ? null : requireHeaderSafe(replyTo);
         this.retryAfter = retryAfter;
     }
@@ -112,6 +112,19 @@ public class BrevoEmailSender implements EmailSender {
     static String safeFilename(String name) {
         String cleaned = name == null ? "" : name.replaceAll("[^A-Za-z0-9._-]", "_");
         return cleaned.isEmpty() ? "attachment" : cleaned;
+    }
+
+    /**
+     * F1: the sender must be a real address, or Brevo refuses every email. Checked when the app starts, in every
+     * profile, and the message names the setting to fix.
+     */
+    static String requireFromAddress(String value) {
+        String v = value == null ? "" : value.trim();
+        if (v.indexOf('\r') >= 0 || v.indexOf('\n') >= 0 || !v.matches("[^@\\s]+@[^@\\s]+\\.[^@\\s]+")) {
+            throw new IllegalArgumentException("Email is not set up: EMAIL_FROM_ADDRESS is missing or not a valid email"
+                    + " address. Set it to the sender you added in Brevo, for example no-reply@yourdomain.com.");
+        }
+        return v;
     }
 
     /** A CR or LF in an address could add headers to the mail. */

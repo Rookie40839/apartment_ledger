@@ -61,6 +61,7 @@ class ReminderSchedulerTest {
     @Mock SocietyRepository societyRepository;
     @Mock BillRepository billRepository;
     @Mock PaymentRepository paymentRepository;
+    @Mock com.apartmentledger.accounting.repository.LedgerEntryRepository ledgerEntryRepository;
     @Mock com.apartmentledger.accounting.repository.PaymentSubmissionRepository submissionRepository;
     @Mock ComplaintRepository complaintRepository;
     @Mock MeetingRepository meetingRepository;
@@ -82,7 +83,7 @@ class ReminderSchedulerTest {
     @BeforeEach
     void setUp() {
         AppTime.useClock(Clock.fixed(EIGHT_AM_IST, ZoneOffset.UTC));
-        scheduler = new ReminderScheduler(societyRepository, billRepository, paymentRepository,
+        scheduler = new ReminderScheduler(societyRepository, billRepository, paymentRepository, ledgerEntryRepository,
                 submissionRepository, complaintRepository,
                 meetingRepository, meetingRsvpRepository, residentRepository, adminRepository, notificationService,
                 dispatchLog, transactionTemplate);
@@ -287,6 +288,30 @@ class ReminderSchedulerTest {
                     eq("1 payment received today (Rs. 2500.50), 2 new complaints, 3 bills due in the next 7 days."),
                     eq("/admin"), eq(a.getEmail()));
         }
+    }
+
+    /** F2: Rs. 500 of credit arrives (a UTR's extra) and pays a bill the same day: received once, spent on its own line. */
+    @Test
+    void adminDigest_countsCreditThatArrivesAndIsSpentTheSameDayOnce() {
+        Admin admin = admin("ADMIN");
+        when(adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(societyId, "ACTIVE", ReminderScheduler.DIGEST_ROLES))
+                .thenReturn(List.of(admin));
+        Payment utr = new Payment();
+        utr.setAmountPaise(300_000L);
+        utr.setPaymentMethod("UPI");
+        Payment fromCredit = new Payment();
+        fromCredit.setAmountPaise(50_000L);
+        fromCredit.setPaymentMethod("ADVANCE");
+        ZonedDateTime startOfDay = TODAY.atStartOfDay(AppTime.ZONE);
+        when(paymentRepository.findConfirmedSince(societyId, startOfDay)).thenReturn(List.of(utr, fromCredit));
+        when(ledgerEntryRepository.sumCreditFromBankSince(societyId, startOfDay)).thenReturn(50_000L);
+
+        scheduler.sendAdminDigestForSociety(societyId);
+
+        verify(notificationService).sendNotification(eq(societyId), eq(admin.getId()), eq("ADMIN"), eq("ADMIN_DIGEST"), anyString(),
+                eq("1 payment received today (Rs. 3500.00), 0 new complaints, 0 bills due in the next 7 days."
+                        + " Rs. 500.00 of flats' credit paid bills."),
+                eq("/admin"), eq(admin.getEmail()));
     }
 
     @Test

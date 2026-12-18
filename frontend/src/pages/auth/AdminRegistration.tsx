@@ -30,8 +30,6 @@ export const AdminRegistration: React.FC = () => {
   const emailOk = emailProof?.value === normalizeEmail(email);
   const mobileOk = !smsRequired || mobileProof?.value === toE164(mobile);
 
-  // Ideally, we'd validate the token immediately on load via an API call, 
-  // but for Phase 1 we'll validate on submit or mock it.
   useEffect(() => {
     if (!token) {
       setError('Invalid or missing invite token.');

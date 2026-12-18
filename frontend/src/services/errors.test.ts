@@ -10,6 +10,11 @@ test('uses the first field error, then the server message', () => {
   assert.equal(apiMessage(fail(400, { message: 'Invalid OTP' })), 'Invalid OTP');
 });
 
+test('F4: a refused waive shows the server message as it is', () => {
+  assert.equal(apiMessage(fail(409, { message: 'Confirm or reject the pending payment first, then waive the fee.' })),
+    'Confirm or reject the pending payment first, then waive the fee.');
+});
+
 test('falls back by status', () => {
   assert.equal(apiMessage(fail(429)), 'Too many attempts. Please wait a few minutes.');
   assert.equal(apiMessage(fail(503)), 'The server had a problem. Please try again.');
