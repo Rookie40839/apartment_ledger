@@ -2,14 +2,20 @@ package com.apartmentledger.accounting.service;
 
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.BillingConfig;
+import com.apartmentledger.accounting.entity.LateFeeWaiver;
+import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.accounting.repository.LateFeeWaiverRepository;
 import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.common.AppTime;
+import com.apartmentledger.common.exception.ConflictException;
 import java.time.LocalDate;
 import java.time.ZonedDateTime;
+import java.time.format.DateTimeFormatter;
 import java.time.temporal.ChronoUnit;
+import java.util.Locale;
+import java.util.UUID;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
@@ -26,11 +32,21 @@ import org.springframework.transaction.annotation.Transactional;
  *   <li>if it settles the bill and was made before that night, no fee is added;
  *   <li>if it settles the bill but was made that night or later, the fee is added on confirm and stays due.
  * </ul>
+ *
+ * <p>L1: the date the resident paid decides, not the date anyone confirms or records it. Fees charged on a night
+ * after that date are removed when the payment, with them gone, pays everything the bill owes. Fees charged on
+ * or before it stay, and a part payment removes nothing.
+ *
+ * <p>A FLAT fee is always the same amount. A PERCENTAGE fee is on the part of the bill still unpaid; earlier late
+ * fees are not part of it, so there is no fee on a fee.
  */
 @Slf4j
 @Service
 @RequiredArgsConstructor
 public class LateFeeService {
+
+    private static final String CHANGED = "This payment changed since you opened it; review it again";
+    private static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("d MMM yyyy", Locale.ENGLISH);
 
     private final BillRepository billRepository;
     private final BillingConfigRepository billingConfigRepository;
@@ -73,6 +89,64 @@ public class LateFeeService {
         }
     }
 
+    /**
+     * Late fees still on the bill that were charged on a night (IST) after {@code paymentDate}. A waiver always
+     * clears every fee there is, so what is left on the bill is its newest fees: never more than lateFeePaise.
+     * Zero on a bill with a write-off: the committee already settled what it gives up there.
+     */
+    public long feesChargedAfter(Bill bill, LocalDate paymentDate) {
+        if (paymentDate == null || bill.getLateFeePaise() <= 0 || bill.getWrittenOffPaise() > 0) {
+            return 0;
+        }
+        long charged = ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
+                .filter(LateFeeService::isLateFee)
+                .filter(e -> day(e.getCreatedAt()).isAfter(paymentDate))
+                .mapToLong(LedgerEntry::getAmountPaise).sum();
+        return Math.min(charged, bill.getLateFeePaise());
+    }
+
+    /** What {@link #removeFeesChargedAfter} would take off if this payment were applied now; 0 unless that settles the bill. */
+    public long feesRemovedBy(Bill bill, long amountPaise, LocalDate paymentDate) {
+        long fees = feesChargedAfter(bill, paymentDate);
+        return fees > 0 && amountPaise == bill.outstandingPaise() - fees ? fees : 0;
+    }
+
+    /** Nobody removes a fee without having seen it: {@code expected} is the number their screen showed. */
+    public static void requireSeen(long removedPaise, Long expected) {
+        if (expected == null ? removedPaise > 0 : expected != removedPaise) {
+            throw new ConflictException(CHANGED);
+        }
+    }
+
+    /** Takes {@link #feesChargedAfter} off the bill: Dr LATE_FEE / Cr ACCOUNTS_RECEIVABLE. Caller holds the bill lock. */
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void removeFeesChargedAfter(Bill bill, LocalDate paymentDate, UUID actorId) {
+        long fees = feesChargedAfter(bill, paymentDate);
+        if (fees <= 0) {
+            return;
+        }
+        bill.setLateFeePaise(bill.getLateFeePaise() - fees);
+        bill.setTotalPaise(bill.getTotalPaise() - fees);
+        billRepository.save(bill);
+
+        String reason = "Paid on " + DAY.format(paymentDate) + ", before this fee was charged";
+        LateFeeWaiver waiver = new LateFeeWaiver();
+        waiver.setSocietyId(bill.getSocietyId());
+        waiver.setBillId(bill.getId());
+        waiver.setAptCode(bill.getAptCode());
+        waiver.setWaivedAmountPaise(fees);
+        waiver.setReason(reason);
+        waiver.setWaivedBy(actorId);
+        lateFeeWaiverRepository.save(waiver);
+
+        String description = "Late fee removed. " + reason;
+        ledgerService.recordEntry(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), "LATE_FEE", "DEBIT",
+                fees, description, "LATE_FEE_WAIVER", bill.getId(), actorId);
+        ledgerService.recordEntry(bill.getSocietyId(), bill.getFlatId(), bill.getAptCode(), "ACCOUNTS_RECEIVABLE", "CREDIT",
+                fees, description, "LATE_FEE_WAIVER", bill.getId(), actorId);
+        log.info("Removed {} of late fees from bill {}", fees, bill.getId());
+    }
+
     /** Zero when the society charges no late fee, or the bill was due before late fees started. */
     private static long feeFor(Bill bill, BillingConfig config) {
         if (config == null || config.getLateFeeValuePaise() == null || config.getLateFeeValuePaise() <= 0) {
@@ -84,8 +158,8 @@ public class LateFeeService {
         if ("FLAT".equals(config.getLateFeeType())) {
             return config.getLateFeeValuePaise();
         }
-        return "PERCENTAGE".equals(config.getLateFeeType())
-                ? (bill.getBaseAmountPaise() * config.getLateFeeValuePaise()) / 10000 : 0;
+        long unpaid = Math.max(0L, bill.getBaseAmountPaise() - bill.getAmountPaidPaise() - bill.getWrittenOffPaise());
+        return "PERCENTAGE".equals(config.getLateFeeType()) ? (unpaid * config.getLateFeeValuePaise()) / 10000 : 0;
     }
 
     private void charge(Bill bill, long fee) {
@@ -120,10 +194,14 @@ public class LateFeeService {
         LocalDate monthStart = today.withDayOfMonth(1);
         LocalDate since = turn.isBefore(monthStart) ? turn : monthStart;
         return ledgerEntryRepository.findByReferenceTypeAndReferenceId("BILL", bill.getId()).stream()
-                .filter(e -> "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType()))
+                .filter(LateFeeService::isLateFee)
                 .allMatch(e -> day(e.getCreatedAt()).isBefore(since))
                 && lateFeeWaiverRepository.findByBillId(bill.getId()).stream()
                 .allMatch(w -> day(w.getCreatedAt()).isBefore(since));
+    }
+
+    private static boolean isLateFee(LedgerEntry e) {
+        return "LATE_FEE".equals(e.getAccountType()) && "CREDIT".equals(e.getEntryType());
     }
 
     private static LocalDate day(ZonedDateTime at) {

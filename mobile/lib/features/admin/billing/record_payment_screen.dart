@@ -6,6 +6,7 @@ import '../../../core/api_error.dart';
 import '../../resident/dues/dues_repository.dart';
 import '../../resident/dues/dues_screen.dart' show monthLabel;
 import 'billing_repository.dart';
+import 'payment_review.dart';
 import 'payment_validation.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/eyebrow_label.dart';
@@ -69,14 +70,34 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
       _busy = true;
       _error = null;
     });
+    final repo = ref.read(billingRepositoryProvider);
+    final paymentDate = DateFormat('yyyy-MM-dd').format(_date);
     try {
-      await ref.read(billingRepositoryProvider).recordOffline(
+      // L1: a payment dated before a late fee was charged removes it; say so before recording.
+      final preview = await repo.offlinePreview(billId: widget.bill.id, amountPaise: check.amountPaise!, paymentDate: paymentDate);
+      if (preview.needsReview && mounted) {
+        final ok = await showDialog<bool>(
+          context: context,
+          builder: (ctx) => AlertDialog(
+            title: const Text('Record this payment?'),
+            content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start,
+                children: paymentReviewLines(ctx, preview, 'Recording')),
+            actions: [
+              TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+              FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Record payment')),
+            ],
+          ),
+        );
+        if (ok != true) return;
+      }
+      await repo.recordOffline(
             billId: widget.bill.id,
             amountPaise: check.amountPaise!,
             method: _method,
-            paymentDate: DateFormat('yyyy-MM-dd').format(_date),
+            paymentDate: paymentDate,
             referenceId: _reference.text.trim().isEmpty ? null : _reference.text.trim(),
             notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
+            shown: preview,
           );
       ref.invalidate(adminBillsProvider);
       ref.invalidate(adminPaymentsProvider);

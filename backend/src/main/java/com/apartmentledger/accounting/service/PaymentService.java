@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.RecordPaymentRequest;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
@@ -22,6 +23,7 @@ import org.springframework.transaction.annotation.Transactional;
 
 import com.apartmentledger.common.AppTime;
 
+import java.time.LocalDate;
 import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.UUID;
@@ -36,6 +38,7 @@ public class PaymentService {
     private final PaymentOrderRepository paymentOrderRepository;
     private final BillRepository billRepository;
     private final LedgerService ledgerService;
+    private final LateFeeService lateFeeService;
     private final com.apartmentledger.auth.repository.ResidentRepository residentRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
     private final AdvanceService advanceService;
@@ -108,6 +111,7 @@ public class PaymentService {
             return payment;
         }
 
+        removeFeesChargedAfter(bill, payment, request.getExpectedLateFeeRemovedPaise(), adminId);
         // Recorded and confirmed in one step, by the same person.
         payment.setReviewedBy(adminId);
         payment.setReviewedAt(ZonedDateTime.now());
@@ -115,6 +119,35 @@ public class PaymentService {
             saveUnlessUtrTaken(payment);
         }
         return applyOfflinePayment(bill, payment, adminId);
+    }
+
+    /** L1: a payment made before a late fee was charged does not owe it, once it pays the rest. Before the payment is applied. */
+    private void removeFeesChargedAfter(Bill bill, Payment payment, Long expected, UUID actorId) {
+        long fees = lateFeeService.feesRemovedBy(bill, payment.getAmountPaise(), payment.getPaymentDate());
+        LateFeeService.requireSeen(fees, expected);
+        if (fees > 0) {
+            lateFeeService.removeFeesChargedAfter(bill, payment.getPaymentDate(), actorId);
+        }
+    }
+
+    ConfirmPreviewDto.PreviewPart previewPart(Bill bill, long amountPaise, LocalDate paymentDate) {
+        return new ConfirmPreviewDto.PreviewPart(bill.getId(), bill.getBillingMonth(), amountPaise, bill.outstandingPaise(),
+                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate));
+    }
+
+    /** What {@link #recordOfflinePayment} would do to the bill's late fees. Nothing is changed. */
+    @Transactional(readOnly = true)
+    public ConfirmPreviewDto previewOffline(UUID societyId, UUID billId, long amountPaise, LocalDate paymentDate) {
+        Bill bill = billRepository.findById(billId).filter(b -> b.getSocietyId().equals(societyId))
+                .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
+        return ConfirmPreviewDto.of(paymentDate, List.of(previewPart(bill, amountPaise, paymentDate)));
+    }
+
+    /** What {@link #confirmFlagged} would do. Nothing is locked or changed. */
+    @Transactional(readOnly = true)
+    public ConfirmPreviewDto previewFlagged(UUID societyId, UUID paymentId) {
+        Payment payment = requireFlagged(paymentRepository.findById(paymentId), societyId);
+        return previewOffline(societyId, payment.getBillId(), payment.getAmountPaise(), payment.getPaymentDate());
     }
 
     /** Two people recording one UTR at the same moment both pass the check above; the unique index stops the second. */
@@ -141,7 +174,7 @@ public class PaymentService {
      */
     @com.apartmentledger.common.audit.Auditable(module = "ACCOUNTING", action = "CONFIRM_FLAGGED_PAYMENT")
     @Transactional
-    public Payment confirmFlagged(UUID societyId, UUID paymentId, UUID reviewerId) {
+    public Payment confirmFlagged(UUID societyId, UUID paymentId, UUID reviewerId, Long expectedLateFeeRemovedPaise) {
         Payment payment = lockFlagged(societyId, paymentId);
         Bill bill = billRepository.findByIdForUpdate(payment.getBillId())
                 .orElseThrow(() -> new ResourceNotFoundException("Bill not found"));
@@ -153,6 +186,7 @@ public class PaymentService {
             throw new BadRequestException("Payment amount " + payment.getAmountPaise()
                     + " is more than the bill still owes (" + outstanding + "). Reject this payment instead.");
         }
+        removeFeesChargedAfter(bill, payment, expectedLateFeeRemovedPaise, reviewerId);
         payment.setStatus("CONFIRMED");
         payment.setNotes(appendNote(payment.getNotes(), "[Confirmed after review]"));
         payment.setReviewedBy(reviewerId);
@@ -181,7 +215,11 @@ public class PaymentService {
     }
 
     private Payment lockFlagged(UUID societyId, UUID paymentId) {
-        Payment payment = paymentRepository.findByIdForUpdate(paymentId)
+        return requireFlagged(paymentRepository.findByIdForUpdate(paymentId), societyId);
+    }
+
+    private static Payment requireFlagged(java.util.Optional<Payment> found, UUID societyId) {
+        Payment payment = found
                 .filter(p -> p.getSocietyId().equals(societyId))
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
         if (!"FLAGGED".equals(payment.getStatus())) {

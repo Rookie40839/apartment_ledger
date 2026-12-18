@@ -4,7 +4,9 @@ import type { useLoad } from '../hooks/useLoad';
 import api from '../services/api';
 import { monthLabel, rupees } from '../services/dues';
 import { apiMessage, apiStatus } from '../services/errors';
+import { type ConfirmPreview, confirmBody, needsReview } from '../services/confirmPreview';
 import { ConfirmedBy, EnteredBy } from './PaymentActors';
+import { PaymentReview } from './PaymentReview';
 import { Button } from './ui/Button';
 import { CopyButton } from './ui/CopyButton';
 import { Alert, Empty, Loading, ReasonDialog, Table, Td, Th } from './ui/Kit';
@@ -23,13 +25,32 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [rejecting, setRejecting] = useState<SubmittedPayment | null>(null);
+  const [review, setReview] = useState<{ p: SubmittedPayment; preview: ConfirmPreview } | null>(null);
 
+  /** L1: asks the server what the confirm would do; when it removes late fees, the treasurer sees that first. */
   const confirm = async (p: SubmittedPayment) => {
     onAction();
     setBusy(p.id!);
     setMsg(null);
     try {
-      await api.post(`${base}/${p.id}/confirm`);
+      const preview = (await api.get<ConfirmPreview>(`${base}/${p.id}/confirm-preview`)).data;
+      if (needsReview(preview)) {
+        setReview({ p, preview });
+        setBusy('');
+        return;
+      }
+      await send(p, preview);
+    } catch (e) {
+      setMsg({ kind: 'error', text: apiMessage(e, 'Could not confirm the payment.') });
+      await list.reload(); // someone else may have handled it
+      setBusy('');
+    }
+  };
+
+  const send = async (p: SubmittedPayment, preview: ConfirmPreview) => {
+    setBusy(p.id!);
+    try {
+      await api.post(`${base}/${p.id}/confirm`, confirmBody(preview));
       setMsg({ kind: 'success', text: `Confirmed ${rupees(p.amountPaise)} from ${p.aptCode}. ${(p.allocations?.length ?? 1) > 1 ? 'The bills are' : 'The bill is'} updated.` });
     } catch (e) {
       setMsg({ kind: 'error', text: apiMessage(e, 'Could not confirm the payment.') });
@@ -96,6 +117,14 @@ export const ToConfirm: React.FC<{ list: ReturnType<typeof useLoad<SubmittedPaym
           ))}
         </Table>
       )}
+      <PaymentReview
+        preview={review?.preview ?? null}
+        title={`Confirm payment from ${review?.p.aptCode ?? ''}`}
+        verb="Confirming"
+        action="Confirm"
+        onClose={() => setReview(null)}
+        onConfirm={(preview) => send(review!.p, preview)}
+      />
       <ReasonDialog
         open={!!rejecting}
         title={`Reject payment from ${rejecting?.aptCode ?? ''}`}

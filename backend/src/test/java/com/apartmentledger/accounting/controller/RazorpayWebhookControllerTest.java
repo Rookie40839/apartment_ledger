@@ -109,6 +109,7 @@ class RazorpayWebhookControllerTest {
         advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
         paymentService = new PaymentService(paymentRepository, submissionRepository, paymentOrderRepository, billRepository, ledgerService,
+                org.mockito.Mockito.mock(com.apartmentledger.accounting.service.LateFeeService.class),
                 residentRepository, eventPublisher, advanceService, notificationService, adminRepository);
         controller = new RazorpayWebhookController(razorpayService, paymentService, paymentRepository, paymentOrderRepository);
     }

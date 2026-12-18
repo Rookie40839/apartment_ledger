@@ -4,6 +4,8 @@ import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { PaymentReview } from '../../components/PaymentReview';
+import { type ConfirmPreview, confirmBody, needsReview } from '../../services/confirmPreview';
 import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
 import { outstandingPaise } from '../../services/utrPayment';
 import { todayInIndia } from '../../services/utrPayment';
@@ -28,6 +30,7 @@ export const RecordPayment: React.FC = () => {
   
   const [submitting, setSubmitting] = useState(false);
   const [successMessage, setSuccessMessage] = useState('');
+  const [review, setReview] = useState<ConfirmPreview | null>(null);
 
   useEffect(() => {
     const fetchBills = async () => {
@@ -55,25 +58,38 @@ export const RecordPayment: React.FC = () => {
     return bills.filter(b => b.aptCode === selectedAptCode && (b.status === 'PENDING' || b.status === 'PARTIALLY_PAID' || b.status === 'OVERDUE'));
   }, [bills, selectedAptCode]);
 
+  const payload = () => ({
+    societyId,
+    billId: selectedBillId,
+    amountPaise: Math.round(parseFloat(formData.amount) * 100),
+    paymentMethod: formData.paymentMethod,
+    paymentDate: formData.paymentDate,
+    referenceId: formData.referenceId,
+    notes: formData.notes
+  });
+
+  /** L1: a payment dated before a late fee was charged removes it; the form says so before recording. */
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setSubmitting(true);
     setError('');
     setWaiting(false);
     setSuccessMessage('');
-    
+    const { billId, amountPaise, paymentDate } = payload();
     try {
-      const payload = {
-        societyId,
-        billId: selectedBillId,
-        amountPaise: Math.round(parseFloat(formData.amount) * 100),
-        paymentMethod: formData.paymentMethod,
-        paymentDate: formData.paymentDate,
-        referenceId: formData.referenceId,
-        notes: formData.notes
-      };
-      
-      await api.post('/admin/accounting/payments/offline', payload).catch((e) => {
+      const preview = (await api.get<ConfirmPreview>('/admin/accounting/payments/offline/preview', {
+        params: { billId, amountPaise, paymentDate },
+      })).data;
+      if (needsReview(preview)) return setReview(preview);
+      await record(preview);
+    } catch (err: any) {
+      setError(err?.response?.data?.message || err.message || 'Failed to record payment');
+    }
+  };
+
+  const record = async (preview: ConfirmPreview) => {
+    setSubmitting(true);
+    try {
+      await api.post('/admin/accounting/payments/offline', { ...payload(), ...confirmBody(preview) }).catch((e) => {
         setWaiting(e?.response?.status === 409 && /already submitted this UTR/i.test(e.response.data?.message ?? ''));
         throw new Error(e?.response?.data?.message || 'Failed to record payment');
       });
@@ -233,6 +249,14 @@ export const RecordPayment: React.FC = () => {
           </form>
         )}
       </div>
+      <PaymentReview
+        preview={review}
+        title="Record payment"
+        verb="Recording"
+        action="Record payment"
+        onClose={() => setReview(null)}
+        onConfirm={record}
+      />
     </div>
   );
 };

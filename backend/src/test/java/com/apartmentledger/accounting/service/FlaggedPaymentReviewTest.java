@@ -89,6 +89,7 @@ class FlaggedPaymentReviewTest {
         AdvanceService advanceService = new AdvanceService(ledgerService, ledgerEntryRepository, billRepository, paymentRepository,
                 AdvanceServiceTest.FakeLedger.flats(societyId));
         service = new PaymentService(paymentRepository, submissionRepository, paymentOrderRepository, billRepository, ledgerService,
+                org.mockito.Mockito.mock(com.apartmentledger.accounting.service.LateFeeService.class),
                 residentRepository, eventPublisher, advanceService, notificationService, adminRepository);
     }
 
@@ -155,7 +156,7 @@ class FlaggedPaymentReviewTest {
         Bill b = bill(societyId, 500_000L, 100_000L, "PARTIALLY_PAID");
         Payment p = flagged(b, 150_000L);
 
-        Payment result = service.confirmFlagged(societyId, p.getId(), reviewer);
+        Payment result = service.confirmFlagged(societyId, p.getId(), reviewer, null);
 
         assertEquals("CONFIRMED", result.getStatus());
         assertEquals(250_000L, b.getAmountPaidPaise());
@@ -173,7 +174,7 @@ class FlaggedPaymentReviewTest {
     @Test
     void confirmThatClearsTheBillMarksItPaid() {
         Bill b = bill(societyId, 500_000L, 400_000L, "PARTIALLY_PAID");
-        service.confirmFlagged(societyId, flagged(b, 100_000L).getId(), reviewer);
+        service.confirmFlagged(societyId, flagged(b, 100_000L).getId(), reviewer, null);
         assertEquals("PAID", b.getStatus());
     }
 
@@ -182,7 +183,7 @@ class FlaggedPaymentReviewTest {
         Bill b = bill(societyId, 500_000L, 450_000L, "PARTIALLY_PAID");
         Payment p = flagged(b, 100_000L);
 
-        assertThrows(BadRequestException.class, () -> service.confirmFlagged(societyId, p.getId(), reviewer));
+        assertThrows(BadRequestException.class, () -> service.confirmFlagged(societyId, p.getId(), reviewer, null));
         assertEquals("FLAGGED", p.getStatus());
         assertEquals(450_000L, b.getAmountPaidPaise());
         assertTrue(ledger.isEmpty());
@@ -192,8 +193,8 @@ class FlaggedPaymentReviewTest {
     void confirmOnAPaidOrVoidBillIs400() {
         Payment onPaid = flagged(bill(societyId, 500_000L, 500_000L, "PAID"), 1L);
         Payment onVoid = flagged(bill(societyId, 500_000L, 0L, "VOID"), 1L);
-        assertThrows(BadRequestException.class, () -> service.confirmFlagged(societyId, onPaid.getId(), reviewer));
-        assertThrows(BadRequestException.class, () -> service.confirmFlagged(societyId, onVoid.getId(), reviewer));
+        assertThrows(BadRequestException.class, () -> service.confirmFlagged(societyId, onPaid.getId(), reviewer, null));
+        assertThrows(BadRequestException.class, () -> service.confirmFlagged(societyId, onVoid.getId(), reviewer, null));
         assertTrue(ledger.isEmpty());
     }
 
@@ -201,9 +202,9 @@ class FlaggedPaymentReviewTest {
     void confirmingTwiceIsAConflictAndAppliesOnce() {
         Bill b = bill(societyId, 500_000L, 0L, "PENDING");
         Payment p = flagged(b, 100_000L);
-        service.confirmFlagged(societyId, p.getId(), reviewer);
+        service.confirmFlagged(societyId, p.getId(), reviewer, null);
 
-        assertThrows(ConflictException.class, () -> service.confirmFlagged(societyId, p.getId(), reviewer));
+        assertThrows(ConflictException.class, () -> service.confirmFlagged(societyId, p.getId(), reviewer, null));
         assertEquals(100_000L, b.getAmountPaidPaise());
         assertEquals(2, ledger.size());
     }
@@ -211,7 +212,7 @@ class FlaggedPaymentReviewTest {
     @Test
     void confirmFromAnotherSocietyIsNotFound() {
         Payment theirs = flagged(bill(otherSociety, 500_000L, 0L, "PENDING"), 100_000L);
-        assertThrows(ResourceNotFoundException.class, () -> service.confirmFlagged(societyId, theirs.getId(), reviewer));
+        assertThrows(ResourceNotFoundException.class, () -> service.confirmFlagged(societyId, theirs.getId(), reviewer, null));
         assertEquals("FLAGGED", theirs.getStatus());
         assertTrue(ledger.isEmpty());
     }

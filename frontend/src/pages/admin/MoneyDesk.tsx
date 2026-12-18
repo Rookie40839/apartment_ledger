@@ -1,7 +1,9 @@
 import React, { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ConfirmedBy, EnteredBy } from '../../components/PaymentActors';
+import { PaymentReview } from '../../components/PaymentReview';
 import { ToConfirm, type SubmittedPayment } from '../../components/ToConfirm';
+import { type ConfirmPreview, confirmBody, needsReview } from '../../services/confirmPreview';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Panel, Pill, ReasonDialog, Table, Tabs, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
@@ -32,12 +34,15 @@ const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
   const [busy, setBusy] = useState('');
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [rejecting, setRejecting] = useState<string | null>(null);
+  const [review, setReview] = useState<{ id: string; preview: ConfirmPreview } | null>(null);
 
-  const confirm = async (id: string) => {
+  const confirm = async (id: string, shown?: ConfirmPreview) => {
     setBusy(id);
     setMsg(null);
     try {
-      await api.post(`${base}/payments/${id}/confirm`);
+      const preview = shown ?? (await api.get<ConfirmPreview>(`${base}/payments/${id}/confirm-preview`)).data;
+      if (!shown && needsReview(preview)) return setReview({ id, preview });
+      await api.post(`${base}/payments/${id}/confirm`, confirmBody(preview));
       setMsg({ kind: 'success', text: 'Payment confirmed and applied to the bill.' });
       await list.reload();
     } catch (e) {
@@ -79,6 +84,14 @@ const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
           ))}
         </Table>
       )}
+      <PaymentReview
+        preview={review?.preview ?? null}
+        title="Confirm flagged payment"
+        verb="Confirming"
+        action="Confirm"
+        onClose={() => setReview(null)}
+        onConfirm={(preview) => confirm(review!.id, preview)}
+      />
       <ReasonDialog
         open={!!rejecting}
         title="Reject flagged payment"

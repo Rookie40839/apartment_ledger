@@ -67,6 +67,24 @@ class SubmittedPayment {
       );
 }
 
+/// L1: what confirming or recording a payment would do, from the server, before it happens.
+class ConfirmPreview {
+  const ConfirmPreview({this.paymentDate, this.lateFeeRemovedPaise = 0});
+  final String? paymentDate;
+  final int lateFeeRemovedPaise;
+
+  /// Something the treasurer must see before it happens.
+  bool get needsReview => lateFeeRemovedPaise > 0;
+
+  /// What the screen showed, so the server can refuse if the payment changed since.
+  Map<String, dynamic> get body => {'expectedLateFeeRemovedPaise': lateFeeRemovedPaise};
+
+  factory ConfirmPreview.fromJson(Map<String, dynamic> j) => ConfirmPreview(
+        paymentDate: jsonStrOrNull(j, 'paymentDate'),
+        lateFeeRemovedPaise: jsonInt(j, 'lateFeeRemovedPaise'),
+      );
+}
+
 /// W4: dues the committee gave up on, with who did it and why. Only staff can read these.
 class BillWriteOff {
   const BillWriteOff({required this.billId, required this.amountPaise, required this.reason, this.by, this.reversed = false});
@@ -103,7 +121,11 @@ abstract class BillingRepository {
     required String paymentDate,
     String? referenceId,
     String? notes,
+    ConfirmPreview? shown,
   });
+
+  /// What [recordOffline] would do to the bill's late fees.
+  Future<ConfirmPreview> offlinePreview({required String billId, required int amountPaise, required String paymentDate});
   Future<Uint8List> receipt(String paymentId);
 
   /// Offline payments the server held back as possible duplicates.
@@ -112,8 +134,11 @@ abstract class BillingRepository {
   /// Payments residents submitted with a UTR, oldest first.
   Future<List<SubmittedPayment>> submittedPayments();
 
-  /// Applies a submitted or flagged payment like a normal offline payment.
-  Future<void> confirmPayment(String paymentId);
+  /// What [confirmPayment] would do.
+  Future<ConfirmPreview> confirmPreview(String paymentId);
+
+  /// Applies a submitted or flagged payment like a normal offline payment. [shown] is the preview the user saw.
+  Future<void> confirmPayment(String paymentId, ConfirmPreview shown);
 
   /// Marks a submitted or flagged payment FAILED. [note] is required.
   Future<void> rejectPayment(String paymentId, String note);
@@ -185,8 +210,10 @@ class DioBillingRepository implements BillingRepository {
     required String paymentDate,
     String? referenceId,
     String? notes,
+    ConfirmPreview? shown,
   }) =>
       _run(() => _dio.post<void>('$_base/payments/offline', data: {
+            ...?shown?.body,
             'billId': billId,
             'amountPaise': amountPaise,
             'paymentMethod': method,
@@ -202,7 +229,22 @@ class DioBillingRepository implements BillingRepository {
   Future<List<SubmittedPayment>> submittedPayments() => _list('/payments/submitted', SubmittedPayment.fromJson);
 
   @override
-  Future<void> confirmPayment(String id) => _run(() => _dio.post<void>('$_base/payments/$id/confirm'));
+  Future<ConfirmPreview> offlinePreview({required String billId, required int amountPaise, required String paymentDate}) =>
+      _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/payments/offline/preview',
+            queryParameters: {'billId': billId, 'amountPaise': amountPaise, 'paymentDate': paymentDate});
+        return ConfirmPreview.fromJson(res.data!);
+      });
+
+  @override
+  Future<ConfirmPreview> confirmPreview(String id) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/payments/$id/confirm-preview');
+        return ConfirmPreview.fromJson(res.data!);
+      });
+
+  @override
+  Future<void> confirmPayment(String id, ConfirmPreview shown) =>
+      _run(() => _dio.post<void>('$_base/payments/$id/confirm', data: shown.body));
 
   @override
   Future<void> rejectPayment(String id, String note) =>

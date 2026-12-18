@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.PaymentActor;
 import com.apartmentledger.accounting.dto.SubmitPaymentRequest;
 import com.apartmentledger.accounting.dto.SubmittedPaymentDto;
@@ -292,13 +293,27 @@ public class SubmittedPaymentService {
                         .filter(p -> p.getSocietyId().equals(societyId)).map(Payment::getSubmissionId));
     }
 
+    /** What {@link #confirm} would do now. Nothing is locked or changed. */
+    @Transactional(readOnly = true)
+    public ConfirmPreviewDto preview(UUID societyId, UUID submissionId) {
+        PaymentSubmission submission = requireSubmitted(submissionRepository.findById(submissionId), societyId);
+        Map<UUID, Bill> bills = billRepository.findAllById(parts(submission).stream().map(Payment::getBillId).toList())
+                .stream().collect(Collectors.toMap(Bill::getId, Function.identity()));
+        return ConfirmPreviewDto.of(submission.getPaymentDate(), parts(submission).stream()
+                .map(p -> paymentService.previewPart(bills.get(p.getBillId()), p.getAmountPaise(), p.getPaymentDate()))
+                .sorted(Comparator.comparing(ConfirmPreviewDto.PreviewPart::billingMonth)
+                        .thenComparing(ConfirmPreviewDto.PreviewPart::billId)).toList());
+    }
+
     /**
      * The money is in the bank: apply each part like an offline payment, or none of them. Every bill is
      * checked again under its lock, because it may have been paid or voided since.
+     *
+     * @param expectedLateFeeRemovedPaise what the preview showed; needed when late fees would be removed
      */
     @Auditable(module = "ACCOUNTING", action = "CONFIRM_SUBMITTED_PAYMENT")
     @Transactional
-    public void confirm(UUID societyId, UUID submissionId, UUID reviewerId) {
+    public void confirm(UUID societyId, UUID submissionId, UUID reviewerId, Long expectedLateFeeRemovedPaise) {
         PaymentSubmission submission = lockSubmitted(societyId, submissionId);
         List<Payment> payments = parts(submission);
         List<Bill> bills = new ArrayList<>();
@@ -316,6 +331,11 @@ public class SubmittedPaymentService {
             }
             bills.add(bill);
         }
+        long[] feesRemoved = new long[payments.size()];
+        for (int i = 0; i < payments.size(); i++) {
+            feesRemoved[i] = lateFeeService.feesRemovedBy(bills.get(i), payments.get(i).getAmountPaise(), payments.get(i).getPaymentDate());
+        }
+        LateFeeService.requireSeen(java.util.Arrays.stream(feesRemoved).sum(), expectedLateFeeRemovedPaise);
         ZonedDateTime now = ZonedDateTime.now();
         review(submission, "CONFIRMED", null, reviewerId, now);
         for (int i = 0; i < payments.size(); i++) {
@@ -326,6 +346,9 @@ public class SubmittedPaymentService {
             payment.setRecordedBy(reviewerId);
             // PaymentReceivedEvent tells the resident, with the receipt for this bill.
             Bill bill = bills.get(i);
+            if (feesRemoved[i] > 0) {
+                lateFeeService.removeFeesChargedAfter(bill, payment.getPaymentDate(), reviewerId);
+            }
             if (payment.getAmountPaise() == bill.outstandingPaise()) {
                 lateFeeService.settleSkipped(bill, payment.getPaymentDate());
             }
@@ -382,7 +405,11 @@ public class SubmittedPaymentService {
     }
 
     private PaymentSubmission lockSubmitted(UUID societyId, UUID submissionId) {
-        PaymentSubmission submission = submissionRepository.findByIdForUpdate(submissionId)
+        return requireSubmitted(submissionRepository.findByIdForUpdate(submissionId), societyId);
+    }
+
+    private static PaymentSubmission requireSubmitted(Optional<PaymentSubmission> found, UUID societyId) {
+        PaymentSubmission submission = found
                 .filter(s -> s.getSocietyId().equals(societyId))
                 .orElseThrow(() -> new ResourceNotFoundException("Payment not found"));
         if (!SUBMITTED.equals(submission.getStatus())) {

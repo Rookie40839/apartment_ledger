@@ -33,8 +33,8 @@ public class BillingConfig {
     private String lateFeeType = "FLAT"; // FLAT, PERCENTAGE
 
     /** Paise when the type is FLAT; basis points when it is PERCENTAGE (1% = 100). Null or 0: no late fee. */
-    @Schema(description = "FLAT: the fee in paise. PERCENTAGE: basis points of the bill, so 1% = 100 and 2.5% = 250 "
-            + "(at most 10000). Null or 0: no late fee.")
+    @Schema(description = "FLAT: the fee in paise. PERCENTAGE: basis points of the part of the bill still unpaid, "
+            + "earlier late fees not included, so 1% = 100 and 2.5% = 250 (at most 10000). Null or 0: no late fee.")
     @Column(name = "late_fee_value_paise")
     private Long lateFeeValuePaise;
 

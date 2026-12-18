@@ -14,6 +14,7 @@ import '../../resident/dues/utr_payment.dart' show maxPaymentNote;
 import '../admin_dashboard_repository.dart';
 import 'billing_repository.dart';
 import 'generate_bills_screen.dart';
+import 'payment_review.dart';
 import 'record_payment_screen.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/dark_pill_fab.dart';
@@ -451,12 +452,21 @@ class _ReviewTile extends ConsumerWidget {
   }
 
   Future<void> _confirm(BuildContext context, WidgetRef ref) async {
+    ConfirmPreview? preview;
+    if (!await runWithToast(context, () async => preview = await ref.read(billingRepositoryProvider).confirmPreview(paymentId)) ||
+        !context.mounted) {
+      if (context.mounted) _refreshAll(ref); // someone else may have handled it
+      return;
+    }
     final ok = await showDialog<bool>(
       context: context,
       builder: (ctx) => AlertDialog(
         title: const Text('Confirm this payment?'),
-        content: Text('${formatPaise(amountPaise)} from ${aptCode ?? 'the flat'} will be applied to ${billCount > 1 ? '$billCount bills' : 'the bill'} '
-            'and recorded in the books.'),
+        content: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text('${formatPaise(amountPaise)} from ${aptCode ?? 'the flat'} will be applied to ${billCount > 1 ? '$billCount bills' : 'the bill'} '
+              'and recorded in the books.'),
+          ...paymentReviewLines(ctx, preview!, 'Confirming'),
+        ]),
         actions: [
           TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
           FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Confirm')),
@@ -464,7 +474,7 @@ class _ReviewTile extends ConsumerWidget {
       ),
     );
     if (ok != true || !context.mounted) return;
-    await _run(context, ref, (repo) => repo.confirmPayment(paymentId));
+    await _run(context, ref, (repo) => repo.confirmPayment(paymentId, preview!));
   }
 
   Future<void> _reject(BuildContext context, WidgetRef ref) async {
