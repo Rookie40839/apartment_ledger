@@ -51,7 +51,7 @@ export const AdminLayout: React.FC = () => {
       tabs={tabs}
       subtitle={role === 'AUDITOR' ? 'Admin portal · read only' : 'Admin portal'}
       pill={() => (
-        <span className="hidden sm:inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-forest)] text-white font-mono text-[11px] tracking-wider" title={role === 'AUDITOR' ? 'Read only' : undefined}>
+        <span className="hidden sm:inline-flex items-center h-8 px-3 rounded-full bg-[var(--color-ink)] text-[var(--color-warning)] font-mono text-[12px] font-medium tracking-wider shadow-[0_3px_8px_rgb(16_36_29/0.2)]" title={role === 'AUDITOR' ? 'Read only' : undefined}>
           {roleLabel}{role === 'AUDITOR' ? ' · READ ONLY' : ''}
         </span>
       )}

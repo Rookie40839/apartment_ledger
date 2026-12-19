@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useMemo } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
@@ -108,20 +109,19 @@ export const RecordPayment: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden max-w-2xl mx-auto">
-      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
-        <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Record Offline Payment</h2>
-      </div>
+    <div className="space-y-5">
+      <PageHeader eyebrow="Accounts · Admin" title="Record payment" subtitle="Cash, cheque, UPI or bank transfer received outside the app." />
+    <div className="card al-enter overflow-hidden max-w-2xl">
 
       <div className="p-6">
         {error && (
-          <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
+          <div className="mb-6 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
             {error}
             {waiting && <> <Link to={TO_CONFIRM_ROUTE} className="font-semibold underline">Open payments to confirm</Link></>}
           </div>
         )}
         {successMessage && (
-          <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg">
+          <div className="mb-6 p-3 text-sm bg-[var(--color-action-soft)] text-[var(--color-forest)] border border-[#B3D4C2] rounded-[var(--radius-input)]">
             {successMessage}
           </div>
         )}
@@ -131,9 +131,9 @@ export const RecordPayment: React.FC = () => {
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
-              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Apt Code</label>
+              <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Apt Code</label>
               <select 
-                className="w-full px-4 py-2 border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:outline-none"
+                className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
                 value={selectedAptCode}
                 onChange={(e) => {
                   setSelectedAptCode(e.target.value);
@@ -150,12 +150,12 @@ export const RecordPayment: React.FC = () => {
             
             {selectedAptCode && (
               <div>
-                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Select Pending Bill</label>
+                <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Select Pending Bill</label>
                 {residentBills.length === 0 ? (
                   <div className="text-sm text-[var(--color-neutral-500)]">No pending bills for this apartment.</div>
                 ) : (
                   <select 
-                    className="w-full px-4 py-2 border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:outline-none"
+                    className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
                     value={selectedBillId}
                     onChange={(e) => {
                       setSelectedBillId(e.target.value);
@@ -184,9 +184,9 @@ export const RecordPayment: React.FC = () => {
 
             <div className="grid grid-cols-2 gap-4">
               <div>
-                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Payment Method</label>
+                <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Payment Method</label>
                 <select 
-                  className="w-full px-4 py-2 border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:outline-none"
+                  className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
                   value={formData.paymentMethod}
                   onChange={(e) => setFormData({ ...formData, paymentMethod: e.target.value })}
                   required
@@ -199,7 +199,7 @@ export const RecordPayment: React.FC = () => {
                 </select>
               </div>
               <div>
-                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Date</label>
+                <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Date</label>
                 <Input
                   type="date"
                   required
@@ -210,7 +210,7 @@ export const RecordPayment: React.FC = () => {
             </div>
 
             <div>
-              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Amount Paid (₹)</label>
+              <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Amount Paid (₹)</label>
               <Input
                 type="number"
                 step="0.01"
@@ -222,7 +222,7 @@ export const RecordPayment: React.FC = () => {
             </div>
             
             <div>
-              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Reference ID (Cheque / Txn No)</label>
+              <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Reference ID (Cheque / Txn No)</label>
               <Input
                 type="text"
                 placeholder="Optional"
@@ -232,7 +232,7 @@ export const RecordPayment: React.FC = () => {
             </div>
             
             <div>
-              <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Notes</label>
+              <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Notes</label>
               <Input
                 type="text"
                 placeholder="Optional notes..."
@@ -257,6 +257,7 @@ export const RecordPayment: React.FC = () => {
         onClose={() => setReview(null)}
         onConfirm={record}
       />
+    </div>
     </div>
   );
 };

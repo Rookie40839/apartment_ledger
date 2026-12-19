@@ -28,7 +28,7 @@ export const ResidentLayout: React.FC = () => (
     tabs={TABS}
     pill={(me) =>
       me?.aptCode ? (
-        <span className="hidden sm:inline-flex items-center h-7 px-3 rounded-full bg-[var(--color-warning-soft)] border border-[var(--color-warning)] text-[var(--color-forest-dark)] font-mono text-[11px] tracking-wider" title="Your apartment code">
+        <span className="inline-flex items-center h-8 px-3 rounded-full bg-[var(--color-ink)] text-[var(--color-warning)] font-mono text-[12px] font-medium tracking-wider shadow-[0_3px_8px_rgb(16_36_29/0.2)]" title="Your apartment code">
           {me.aptCode}
         </span>
       ) : null

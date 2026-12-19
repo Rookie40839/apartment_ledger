@@ -8,12 +8,12 @@ interface CardProps {
 
 export const Card: React.FC<CardProps> = ({ children, className = '', variant = 'default' }) => {
   const variants = {
-    default: 'bg-[var(--color-surface)] border border-[var(--color-border)]',
-    glass: 'bg-[var(--color-surface)] border border-[var(--color-border)] shadow-sm'
+    default: 'card',
+    glass: 'card'
   };
 
   return (
-    <div className={`rounded-[var(--radius-card)] overflow-hidden ${variants[variant]} ${className}`}>
+    <div className={`al-enter overflow-hidden ${variants[variant]} ${className}`}>
       {children}
     </div>
   );

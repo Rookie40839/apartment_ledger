@@ -1,18 +1,118 @@
 import React, { useState, useEffect } from 'react';
+import { Link } from 'react-router-dom';
+import {
+  AlertTriangle, BadgeCheck, CalendarPlus, CreditCard, FilePlus2, FileText, Megaphone, Receipt, UserCog, Wallet, Wrench,
+} from 'lucide-react';
 import type { components } from '../../api/types';
-import { CollectionsChart, ExpensesChart } from '../../components/DashboardCharts';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { Link } from 'react-router-dom';
 import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
 import type { PaymentDetails } from '../../services/paymentDetails';
-import { canEditPaymentDetails } from '../../services/permissions';
+import { canEditPaymentDetails, canManageCommunity, canWriteAccounts } from '../../services/permissions';
+import { compactRupees, wholeRupees } from '../../services/format';
+import { AnimatedBar, CountUp, Entrance } from '../../components/ui/motion';
+import { ActionRow, HeroCard, PageHeader, QuickAction, SectionHeader, StatTile, Surface } from '../../components/ui/Design';
+import { Alert } from '../../components/ui/Kit';
 
 type AdminDashboardData = components['schemas']['AdminDashboardResponse'];
+
+interface ExpenseCategory {
+  id: string;
+  name: string;
+  spentThisMonthPaise?: number;
+  monthlyBudgetPaise?: number | null;
+  overBudget?: boolean;
+}
+
+const shortMonth = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short' }) : '');
+
+/** Expected (light) and collected (dark) bars for the last six months, growing in on load. */
+const TrendBars: React.FC<{ points: NonNullable<AdminDashboardData['collectionTrend']> }> = ({ points }) => {
+  const max = Math.max(1, ...points.map((p) => Math.max(p.expectedPaise ?? 0, p.collectedPaise ?? 0)));
+  return (
+    <div>
+      <div className="flex items-end gap-3 h-44 pt-2" role="img" aria-label="Collections for the last six months">
+        {points.map((p, i) => (
+          <div key={p.month} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
+            <div className="w-full flex items-end justify-center gap-1 h-full">
+              {[['expectedPaise', 'bg-[var(--color-primary-200)]'], ['collectedPaise', 'bg-[var(--color-forest)]']].map(([k, cls], j) => (
+                <span
+                  key={k}
+                  className={`w-full max-w-[18px] rounded-t-[5px] ${cls} al-bar-y`}
+                  style={{ height: `${((p[k as 'expectedPaise'] ?? 0) / max) * 100}%`, ['--al-i' as string]: i * 2 + j } as React.CSSProperties}
+                  title={`${shortMonth(p.month)} ${j ? 'collected' : 'expected'}: ${wholeRupees(p[k as 'expectedPaise'] ?? 0)}`}
+                />
+              ))}
+            </div>
+            <span className="text-[11px] text-[var(--color-text-muted)]">{shortMonth(p.month)}</span>
+          </div>
+        ))}
+      </div>
+      <div className="mt-3 flex gap-4 text-xs text-[var(--color-text-muted)]">
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--color-primary-200)]" /> Expected</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--color-forest)]" /> Collected</span>
+      </div>
+    </div>
+  );
+};
+
+const AGEING_COLOURS = ['var(--color-action)', 'var(--color-warning)', '#D98A3D', 'var(--color-danger)'];
+
+/** The ageing donut: each slice sweeps in. */
+const AgeingDonut: React.FC<{ ageing: NonNullable<AdminDashboardData['ageing']> }> = ({ ageing }) => {
+  const a = ageing as Record<string, number | undefined>;
+  const slices = [
+    ['0-30 days', a.days0to30 ?? 0],
+    ['31-60 days', a.days31to60 ?? 0],
+    ['61-90 days', a.days61to90 ?? 0],
+    ['90+ days', a.days90plus ?? 0],
+  ] as const;
+  const total = slices.reduce((s, [, v]) => s + v, 0);
+  const r = 52;
+  const c = 2 * Math.PI * r;
+  let offset = 0;
+  return (
+    <div className="flex flex-wrap items-center gap-6">
+      <svg viewBox="0 0 140 140" className="w-40 h-40 -rotate-90" role="img" aria-label="Outstanding by ageing">
+        <circle cx="70" cy="70" r={r} fill="none" stroke="var(--color-neutral-100)" strokeWidth="22" />
+        {total > 0 &&
+          slices.map(([label, v], i) => {
+            const len = (v / total) * c;
+            const el = (
+              <circle
+                key={label}
+                cx="70"
+                cy="70"
+                r={r}
+                fill="none"
+                stroke={AGEING_COLOURS[i]}
+                strokeWidth="22"
+                strokeDasharray={`${len} ${c - len}`}
+                strokeDashoffset={-offset}
+                className="transition-[stroke-dasharray] duration-700"
+              />
+            );
+            offset += len;
+            return el;
+          })}
+      </svg>
+      <ul className="space-y-2 text-sm min-w-[150px]">
+        {slices.map(([label, v], i) => (
+          <li key={label} className="flex items-center gap-2">
+            <span className="w-2.5 h-2.5 rounded-full" style={{ background: AGEING_COLOURS[i] }} />
+            <span className="flex-1 text-[var(--color-text-muted)]">{label}</span>
+            <span className="font-semibold tnum">{compactRupees(v)}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
+};
 
 export const AdminDashboard: React.FC = () => {
   const { token, role } = useAuth();
   const [data, setData] = useState<AdminDashboardData | null>(null);
+  const [cats, setCats] = useState<ExpenseCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [noPaymentDetails, setNoPaymentDetails] = useState(false);
@@ -43,52 +143,53 @@ export const AdminDashboard: React.FC = () => {
     if (token) {
       fetchDashboardData();
       fetchPaymentDetails();
+      api.get<ExpenseCategory[]>('/admin/accounting/expenses/categories').then((r) => setCats(r.data)).catch(() => {});
     }
   }, [token]);
 
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[var(--color-primary-600)]"></div>
+        <div className="animate-spin rounded-full h-10 w-10 border-2 border-[var(--color-action-soft)] border-t-[var(--color-action)]" />
       </div>
     );
   }
 
-  if (error) {
-    return (
-      <div className="bg-red-50 text-red-600 p-4 rounded-lg">
-        {error}
-      </div>
-    );
-  }
+  if (error || !data) return <Alert>{error ?? 'Failed to load dashboard data. Please try again.'}</Alert>;
 
-  const formatCurrency = (amount: number) => {
-    return new Intl.NumberFormat('en-IN', {
-      style: 'currency',
-      currency: 'INR',
-      minimumFractionDigits: 2
-    }).format(amount / 100);
-  };
+  const billed = data.monthBilledPaise ?? 0;
+  const collected = data.monthCollectedPaise ?? 0;
+  const month = new Date().toLocaleDateString('en-IN', { month: 'long', year: 'numeric' });
+  const pct = billed > 0 ? Math.round((collected / billed) * 100) : 0;
+  const spent = cats.filter((c) => (c.spentThisMonthPaise ?? 0) > 0).sort((a, b) => (b.spentThisMonthPaise ?? 0) - (a.spentThisMonthPaise ?? 0));
+  const maxSpent = Math.max(1, ...spent.map((c) => Math.max(c.spentThisMonthPaise ?? 0, c.monthlyBudgetPaise ?? 0)));
+  const over = spent.find((c) => c.overBudget);
+  const pending = [
+    (data.submittedPayments ?? 0) > 0 && { icon: BadgeCheck, tone: 'green' as const, title: `${data.submittedPayments} payment${data.submittedPayments === 1 ? '' : 's'} to confirm`, sub: 'Residents entered a UTR', to: TO_CONFIRM_ROUTE },
+    (data.billsNotGenerated ?? 0) > 0 && { icon: FileText, tone: 'amber' as const, title: `${data.billsNotGenerated} bill${data.billsNotGenerated === 1 ? '' : 's'} not generated`, sub: `Flats without a bill for ${month}`, to: '/admin/billing/generate' },
+    (data.unassignedComplaints ?? 0) > 0 && { icon: Wrench, tone: 'red' as const, title: `${data.unassignedComplaints} unassigned complaint${data.unassignedComplaints === 1 ? '' : 's'}`, sub: 'Nobody is working on it yet', to: '/admin/helpdesk' },
+    (data.flaggedPayments ?? 0) > 0 && { icon: AlertTriangle, tone: 'red' as const, title: `${data.flaggedPayments} flagged payment${data.flaggedPayments === 1 ? '' : 's'}`, sub: 'Check before confirming', to: TO_CONFIRM_ROUTE },
+    (data.pendingApprovalCount ?? 0) > 0 && { icon: UserCog, tone: 'blue' as const, title: `${data.pendingApprovalCount} registration${data.pendingApprovalCount === 1 ? '' : 's'} to approve`, sub: 'New residents waiting', to: '/admin/approvals' },
+  ].filter(Boolean) as { icon: typeof FileText; tone: 'green' | 'amber' | 'red' | 'blue'; title: string; sub: string; to: string }[];
+
+  const lastMonth = data.expensesLastMonthPaise ?? 0;
+  const thisMonth = data.expensesThisMonthPaise ?? 0;
 
   return (
-    <div className="space-y-6 max-w-7xl mx-auto">
-      <div className="flex justify-between items-center">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--color-neutral-900)]">Admin Dashboard</h1>
-          <p className="text-[var(--color-neutral-500)]">Overview of society operations and financials</p>
-        </div>
-        <div className="flex gap-3">
-          <Link to="/admin/billing/generate" className="px-4 py-2 bg-[var(--color-primary-600)] text-white rounded-lg hover:bg-[var(--color-primary-700)] transition-colors font-medium text-sm flex items-center">
-             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 mr-2" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 6v6m0 0v6m0-6h6m-6 0H6" />
-            </svg>
-            Generate Bills
+    <div className="space-y-6">
+      <PageHeader
+        eyebrow="Dashboard · Admin"
+        title="Dashboard"
+        subtitle="Collections, dues, expenses and what needs you today."
+        actions={canWriteAccounts(role) ? (
+          <Link to="/admin/billing/generate" className="inline-flex items-center gap-2 h-11 px-4 rounded-[var(--radius-button)] bg-[var(--color-forest)] text-white text-sm font-semibold shadow-[0_4px_12px_rgb(20_56_44/0.22)] hover:bg-[var(--color-ink)]">
+            <FilePlus2 size={17} /> Generate bills
           </Link>
-        </div>
-      </div>
+        ) : undefined}
+      />
 
       {noPaymentDetails && (
-        <div className="bg-[var(--color-warning-soft)] border border-[var(--color-warning)] text-[#6B5A1E] rounded-xl p-4 flex flex-wrap items-center justify-between gap-3" role="status">
+        <div className="bg-[var(--color-warning-soft)] border border-[var(--color-warning)] text-[#6B5A1E] rounded-[var(--radius-card)] p-4 flex flex-wrap items-center justify-between gap-3" role="status">
           <span>Residents cannot pay yet: your society has no UPI ID or bank account saved.</span>
           {canEditPaymentDetails(role) ? (
             <Link to="/admin/settings" className="font-semibold underline">Add payment details</Link>
@@ -98,93 +199,90 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      {/* KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5 gap-6">
-        <Link to={TO_CONFIRM_ROUTE} className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col hover:border-[var(--color-primary-300)] transition-colors">
-          <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider mb-4">Payments to confirm</h3>
-          <span className="mt-auto text-3xl font-bold text-[var(--color-neutral-900)]">{data?.submittedPayments || 0}</span>
-        </Link>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Total Flats</h3>
-            <div className="p-2 bg-[var(--color-primary-50)] text-[var(--color-primary-600)] rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-auto">
-            <span className="text-3xl font-bold text-[var(--color-neutral-900)]">{data?.totalFlats || 0}</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col">
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Active Residents</h3>
-            <div className="p-2 bg-[var(--color-accent-50)] text-[var(--color-accent-600)] rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-auto">
-            <span className="text-3xl font-bold text-[var(--color-neutral-900)]">{data?.activeResidents || 0}</span>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col cursor-pointer hover:border-[var(--color-error-300)] transition-colors" onClick={() => window.location.href = '/admin/billing/manage'}>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Total Overdue</h3>
-            <div className="p-2 bg-[var(--color-error-50)] text-[var(--color-error-600)] rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-auto">
-            <span className="text-3xl font-bold text-[var(--color-error-600)]">
-              {formatCurrency(data?.totalOverdueAmount || 0)}
-            </span>
-          </div>
-        </div>
-
-        <div className="bg-white p-6 rounded-xl shadow-sm border border-[var(--color-neutral-200)] flex flex-col cursor-pointer hover:border-[var(--color-warning-300)] transition-colors" onClick={() => window.location.href = '/admin/helpdesk'}>
-          <div className="flex items-center justify-between mb-4">
-            <h3 className="text-sm font-medium text-[var(--color-neutral-500)] uppercase tracking-wider">Open Complaints</h3>
-            <div className="p-2 bg-[var(--color-warning-50)] text-[var(--color-warning-600)] rounded-lg">
-              <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10a2 2 0 012 2v1m2 13a2 2 0 01-2-2V7m2 13a2 2 0 002-2V9a2 2 0 00-2-2h-2m-4-3H9M7 16h6M7 8h6v4H7V8z" />
-              </svg>
-            </div>
-          </div>
-          <div className="mt-auto">
-            <span className="text-3xl font-bold text-[var(--color-neutral-900)]">{data?.openComplaints || 0}</span>
-          </div>
+      <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
+        <HeroCard
+          eyebrow={`${month} · Collections`}
+          amount={<CountUp value={collected} format={(n) => compactRupees(n)} />}
+          trailing={`of ${compactRupees(billed)}`}
+          progress={billed > 0 ? collected / billed : 0}
+          sub={`${pct}% collected · ${data.flatsBehind ?? 0} flat${data.flatsBehind === 1 ? ' is' : 's are'} behind`}
+          link={{ label: 'Open collection report', to: '/admin/accounting/reports' }}
+        />
+        <div className="grid grid-cols-2 gap-3">
+          <StatTile i={1} label="Outstanding" tone="red" value={<CountUp value={data.totalOverdueAmount ?? 0} format={(n) => compactRupees(n)} />} caption={`${data.flatsBehind ?? 0} flats behind`} to="/admin/billing/manage" />
+          <StatTile i={2} label="Open complaints" value={<CountUp value={data.openComplaints ?? 0} />} caption={`${data.unassignedComplaints ?? 0} unassigned`} to="/admin/helpdesk" />
+          <StatTile i={3} label="Total residents" value={<CountUp value={data.activeResidents ?? 0} />} caption={`${data.totalFlats ?? 0} flats`} to={canManageCommunity(role) ? '/admin/flats' : undefined} />
+          <StatTile
+            i={4}
+            label={`Expenses · ${new Date().toLocaleDateString('en-IN', { month: 'short' })}`}
+            value={<CountUp value={thisMonth} format={(n) => compactRupees(n)} />}
+            caption={`Last month ${compactRupees(lastMonth)}`}
+            to="/admin/accounting/expenses"
+          />
         </div>
       </div>
 
-      {/* Pending Approvals Alert */}
-      {data?.pendingApprovalCount ? (
-        <div className="bg-[var(--color-warning-50)] border border-[var(--color-warning-200)] rounded-xl p-4 flex items-center justify-between">
-          <div className="flex items-center text-[var(--color-warning-800)]">
-            <svg xmlns="http://www.w3.org/2000/svg" className="h-6 w-6 mr-3" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
-            </svg>
-            <span>You have <strong>{data.pendingApprovalCount}</strong> pending resident registrations requiring approval.</span>
-          </div>
-          <Link to="/admin/approvals" className="px-4 py-2 bg-white border border-[var(--color-warning-300)] text-[var(--color-warning-800)] rounded-lg hover:bg-[var(--color-warning-100)] text-sm font-medium transition-colors">
-            Review Now
-          </Link>
-        </div>
-      ) : null}
-
-      {/* Charts Area */}
-      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-        <CollectionsChart points={data?.collectionTrend} />
-        <ExpensesChart points={data?.expenseTrend} budgetPaise={data?.monthlyBudgetPaise} />
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Surface i={5}>
+          <SectionHeader title="Collection trend" trailing="6 months" />
+          {(data.collectionTrend?.length ?? 0) > 0 ? <TrendBars points={data.collectionTrend!} /> : <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">No data yet</p>}
+        </Surface>
+        <Surface i={6}>
+          <SectionHeader title="Outstanding by ageing" trailing={compactRupees(data.totalOverdueAmount ?? 0)} />
+          {data.ageing ? <AgeingDonut ageing={data.ageing} /> : <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">No data yet</p>}
+        </Surface>
       </div>
-      
+
+      <div className="grid gap-4 lg:grid-cols-2">
+        <Surface i={7}>
+          <div className="flex items-center justify-between gap-3 mb-3">
+            <h2 className="text-[16px] font-bold">Expenses this month</h2>
+            {over && (
+              <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-[var(--color-warning-soft)] text-[#8A6D1E] text-xs font-medium">
+                <AlertTriangle size={12} /> {over.name} over budget
+              </span>
+            )}
+          </div>
+          {spent.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">Nothing spent yet this month.</p>
+          ) : (
+            <ul className="space-y-3.5">
+              {spent.slice(0, 6).map((c, i) => (
+                <li key={c.id}>
+                  <div className="flex justify-between text-[14px] mb-1.5">
+                    <span>{c.name}</span>
+                    <span className={`font-semibold tnum ${c.overBudget ? 'text-[var(--color-danger)]' : ''}`}>{wholeRupees(c.spentThisMonthPaise ?? 0)}</span>
+                  </div>
+                  <AnimatedBar value={(c.spentThisMonthPaise ?? 0) / maxSpent} height={6} i={i} color={c.overBudget ? 'var(--color-danger)' : 'var(--color-forest)'} />
+                </li>
+              ))}
+            </ul>
+          )}
+        </Surface>
+
+        <Surface i={8}>
+          <SectionHeader title="Pending actions" trailing={pending.length ? `${pending.length}` : undefined} />
+          {pending.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">Nothing waiting. You're up to date.</p>
+          ) : (
+            <div className="divide-y divide-[var(--color-border)]">
+              {pending.map((p) => <ActionRow key={p.title} icon={p.icon} tone={p.tone} title={p.title} sub={p.sub} to={p.to} />)}
+            </div>
+          )}
+        </Surface>
+      </div>
+
+      <section>
+        <SectionHeader title="Quick actions" />
+        <Entrance i={9} className="grid grid-cols-3 sm:grid-cols-6 gap-3">
+          {canWriteAccounts(role) && <QuickAction icon={FilePlus2} label="Generate bills" to="/admin/billing/generate" />}
+          {canManageCommunity(role) && <QuickAction icon={Megaphone} label="Post notice" to="/admin/community" tone="blue" />}
+          {canManageCommunity(role) && <QuickAction icon={CalendarPlus} label="Schedule meeting" to="/admin/community" tone="dark" />}
+          <QuickAction icon={Receipt} label="Record expense" to="/admin/accounting/expenses" tone="amber" />
+          {canWriteAccounts(role) && <QuickAction icon={Wallet} label="Record payment" to="/admin/accounting/payments/record" />}
+          {canManageCommunity(role) && <QuickAction icon={CreditCard} label="Manage residents" to="/admin/flats" tone="blue" />}
+        </Entrance>
+      </section>
     </div>
   );
 };

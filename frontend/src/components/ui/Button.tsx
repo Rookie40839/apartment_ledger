@@ -9,11 +9,11 @@ interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {
 export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
   ({ className = '', variant = 'primary', size = 'md', isLoading = false, children, disabled, ...props }, ref) => {
     
-    const baseStyles = "inline-flex items-center justify-center gap-1.5 font-semibold rounded-[var(--radius-button)] transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
+    const baseStyles = "inline-flex items-center justify-center gap-1.5 font-semibold rounded-[var(--radius-button)] transition-[background-color,transform,box-shadow] duration-150 active:scale-[0.98] focus:outline-none focus-visible:ring-2 focus-visible:ring-offset-2 disabled:opacity-50 disabled:pointer-events-none";
     
     const variants = {
-      primary: "bg-[var(--color-action)] text-white hover:bg-[var(--color-forest)] focus-visible:ring-[var(--color-action)]",
-      secondary: "bg-[var(--color-surface)] text-[var(--color-forest)] border border-[var(--color-border)] hover:bg-[var(--color-action-soft)] focus-visible:ring-[var(--color-action)]",
+      primary: "bg-[var(--color-forest)] text-white shadow-[0_4px_12px_rgb(20_56_44/0.22)] hover:bg-[var(--color-ink)] focus-visible:ring-[var(--color-action)]",
+      secondary: "bg-[var(--color-surface)] text-[var(--color-text)] border border-[var(--color-border)] hover:bg-[var(--color-page)] focus-visible:ring-[var(--color-action)]",
       danger: "bg-[var(--color-danger)] text-white hover:bg-[var(--color-overdue)] focus-visible:ring-[var(--color-danger)]",
       ghost: "bg-transparent text-[var(--color-text-muted)] hover:bg-[var(--color-action-soft)] hover:text-[var(--color-forest)] focus-visible:ring-[var(--color-action)]"
     };

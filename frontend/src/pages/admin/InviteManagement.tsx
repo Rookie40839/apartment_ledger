@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
 import { Button } from '../../components/ui/Button';
@@ -110,19 +111,17 @@ export const InviteManagement: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] p-6">
-      <div className="flex justify-between items-center mb-6">
-        <div>
-          <h2 className="text-2xl font-bold text-[var(--color-neutral-900)]">Manage Invites</h2>
-          <p className="text-[var(--color-neutral-500)] text-sm">Send registration links to residents and staff.</p>
-        </div>
-        <Button onClick={() => { setIsAdding(!isAdding); setGeneratedLink(''); }}>
-          {isAdding ? 'Cancel' : 'Create Invite'}
-        </Button>
-      </div>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="People · Admin"
+        title="Invites"
+        subtitle="Send registration links to residents and staff. An invite only works for the email it was sent to."
+        actions={<Button onClick={() => { setIsAdding(!isAdding); setGeneratedLink(''); }}>{isAdding ? 'Cancel' : 'Create invite'}</Button>}
+      />
+    <div className="card al-enter p-5 sm:p-6">
 
-      {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">{error}</div>}
-      {success && <div className="mb-4 p-3 bg-green-50 text-green-700 text-sm rounded-lg border border-green-200">{success}</div>}
+      {error && <div className="mb-4 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">{error}</div>}
+      {success && <div className="mb-4 p-3 text-sm bg-[var(--color-action-soft)] text-[var(--color-forest)] border border-[#B3D4C2] rounded-[var(--radius-input)]">{success}</div>}
 
       {isAdding && (
         <div className="mb-8 p-5 bg-[var(--color-neutral-50)] rounded-lg border border-[var(--color-neutral-200)]">
@@ -139,7 +138,7 @@ export const InviteManagement: React.FC = () => {
                 required
               />
               <div>
-                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Role *</label>
+                <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Role *</label>
                 <select 
                   className="w-full h-10 px-3 py-2 bg-white border border-[var(--color-neutral-300)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent transition-shadow sm:text-sm"
                   value={newInvite.targetRole}
@@ -156,7 +155,7 @@ export const InviteManagement: React.FC = () => {
 
             {newInvite.targetRole === 'RESIDENT' && (
               <div>
-                <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Assign Flat *</label>
+                <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Assign Flat *</label>
                 <select 
                   className="w-full max-w-md h-10 px-3 py-2 bg-white border border-[var(--color-neutral-300)] rounded-lg focus:outline-none focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent transition-shadow sm:text-sm"
                   value={newInvite.flatId}
@@ -205,7 +204,7 @@ export const InviteManagement: React.FC = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
+              <tr className="border-b border-[var(--color-neutral-200)] text-[var(--color-neutral-500)] font-mono text-[11px] uppercase tracking-wider">
                 <th className="py-3 px-4 font-medium">Email</th>
                 <th className="py-3 px-4 font-medium">Role</th>
                 <th className="py-3 px-4 font-medium">Flat</th>
@@ -215,7 +214,7 @@ export const InviteManagement: React.FC = () => {
             </thead>
             <tbody>
               {invites.map((inv) => (
-                <tr key={inv.id} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)] transition-colors">
+                <tr key={inv.id} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-page)]/60 transition-colors">
                   <td className="py-3 px-4 text-sm">{inv.email}</td>
                   <td className="py-3 px-4 text-sm">
                     <span className="inline-flex items-center px-2 py-0.5 rounded text-xs font-medium bg-purple-100 text-purple-800">
@@ -225,7 +224,7 @@ export const InviteManagement: React.FC = () => {
                   <td className="py-3 px-4 text-sm">{inv.flatNumber || '-'}</td>
                   <td className="py-3 px-4 text-sm">
                     {inv.used ? (
-                      <span className="text-green-600 font-medium">Used</span>
+                      <span className="text-[var(--color-action)] font-medium">Used</span>
                     ) : new Date(inv.expiresAt) < new Date() ? (
                       <span className="text-red-500 font-medium">Expired</span>
                     ) : (
@@ -236,7 +235,7 @@ export const InviteManagement: React.FC = () => {
                     {!inv.used && new Date(inv.expiresAt) >= new Date() && (
                       <button 
                         onClick={() => handleRevoke(inv.id)}
-                        className="text-red-600 hover:text-red-800 text-sm font-medium"
+                        className="text-[var(--color-danger)] hover:text-[var(--color-overdue)] text-sm font-medium"
                       >
                         Revoke
                       </button>
@@ -248,6 +247,7 @@ export const InviteManagement: React.FC = () => {
           </table>
         </div>
       )}
+    </div>
     </div>
   );
 };

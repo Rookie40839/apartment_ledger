@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Loading, Panel, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
@@ -31,6 +32,8 @@ export const PlatformSocieties: React.FC = () => {
   };
 
   return (
+    <div className="space-y-5">
+      <PageHeader eyebrow="Platform" title="New societies" subtitle="Visible to the platform team only." />
     <Panel title="Societies waiting for approval">
       <p className="text-sm text-[var(--color-neutral-600)]">Visible to the platform team only. Approving lets the society's first admin sign in.</p>
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
@@ -75,5 +78,6 @@ export const PlatformSocieties: React.FC = () => {
         }}
       />
     </Panel>
+    </div>
   );
 };
