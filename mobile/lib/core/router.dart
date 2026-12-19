@@ -127,7 +127,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       // DS3: paths that moved when the bottom tabs changed. Old links keep working.
       for (final e in legacyRedirects.entries) GoRoute(path: e.key, redirect: (_, __) => e.value),
       StatefulShellRoute.indexedStack(
-        builder: (_, __, shell) => ResidentShell(shell: shell),
+        builder: (_, state, shell) => ResidentShell(shell: shell, location: state.uri.toString()),
         branches: [
           StatefulShellBranch(routes: [
             GoRoute(
@@ -171,7 +171,7 @@ final routerProvider = Provider<GoRouter>((ref) {
         ],
       ),
       StatefulShellRoute.indexedStack(
-        builder: (_, __, shell) => AdminShell(shell: shell),
+        builder: (_, state, shell) => AdminShell(shell: shell, location: state.uri.toString()),
         branches: [
           StatefulShellBranch(routes: [
             GoRoute(

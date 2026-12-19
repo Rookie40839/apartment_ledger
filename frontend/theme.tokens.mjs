@@ -43,9 +43,9 @@ export function themeCss(tokens = readTokens()) {
   lines.push('}', '');
   // Self-hosted fonts (OFL-1.1, copied from mobile/assets/fonts).
   const faces = [
-    [tokens.font.sans.family, 'Inter-Regular', 400], [tokens.font.sans.family, 'Inter-Medium', 500],
-    [tokens.font.sans.family, 'Inter-SemiBold', 600], [tokens.font.sans.family, 'Inter-Bold', 700],
-    [tokens.font.mono.family, 'JetBrainsMono-Regular', 400], [tokens.font.mono.family, 'JetBrainsMono-Medium', 500],
+    [tokens.font.sans.family, 'DMSans-Regular', 400], [tokens.font.sans.family, 'DMSans-Medium', 500],
+    [tokens.font.sans.family, 'DMSans-SemiBold', 600], [tokens.font.sans.family, 'DMSans-Bold', 700],
+    [tokens.font.mono.family, 'DMMono-Regular', 400], [tokens.font.mono.family, 'DMMono-Medium', 500],
   ];
   for (const [family, file, weight] of faces) {
     lines.push(`@font-face { font-family: '${family}'; src: url('/fonts/${file}.ttf') format('truetype'); font-weight: ${weight}; font-style: normal; font-display: swap; }`);

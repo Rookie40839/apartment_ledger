@@ -6,6 +6,7 @@ import '../../../core/role.dart';
 import '../../../shared/async_body.dart';
 import '../../../shared/filter_chips.dart';
 import 'settings_repository.dart';
+import '../../../shared/chrome.dart';
 
 /// "CREATE_NOTICE" -> "Create notice".
 String humanizeCode(String code) {
@@ -63,7 +64,7 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
     final provider = auditLogProvider(_filter);
     final filtered = _filter != const AuditFilter();
     return Scaffold(
-      appBar: AppBar(title: const Text('Audit log')),
+      appBar: SubPageAppBar(title: const Text('Audit log')),
       body: Column(children: [
         SingleChildScrollView(
           scrollDirection: Axis.horizontal,

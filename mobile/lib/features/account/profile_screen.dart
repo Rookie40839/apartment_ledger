@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../shared/async_body.dart';
 import '../auth/session_provider.dart';
 import 'profile_repository.dart';
+import '../../shared/chrome.dart';
 
 /// Profile (Canva SYS-03): who is signed in, plus Change password, Sign out and Delete account.
 /// [home] is the area it was opened from ("/resident" or "/admin"); the account screens live under it.
@@ -17,7 +18,7 @@ class ProfileScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final theme = Theme.of(context);
     return Scaffold(
-      appBar: AppBar(title: const Text('Profile')),
+      appBar: SubPageAppBar(title: const Text('Profile')),
       body: AsyncBody<Profile>(
         value: ref.watch(profileProvider),
         onRetry: () => ref.invalidate(profileProvider),

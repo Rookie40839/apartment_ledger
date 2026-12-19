@@ -11,6 +11,7 @@ import 'payment_validation.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/eyebrow_label.dart';
 import '../../../shared/page_header.dart';
+import '../../../shared/chrome.dart';
 
 const _methods = [
   ('CASH', 'Cash'),
@@ -115,7 +116,7 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
   Widget build(BuildContext context) {
     final b = widget.bill;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: SubPageAppBar(),
       // DS4 (ADM-05): the bill in a summary card, then the same form and checks.
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
         PageHeader(title: 'Record payment', subtitle: '${b.aptCode ?? 'Flat'} · ${monthLabel(b.billingMonth)}'),

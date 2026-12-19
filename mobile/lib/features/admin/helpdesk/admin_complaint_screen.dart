@@ -9,6 +9,7 @@ import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../helpdesk/complaints_screen.dart' show ComplaintStatusChip, shortDate;
 import '../../helpdesk/helpdesk_repository.dart';
 import 'admin_helpdesk_repository.dart';
+import '../../../shared/chrome.dart';
 
 class AdminComplaintScreen extends ConsumerWidget {
   const AdminComplaintScreen({super.key, required this.complaintId});
@@ -17,7 +18,7 @@ class AdminComplaintScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Complaint')),
+      appBar: SubPageAppBar(title: const Text('Complaint')),
       body: AsyncBody<List<Complaint>>(
         value: ref.watch(adminComplaintsProvider),
         onRetry: () => ref.invalidate(adminComplaintsProvider),

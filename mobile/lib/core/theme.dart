@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../shared/motion.dart';
+
 /// Palette sampled from the Canva "ApartmentLedger – Mobile app screens"
 /// prototype (Dec 2026): pale sage page, white cards, deep forest-green
 /// hero cards, a brighter green for primary actions and a maroon for
@@ -50,6 +52,25 @@ class AppRadii {
   static const double pill = 999;
 }
 
+/// The soft card shadow from the prototype, for decorated boxes that are not [Card]s.
+class AppShadows {
+  static const card = [
+    BoxShadow(color: Color(0x1210241D), blurRadius: 16, offset: Offset(0, 6)),
+    BoxShadow(color: Color(0x0A10241D), blurRadius: 2, offset: Offset(0, 1)),
+  ];
+  static const raised = [
+    BoxShadow(color: Color(0x2610241D), blurRadius: 20, offset: Offset(0, 8)),
+  ];
+}
+
+/// The white card of the prototype: 16 radius, faint border, soft shadow.
+BoxDecoration cardDecoration({Color color = AppColors.surface, double radius = AppRadii.card}) => BoxDecoration(
+      color: color,
+      borderRadius: BorderRadius.circular(radius),
+      border: Border.all(color: AppColors.border.withValues(alpha: 0.7)),
+      boxShadow: AppShadows.card,
+    );
+
 class AppSizes {
   static const double buttonHeight = 48;
   static const double topBarHeight = 64;
@@ -58,8 +79,8 @@ class AppSizes {
 
 /// Bundled font families (assets/fonts, OFL-1.1).
 class AppFonts {
-  static const sans = 'Inter';
-  static const mono = 'JetBrainsMono';
+  static const sans = 'DMSans';
+  static const mono = 'DMMono';
 }
 
 /// Monospace style for codes and eyebrow labels ("RES-03 · RESIDENT",
@@ -99,7 +120,8 @@ ThemeData buildTheme() {
   const buttonShape = RoundedRectangleBorder(borderRadius: radius12);
   const buttonSize = Size(64, AppSizes.buttonHeight);
   OutlineInputBorder field(Color c, [double w = 1]) => OutlineInputBorder(
-      borderRadius: const BorderRadius.all(Radius.circular(AppRadii.input)), borderSide: BorderSide(color: c, width: w));
+      borderRadius: const BorderRadius.all(Radius.circular(AppRadii.input)),
+      borderSide: BorderSide(color: c, width: w));
 
   return base.copyWith(
     scaffoldBackgroundColor: AppColors.page,
@@ -112,10 +134,20 @@ ThemeData buildTheme() {
       scrolledUnderElevation: 0,
       titleTextStyle: text.titleLarge?.copyWith(fontSize: 20),
     ),
+    pageTransitionsTheme: const PageTransitionsTheme(builders: {
+      TargetPlatform.android: FadeRiseTransitionsBuilder(),
+      TargetPlatform.iOS: FadeRiseTransitionsBuilder(),
+      TargetPlatform.linux: FadeRiseTransitionsBuilder(),
+      TargetPlatform.macOS: FadeRiseTransitionsBuilder(),
+      TargetPlatform.windows: FadeRiseTransitionsBuilder(),
+      TargetPlatform.fuchsia: FadeRiseTransitionsBuilder(),
+    }),
+    // Cards float a little off the page, as in the prototype: a soft shadow and a faint border.
     cardTheme: const CardThemeData(
       color: AppColors.surface,
       surfaceTintColor: Colors.transparent,
-      elevation: 0,
+      shadowColor: Color(0x3310241D),
+      elevation: 1.5,
       margin: EdgeInsets.symmetric(vertical: 6),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.all(Radius.circular(AppRadii.card)),
@@ -152,7 +184,8 @@ ThemeData buildTheme() {
     ),
     textButtonTheme: TextButtonThemeData(
       style: TextButton.styleFrom(
-          foregroundColor: AppColors.action, textStyle: const TextStyle(fontFamily: AppFonts.sans, fontWeight: FontWeight.w600)),
+          foregroundColor: AppColors.action,
+          textStyle: const TextStyle(fontFamily: AppFonts.sans, fontWeight: FontWeight.w600)),
     ),
     floatingActionButtonTheme: const FloatingActionButtonThemeData(
       backgroundColor: AppColors.ink,
@@ -188,7 +221,8 @@ ThemeData buildTheme() {
         ),
       ),
       iconTheme: WidgetStateProperty.resolveWith(
-        (s) => IconThemeData(size: 22, color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.textMuted),
+        (s) =>
+            IconThemeData(size: 22, color: s.contains(WidgetState.selected) ? AppColors.forest : AppColors.textMuted),
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
@@ -221,7 +255,8 @@ ThemeData buildTheme() {
     ),
     listTileTheme: const ListTileThemeData(iconColor: AppColors.forest, textColor: AppColors.text),
     dividerTheme: const DividerThemeData(color: AppColors.border, thickness: 1, space: 1),
-    progressIndicatorTheme: const ProgressIndicatorThemeData(color: AppColors.action, linearTrackColor: AppColors.border),
+    progressIndicatorTheme:
+        const ProgressIndicatorThemeData(color: AppColors.action, linearTrackColor: AppColors.border),
     switchTheme: SwitchThemeData(
       thumbColor: const WidgetStatePropertyAll(Colors.white),
       trackColor: WidgetStateProperty.resolveWith(

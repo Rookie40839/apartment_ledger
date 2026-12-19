@@ -26,6 +26,7 @@ class Complaint {
     this.resolutionNotes,
     this.aptCode,
     this.assignedTo,
+    this.categoryId,
   });
 
   final String id;
@@ -38,6 +39,7 @@ class Complaint {
   final String? resolutionNotes;
   final String? aptCode; // flat code, present on the admin list
   final String? assignedTo; // id of the admin working on it, if any
+  final String? categoryId; // shown as the category's name where the categories are loaded
 
   factory Complaint.fromJson(Map<String, dynamic> j) {
     final created = DateTime.tryParse(jsonStr(j, 'createdAt'));
@@ -54,6 +56,7 @@ class Complaint {
       resolutionNotes: jsonStrOrNull(j, 'resolutionNotes'),
       aptCode: jsonStrOrNull(j, 'aptCode'),
       assignedTo: jsonStrOrNull(j, 'assignedTo'),
+      categoryId: jsonStrOrNull(j, 'categoryId'),
     );
   }
 }

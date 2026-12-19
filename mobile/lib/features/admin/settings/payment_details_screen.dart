@@ -12,6 +12,7 @@ import '../../auth/session_provider.dart';
 import '../../helpdesk/attachment_uploader.dart' show PickedPhoto, contentTypeFor;
 import 'payment_details_validation.dart';
 import 'settings_repository.dart';
+import '../../../shared/chrome.dart';
 
 const maxQrBytes = 1024 * 1024;
 
@@ -53,7 +54,7 @@ class PaymentDetailsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canEdit = ref.watch(sessionProvider).valueOrNull?.role.canEditPaymentDetails ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Payment details')),
+      appBar: SubPageAppBar(title: const Text('Payment details')),
       // Saving replaces every field, so the form appears only once the saved values have loaded.
       body: AsyncBody<PaymentDetails>(
         value: ref.watch(adminPaymentDetailsProvider),

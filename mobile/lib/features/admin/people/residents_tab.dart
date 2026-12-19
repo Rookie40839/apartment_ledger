@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/theme.dart';
 import '../../auth/session_provider.dart';
 import 'flats_screen.dart';
+import '../../../shared/chrome.dart';
 
 /// DS3: the admin Residents tab. Flats and residents are admin-only on the server
 /// (`/admin/flats` allows SUPER_ADMIN and ADMIN), so accountants and auditors see a short
@@ -16,7 +17,7 @@ class ResidentsTab extends ConsumerWidget {
     final role = ref.watch(sessionProvider).valueOrNull?.role;
     if (role?.canManageCommunity ?? false) return const FlatsScreen();
     return Scaffold(
-      appBar: AppBar(title: const Text('Flats and residents')),
+      appBar: SubPageAppBar(title: const Text('Flats and residents')),
       body: const Center(
         child: Padding(
           padding: EdgeInsets.all(32),

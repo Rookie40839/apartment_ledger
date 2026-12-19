@@ -16,6 +16,7 @@ import 'expense_forms.dart';
 import '../../../core/theme.dart';
 import '../../../shared/dark_pill_fab.dart';
 import '../../../shared/amount_text.dart';
+import '../../../shared/chrome.dart';
 
 /// Human text for the monthly schedule we create, e.g. "0 0 0 5 * *" -> "Monthly on day 5".
 String scheduleLabel(String cron) {
@@ -36,7 +37,7 @@ class ExpensesScreen extends ConsumerWidget {
       length: 2,
       child: Builder(builder: (ctx) {
         return Scaffold(
-          appBar: AppBar(
+          appBar: SubPageAppBar(
             title: const Text('Expenses'),
             bottom: const TabBar(tabs: [Tab(text: 'Spent'), Tab(text: 'Recurring')]),
           ),

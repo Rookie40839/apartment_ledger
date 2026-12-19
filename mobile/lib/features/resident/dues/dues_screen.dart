@@ -10,7 +10,9 @@ import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
 import '../../../shared/eyebrow_label.dart';
 import '../../../shared/filter_chips.dart';
+import '../../../shared/motion.dart';
 import '../../../shared/page_header.dart';
+import '../../account/profile_repository.dart';
 import 'dues_repository.dart';
 import 'pay_several_screen.dart';
 import 'utr_payment.dart';
@@ -46,9 +48,13 @@ class StatusChip extends StatelessWidget {
       _ => ('Due', AppColors.forest),
     };
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(12)),
-      child: Text(label, style: TextStyle(color: color, fontSize: 12, fontWeight: FontWeight.w600)),
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+      decoration: BoxDecoration(color: color.withValues(alpha: 0.12), borderRadius: BorderRadius.circular(AppRadii.pill)),
+      child: Row(mainAxisSize: MainAxisSize.min, children: [
+        Container(width: 5, height: 5, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+        const SizedBox(width: 5),
+        Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+      ]),
     );
   }
 }
@@ -109,6 +115,9 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
           final outstanding = bills.where((b) => b.isPayable).fold<int>(0, (sum, b) => sum + b.outstandingPaise);
           final toPay = billsToPay(bills, payments);
           final shown = bills.where((b) => duesFilterMatches(b, _filter, DateTime.now())).toList();
+          final profile = ref.watch(profileProvider).valueOrNull;
+          final aptCode = profile?.aptCode;
+          final flat = profile?.flatLabel?.split(' · ').first;
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(advanceBalanceProvider);
@@ -119,32 +128,32 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
               padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-              children: [
+              children: staggered([
+                const PageHeader(
+                  eyebrow: 'Dues · Resident',
+                  title: 'My dues',
+                  subtitle: 'Every bill for your flat, with its late fees and status.',
+                ),
                 const AdStrip(placement: AdPlacement.top, screen: 'DUES'),
-                const SizedBox(height: 6),
-                const PageHeader(title: 'My dues', subtitle: 'Every bill for your flat, month by month.'),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(children: [
-                      Expanded(
-                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                          const EyebrowLabel('Outstanding'),
-                          const SizedBox(height: 6),
-                          AmountText(outstanding,
-                              fontSize: 28, color: outstanding > 0 ? AppColors.danger : AppColors.action),
-                        ]),
-                      ),
-                      TextButton(onPressed: () => context.go('/resident/ledger'), child: const Text('Ledger')),
-                    ]),
-                  ),
+                const SizedBox(height: 8),
+                _OutstandingHero(
+                  outstanding: outstanding,
+                  aptCode: aptCode,
+                  onPayAll: toPay.isEmpty
+                      ? null
+                      : toPay.length == 1
+                          ? () => context.go('/resident/dues/bill/${toPay.first.id}')
+                          : () => _paySeveral(toPay),
+                  onLedger: () => context.go('/resident/ledger'),
                 ),
                 if (credit > 0) AdvanceCreditCard(balancePaise: credit),
-                if (toPay.length > 1) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton(onPressed: () => _paySeveral(toPay), child: const Text('Pay several bills')),
-                ],
-                const SizedBox(height: 12),
+                if (aptCode != null)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 14),
+                    child: Text(['Bills for $aptCode', if (flat != null) 'Flat $flat'].join(' · '),
+                        style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+                  ),
+                const SizedBox(height: 10),
                 FilterChips<DuesFilter>(
                   options: const [
                     (DuesFilter.all, 'All'),
@@ -155,7 +164,7 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
                   selected: _filter,
                   onSelected: (f) => setState(() => _filter = f),
                 ),
-                const SizedBox(height: 10),
+                const SizedBox(height: 12),
                 if (bills.isEmpty)
                   const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('No bills yet.')))
                 else if (shown.isEmpty)
@@ -164,23 +173,139 @@ class _DuesScreenState extends ConsumerState<DuesScreen> {
                     child: Center(child: Text('No bills match this filter.', style: TextStyle(color: AppColors.textMuted))),
                   )
                 else
-                  Card(
-                    child: Column(children: [
-                      const Padding(
-                        padding: EdgeInsets.fromLTRB(16, 12, 16, 6),
-                        child: Row(children: [
-                          Expanded(child: EyebrowLabel('Month')),
-                          EyebrowLabel('Amount'),
-                          SizedBox(width: 92, child: Align(alignment: Alignment.centerRight, child: EyebrowLabel('Status'))),
-                        ]),
-                      ),
-                      for (final b in shown) ...[const Divider(height: 1), _BillRow(b, b.isPayable ? billSubmission(b.id, payments) : null)],
-                    ]),
+                  _BillTable(bills: shown, payments: payments),
+                const Padding(
+                  padding: EdgeInsets.fromLTRB(4, 12, 4, 0),
+                  child: Text(
+                    'Payments go straight to your society. A bill shows as paid once your committee has '
+                    'checked the UTR and confirmed it.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.4),
                   ),
-              ],
+                ),
+                const SizedBox(height: 12),
+                const AdStrip(placement: AdPlacement.bottom, screen: 'DUES'),
+              ]),
             ),
           );
         },
+      ),
+    );
+  }
+}
+
+/// RES-02: the dark card with what is outstanding and a "Pay all due" button.
+class _OutstandingHero extends StatelessWidget {
+  const _OutstandingHero({required this.outstanding, this.aptCode, this.onPayAll, required this.onLedger});
+  final int outstanding;
+  final String? aptCode;
+  final VoidCallback? onPayAll;
+  final VoidCallback onLedger;
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      clipBehavior: Clip.antiAlias,
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(AppRadii.card + 2),
+        gradient: const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xFF173B30), Color(0xFF0E2A22)],
+        ),
+        boxShadow: const [BoxShadow(color: Color(0x3310241D), blurRadius: 18, offset: Offset(0, 8))],
+      ),
+      child: Stack(children: [
+        Positioned(
+          right: -30,
+          top: -20,
+          child: Transform.rotate(
+            angle: 0.5,
+            child: Container(
+              width: 150,
+              height: 150,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(34),
+                gradient: const LinearGradient(colors: [Color(0x26FFFFFF), Color(0x05FFFFFF)]),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 20),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            EyebrowLabel(['Outstanding', if (aptCode != null) aptCode!].join(' · '), color: AppColors.warning),
+            const SizedBox(height: 8),
+            AmountText(outstanding, fontSize: 40, color: Colors.white, currencyScale: 0.5),
+            const SizedBox(height: 14),
+            Row(children: [
+              if (onPayAll != null) ...[
+                PressScale(
+                  child: FilledButton(
+                    onPressed: onPayAll,
+                    style: FilledButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.ink,
+                      minimumSize: const Size(0, 42),
+                      padding: const EdgeInsets.symmetric(horizontal: 18),
+                    ),
+                    child: const Text('Pay all due'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+              ],
+              TextButton(
+                onPressed: onLedger,
+                style: TextButton.styleFrom(foregroundColor: AppColors.warning),
+                child: const Text('Ledger →'),
+              ),
+            ]),
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// RES-02: the bills as a table that scrolls sideways: month, bill, late fee, total, due, status.
+class _BillTable extends StatelessWidget {
+  const _BillTable({required this.bills, required this.payments});
+  final List<Bill> bills;
+  final List<Payment> payments;
+
+  static const _w = [86.0, 78.0, 70.0, 84.0, 74.0, 112.0];
+
+  @override
+  Widget build(BuildContext context) {
+    Widget head(String t, int i, {bool end = false}) => SizedBox(
+          width: _w[i],
+          child: Text(t.toUpperCase(),
+              textAlign: end ? TextAlign.right : TextAlign.left, style: kMonoLabel.copyWith(fontSize: 10)),
+        );
+    return DecoratedBox(
+      decoration: cardDecoration(),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        child: SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.symmetric(horizontal: 14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              child: Row(children: [
+                head('Month', 0),
+                head('Bill', 1, end: true),
+                head('Late fee', 2, end: true),
+                head('Total', 3, end: true),
+                head('Due', 4, end: true),
+                head('Status', 5, end: true),
+              ]),
+            ),
+            for (final b in bills) ...[
+              SizedBox(width: _w.reduce((a, c) => a + c), child: const Divider(height: 1)),
+              _BillRow(b, b.isPayable ? billSubmission(b.id, payments) : null, widths: _w),
+            ],
+          ]),
+        ),
       ),
     );
   }
@@ -205,32 +330,52 @@ class AdvanceCreditCard extends StatelessWidget {
 }
 
 class _BillRow extends StatelessWidget {
-  const _BillRow(this.bill, this.submission);
+  const _BillRow(this.bill, this.submission, {required this.widths});
   final Bill bill;
   final BillSubmission? submission;
+  final List<double> widths;
 
   @override
   Widget build(BuildContext context) {
+    final due = bill.dueDate == null ? null : DateTime.tryParse(bill.dueDate!);
+    final overdue = duesFilterMatches(bill, DuesFilter.overdue, DateTime.now());
+    final amountColor = overdue ? AppColors.danger : AppColors.text;
+    Widget cell(int i, Widget child) => SizedBox(width: widths[i], child: Align(alignment: Alignment.centerRight, child: child));
     return InkWell(
       onTap: () => context.go('/resident/dues/bill/${bill.id}'),
       child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+        padding: const EdgeInsets.symmetric(vertical: 13),
         child: Row(children: [
-          Expanded(
+          SizedBox(
+            width: widths[0],
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              Text(monthLabel(bill.billingMonth), style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(billSubtitle(bill),
-                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              Text(shortMonthLabel(bill.billingMonth), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
               if (submission != null)
-                Text(submission!.label,
+                Text(submission!.isWaiting ? 'UTR sent' : 'Check UTR',
                     style: TextStyle(
-                        fontSize: 12, color: submission!.isWaiting ? const Color(0xFFD97706) : AppColors.danger)),
+                        fontSize: 11, color: submission!.isWaiting ? const Color(0xFFB0700E) : AppColors.danger)),
             ]),
           ),
-          AmountText(bill.isPaid ? bill.totalPaise : bill.outstandingPaise, fontSize: 15, fontWeight: FontWeight.w600),
-          SizedBox(width: 92, child: Align(alignment: Alignment.centerRight, child: StatusChip(bill.status))),
+          cell(1, AmountText(bill.baseAmountPaise, fontSize: 13, fontWeight: FontWeight.w500, animate: false)),
+          cell(
+              2,
+              bill.lateFeePaise > 0
+                  ? AmountText(bill.lateFeePaise, fontSize: 13, fontWeight: FontWeight.w500, color: AppColors.danger, animate: false)
+                  : const Text('–', style: TextStyle(color: AppColors.textMuted))),
+          cell(3, AmountText(bill.totalPaise, fontSize: 13.5, color: amountColor, animate: false)),
+          cell(
+              4,
+              Text(due == null ? '-' : DateFormat('d MMM').format(due),
+                  style: TextStyle(fontSize: 12.5, color: overdue ? AppColors.danger : AppColors.textMuted))),
+          cell(5, StatusChip(bill.status)),
         ]),
       ),
     );
   }
+}
+
+/// "Jul 2026" for a billing month.
+String shortMonthLabel(String isoDate) {
+  final d = DateTime.tryParse(isoDate);
+  return d == null ? isoDate : DateFormat('MMM y').format(d);
 }

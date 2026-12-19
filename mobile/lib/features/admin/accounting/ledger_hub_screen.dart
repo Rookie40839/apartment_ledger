@@ -6,6 +6,7 @@ import 'advances_screen.dart';
 import 'export_file.dart';
 import 'journal_screen.dart';
 import 'reports_screens.dart';
+import '../../../shared/chrome.dart';
 
 /// Entry point for the books: trial balance and the financial reports.
 class LedgerHubScreen extends ConsumerWidget {
@@ -19,7 +20,7 @@ class LedgerHubScreen extends ConsumerWidget {
     // The server lets SUPER_ADMIN, ADMIN and ACCOUNTANT read advances; AUDITOR is refused.
     final canSeeAdvances = ref.watch(sessionProvider).valueOrNull?.role.canWrite ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Ledger')),
+      appBar: SubPageAppBar(title: const Text('Ledger')),
       body: ListView(children: [
         ListTile(
           leading: const Icon(Icons.balance),

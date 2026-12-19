@@ -1,5 +1,7 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,14 +13,24 @@ import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
 import '../../shared/dark_pill_fab.dart';
+import '../../shared/motion.dart';
+import '../../shared/page_header.dart';
+import '../../shared/segmented_tabs.dart';
+import 'meeting_widgets.dart';
 
-const _answers = [('ATTENDING', 'Going'), ('MAYBE', 'Maybe'), ('NOT_ATTENDING', "Can't go")];
 
-class MeetingsTab extends ConsumerWidget {
+class MeetingsTab extends ConsumerStatefulWidget {
   const MeetingsTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<MeetingsTab> createState() => _MeetingsTabState();
+}
+
+class _MeetingsTabState extends ConsumerState<MeetingsTab> {
+  bool _past = false;
+
+  @override
+  Widget build(BuildContext context) {
     final role = roleOf(ref);
     final manage = role?.canManageCommunity ?? false;
     return Scaffold(
@@ -36,14 +48,28 @@ class MeetingsTab extends ConsumerWidget {
             ref.invalidate(meetingsProvider);
             await ref.read(meetingsProvider.future);
           },
-          child: list.isEmpty
-              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No meetings scheduled.'))])
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => _MeetingCard(meeting: list[i], canRsvp: role == AppRole.resident, canManage: manage),
-                ),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+            children: staggered([
+              ...communityHeader(
+                  title: 'Meetings', subtitle: 'Upcoming meetings, RSVPs and past minutes.', screen: 'COMMUNITY'),
+              SegmentedTabs<bool>(
+                segments: const [(false, 'Upcoming'), (true, 'Past')],
+                selected: _past,
+                onChanged: (v) => setState(() => _past = v),
+              ),
+              const SizedBox(height: 14),
+              if (list.where((m) => m.isUpcoming(DateTime.now()) != _past).isEmpty)
+                Padding(
+                  padding: const EdgeInsets.only(top: 60),
+                  child: Center(child: Text(_past ? 'No past meetings.' : 'No meetings scheduled.')),
+                )
+              else
+                for (final m in list.where((m) => m.isUpcoming(DateTime.now()) != _past))
+                  _MeetingCard(meeting: m, canRsvp: role == AppRole.resident, canManage: manage),
+            ]),
+          ),
         ),
       ),
     );
@@ -90,49 +116,59 @@ class _MeetingCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final upcoming = meeting.isUpcoming(DateTime.now());
     final mine = canRsvp && upcoming ? ref.watch(myRsvpProvider(meeting.id)).valueOrNull : null;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(meeting.title, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 4),
-          Text(dateTimeLabel(meeting.scheduledAt) + (upcoming ? '' : ' · past'),
-              style: const TextStyle(color: AppColors.neutral500)),
-          if (meeting.venue != null && meeting.venue!.isNotEmpty) Text('Venue: ${meeting.venue}'),
-          if (meeting.agenda != null && meeting.agenda!.isNotEmpty) ...[
-            const SizedBox(height: 8),
-            Text(meeting.agenda!),
-          ],
-          if (canRsvp && upcoming) ...[
-            const SizedBox(height: 12),
-            Wrap(spacing: 8, children: [
-              for (final (value, label) in _answers)
-                ChoiceChip(
-                  label: Text(label),
-                  selected: mine == value,
-                  onSelected: (_) => _rsvp(context, ref, value),
-                ),
-            ]),
-          ],
-          if (meeting.hasMinutes || canManage) ...[
-            const SizedBox(height: 8),
-            Wrap(spacing: 8, children: [
-              if (meeting.hasMinutes)
-                OutlinedButton.icon(
-                  icon: const Icon(Icons.description_outlined),
-                  label: const Text('View minutes'),
-                  onPressed: () => _openMinutes(context, ref),
-                ),
-              if (canManage)
-                TextButton.icon(
-                  icon: const Icon(Icons.upload_file),
-                  label: Text(meeting.hasMinutes ? 'Replace minutes' : 'Upload minutes'),
-                  onPressed: () => _uploadMinutes(context, ref),
-                ),
-            ]),
-          ],
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          Expanded(
+            child: Text(
+                DateFormat('EEE d MMM · h:mm a').format(meeting.scheduledAt.toLocal()).toUpperCase(),
+                style: kMonoLabel.copyWith(color: AppColors.forest, fontSize: 10.5)),
+          ),
+          if (upcoming) CountdownPill(at: meeting.scheduledAt.toLocal()),
+          if (!upcoming) const StatusPill('Past', dot: false),
         ]),
-      ),
+        const SizedBox(height: 8),
+        Text(meeting.title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700, height: 1.25)),
+        if (meeting.venue != null && meeting.venue!.isNotEmpty) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            const Icon(LucideIcons.mapPin, size: 15, color: AppColors.textMuted),
+            const SizedBox(width: 6),
+            Expanded(child: Text(meeting.venue!, style: const TextStyle(fontSize: 13, color: AppColors.textMuted))),
+          ]),
+        ],
+        if (meeting.agenda != null && meeting.agenda!.isNotEmpty) ...[
+          const SizedBox(height: 6),
+          Text('Agenda: ${meeting.agenda!}', style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted, height: 1.4)),
+        ],
+        if (canRsvp && upcoming) ...[
+          const SizedBox(height: 12),
+          RsvpSegments(selected: mine, onChanged: (v) => _rsvp(context, ref, v)),
+          if (mine != null) ...[
+            const SizedBox(height: 8),
+            Text("You're marked: ${rsvpLabel(mine)}",
+                style: const TextStyle(fontSize: 12.5, color: AppColors.action, fontWeight: FontWeight.w600)),
+          ],
+        ],
+        if (meeting.hasMinutes || canManage) ...[
+          const SizedBox(height: 10),
+          Wrap(spacing: 8, children: [
+            if (meeting.hasMinutes)
+              OutlinedButton.icon(
+                icon: const Icon(LucideIcons.fileText, size: 16),
+                label: const Text('View minutes'),
+                onPressed: () => _openMinutes(context, ref),
+              ),
+            if (canManage)
+              TextButton.icon(
+                icon: const Icon(LucideIcons.upload, size: 16),
+                label: Text(meeting.hasMinutes ? 'Replace minutes' : 'Upload minutes'),
+                onPressed: () => _uploadMinutes(context, ref),
+              ),
+          ]),
+        ],
+      ]),
     );
   }
 

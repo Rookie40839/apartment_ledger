@@ -15,6 +15,7 @@ import '../../../shared/ad_strip.dart';
 import '../../../shared/dark_pill_fab.dart';
 import '../../../shared/eyebrow_label.dart';
 import '../../../shared/page_header.dart';
+import '../../../shared/chrome.dart';
 
 /// Parses a floor typed by the user. Empty means "not set"; anything else must be a whole number.
 ({int? floor, bool ok}) parseFloor(String text) {
@@ -395,7 +396,7 @@ class FlatDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Flat')),
+      appBar: SubPageAppBar(title: const Text('Flat')),
       body: AsyncBody<List<Flat>>(
         value: ref.watch(flatsProvider),
         onRetry: () => ref.invalidate(flatsProvider),

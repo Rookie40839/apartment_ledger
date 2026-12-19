@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
 import '../auth/session_provider.dart';
+import '../../shared/chrome.dart';
 
 /// Matches the server's ChangePasswordRequest (@Size(min = 8)).
 const minPasswordLength = 8;
@@ -65,7 +66,7 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Change password')),
+      appBar: SubPageAppBar(title: const Text('Change password')),
       body: AutofillGroup(
         child: ListView(padding: const EdgeInsets.all(16), children: [
           TextField(

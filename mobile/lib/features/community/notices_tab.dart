@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/role.dart';
@@ -7,12 +9,22 @@ import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
 import '../../shared/dark_pill_fab.dart';
+import '../../shared/motion.dart';
+import '../../shared/page_header.dart';
+import '../../shared/segmented_tabs.dart';
 
-class NoticesTab extends ConsumerWidget {
+class NoticesTab extends ConsumerStatefulWidget {
   const NoticesTab({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<NoticesTab> createState() => _NoticesTabState();
+}
+
+class _NoticesTabState extends ConsumerState<NoticesTab> {
+  bool _urgentOnly = false;
+
+  @override
+  Widget build(BuildContext context) {
     final role = roleOf(ref);
     final manage = role?.canManageCommunity ?? false;
     return Scaffold(
@@ -30,14 +42,25 @@ class NoticesTab extends ConsumerWidget {
             ref.invalidate(noticesProvider);
             await ref.read(noticesProvider.future);
           },
-          child: list.isEmpty
-              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No notices.'))])
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) => _NoticeCard(notice: list[i], resident: role == AppRole.resident, manage: manage),
-                ),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+            children: staggered([
+              ...communityHeader(
+                  title: 'Notice board', subtitle: 'Society-wide notices, newest first.', screen: 'COMMUNITY'),
+              SegmentedTabs<bool>(
+                segments: const [(false, 'Show all'), (true, 'Urgent only')],
+                selected: _urgentOnly,
+                onChanged: (v) => setState(() => _urgentOnly = v),
+              ),
+              const SizedBox(height: 14),
+              if (list.isEmpty)
+                const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: Text('No notices.')))
+              else
+                for (final n in list.where((n) => !_urgentOnly || n.urgent))
+                  _NoticeCard(notice: n, resident: role == AppRole.resident, manage: manage),
+            ]),
+          ),
         ),
       ),
     );
@@ -57,49 +80,78 @@ class NoticesTab extends ConsumerWidget {
   }
 }
 
-class _NoticeCard extends ConsumerWidget {
+class _NoticeCard extends ConsumerStatefulWidget {
   const _NoticeCard({required this.notice, required this.resident, required this.manage});
   final Notice notice;
   final bool resident;
   final bool manage;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_NoticeCard> createState() => _NoticeCardState();
+}
+
+class _NoticeCardState extends ConsumerState<_NoticeCard> {
+  bool _open = false;
+
+  Notice get notice => widget.notice;
+
+  @override
+  Widget build(BuildContext context) {
     final acked = ref.watch(acknowledgedNoticesProvider).contains(notice.id);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Row(children: [
-            Expanded(child: Text(notice.title, style: Theme.of(context).textTheme.titleMedium)),
-            // DS3 (RES-08): urgent notices carry a red tag.
-            if (notice.urgent)
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
-                child: const Text('URGENT',
-                    style: TextStyle(fontFamily: AppFonts.mono, fontSize: 10, color: AppColors.danger, letterSpacing: 1)),
-              ),
-            if (manage)
-              IconButton(
-                tooltip: 'Archive',
-                icon: const Icon(Icons.archive_outlined),
-                onPressed: () => _archive(context, ref),
-              ),
-          ]),
-          const SizedBox(height: 4),
-          Text(dayLabel(notice.createdAt), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
-          const SizedBox(height: 8),
-          Text(notice.body),
-          if (resident) ...[
-            const SizedBox(height: 12),
-            OutlinedButton(
-              onPressed: acked ? null : () => _ack(context, ref),
-              child: Text(acked ? 'Acknowledged' : 'Acknowledge'),
+    final fresh = notice.createdAt != null && DateTime.now().difference(notice.createdAt!).inDays < 3;
+    return AppCard(
+      margin: const EdgeInsets.only(bottom: 12),
+      onTap: () => setState(() => _open = !_open),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(children: [
+          // DS3 (RES-08): urgent notices carry a red tag.
+          StatusPill(notice.urgent ? 'Urgent' : 'Notice', tone: notice.urgent ? PillTone.red : PillTone.grey),
+          if (fresh) ...[const SizedBox(width: 6), const StatusPill('New', tone: PillTone.ink, dot: false)],
+          const Spacer(),
+          Text(notice.createdAt == null ? '' : DateFormat('d MMM').format(notice.createdAt!.toLocal()),
+              style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          if (widget.manage)
+            IconButton(
+              tooltip: 'Archive',
+              visualDensity: VisualDensity.compact,
+              icon: const Icon(LucideIcons.archive, size: 18),
+              onPressed: () => _archive(context, ref),
             ),
-          ],
         ]),
-      ),
+        const SizedBox(height: 8),
+        Text(notice.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700, height: 1.3)),
+        const SizedBox(height: 4),
+        Row(children: [
+          Expanded(
+            child: Text(dayLabel(notice.createdAt), style: const TextStyle(color: AppColors.textMuted, fontSize: 12)),
+          ),
+          AnimatedRotation(
+            turns: _open ? 0.5 : 0,
+            duration: Motion.fast,
+            child: const Icon(LucideIcons.chevronDown, size: 18, color: AppColors.textMuted),
+          ),
+        ]),
+        AnimatedSize(
+          duration: Motion.medium,
+          curve: Motion.curve,
+          alignment: Alignment.topCenter,
+          child: _open
+              ? Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    Text(notice.body, style: const TextStyle(fontSize: 13.5, height: 1.45)),
+                    if (widget.resident) ...[
+                      const SizedBox(height: 12),
+                      OutlinedButton(
+                        onPressed: acked ? null : () => _ack(context, ref),
+                        child: Text(acked ? 'Acknowledged' : 'Acknowledge'),
+                      ),
+                    ],
+                  ]),
+                )
+              : const SizedBox(width: double.infinity),
+        ),
+      ]),
     );
   }
 

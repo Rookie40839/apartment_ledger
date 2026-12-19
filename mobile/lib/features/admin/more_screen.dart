@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../auth/session_provider.dart';
+import '../../shared/chrome.dart';
 
 /// Everything that does not fit in the bottom bar. Entries appear only for roles that can use them.
 class MoreScreen extends ConsumerWidget {
@@ -12,7 +13,7 @@ class MoreScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(sessionProvider).valueOrNull?.role;
     return Scaffold(
-      appBar: AppBar(title: const Text('More')),
+      appBar: SubPageAppBar(title: const Text('More')),
       body: ListView(children: [
         ListTile(
           leading: const Icon(Icons.shopping_bag_outlined),

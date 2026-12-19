@@ -1,8 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../core/theme.dart';
+import 'motion.dart';
 
-/// Two to four segments in a pale track; the selected one is a white raised pill
+/// Two to four segments in a pale track; a white raised pill slides to the selected one
 /// ("Flats / Residents", "Tickets / Analytics").
 class SegmentedTabs<T> extends StatelessWidget {
   const SegmentedTabs({super.key, required this.segments, required this.selected, required this.onChanged});
@@ -12,13 +13,34 @@ class SegmentedTabs<T> extends StatelessWidget {
   final ValueChanged<T> onChanged;
 
   @override
-  Widget build(BuildContext context) => Container(
-        padding: const EdgeInsets.all(4),
-        decoration: BoxDecoration(
-          color: AppColors.border.withValues(alpha: 0.6),
-          borderRadius: BorderRadius.circular(AppRadii.button),
+  Widget build(BuildContext context) {
+    final index = segments.indexWhere((s) => s.$1 == selected).clamp(0, segments.length - 1);
+    return Container(
+      padding: const EdgeInsets.all(4),
+      decoration: BoxDecoration(
+        color: const Color(0xFFE2E9E4),
+        borderRadius: BorderRadius.circular(AppRadii.button),
+      ),
+      child: Stack(children: [
+        Positioned.fill(
+          child: AnimatedAlign(
+            duration: Motion.medium,
+            curve: Motion.curve,
+            alignment: Alignment(segments.length == 1 ? 0 : -1 + 2 * index / (segments.length - 1), 0),
+            child: FractionallySizedBox(
+              widthFactor: 1 / segments.length,
+              heightFactor: 1,
+              child: Container(
+                decoration: BoxDecoration(
+                  color: AppColors.surface,
+                  borderRadius: BorderRadius.circular(AppRadii.input),
+                  boxShadow: const [BoxShadow(color: Color(0x1A10241D), blurRadius: 6, offset: Offset(0, 2))],
+                ),
+              ),
+            ),
+          ),
         ),
-        child: Row(children: [
+        Row(children: [
           for (final (value, label) in segments)
             Expanded(
               child: Semantics(
@@ -27,26 +49,25 @@ class SegmentedTabs<T> extends StatelessWidget {
                 child: GestureDetector(
                   behavior: HitTestBehavior.opaque,
                   onTap: () => onChanged(value),
-                  child: AnimatedContainer(
-                    duration: const Duration(milliseconds: 150),
-                    padding: const EdgeInsets.symmetric(vertical: 10),
-                    decoration: BoxDecoration(
-                      color: value == selected ? AppColors.surface : Colors.transparent,
-                      borderRadius: BorderRadius.circular(AppRadii.input),
-                      border: value == selected ? Border.all(color: AppColors.border) : null,
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      label,
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 10, horizontal: 4),
+                    child: AnimatedDefaultTextStyle(
+                      duration: Motion.fast,
+                      textAlign: TextAlign.center,
                       style: TextStyle(
+                        fontFamily: AppFonts.sans,
+                        fontSize: 13.5,
                         fontWeight: value == selected ? FontWeight.w700 : FontWeight.w500,
                         color: value == selected ? AppColors.text : AppColors.textMuted,
                       ),
+                      child: Text(label, textAlign: TextAlign.center),
                     ),
                   ),
                 ),
               ),
             ),
         ]),
-      );
+      ]),
+    );
+  }
 }

@@ -12,6 +12,7 @@ import '../accounting/accounting_repository.dart';
 import '../../auth/session_provider.dart';
 import 'billing_settings_validation.dart';
 import 'settings_repository.dart';
+import '../../../shared/chrome.dart';
 
 const _lateFeeTypes = [('FLAT', 'Flat amount'), ('PERCENTAGE', 'Percentage of the bill')];
 
@@ -39,7 +40,7 @@ class _BillingSettingsScreenState extends ConsumerState<BillingSettingsScreen> {
     final canEdit = ref.watch(sessionProvider).valueOrNull?.role.canEditBillingSettings ?? false;
     // DS4 (ADM-10/11): settings, and the late-fee waiver log beside them.
     return Scaffold(
-      appBar: AppBar(title: const Text('Billing settings')),
+      appBar: SubPageAppBar(title: const Text('Billing settings')),
       body: Column(children: [
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),

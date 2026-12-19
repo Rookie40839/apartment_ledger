@@ -19,6 +19,7 @@ import 'record_payment_screen.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/dark_pill_fab.dart';
 import '../../../shared/filter_chips.dart';
+import '../../../shared/chrome.dart';
 
 void _refreshAll(WidgetRef ref) {
   ref.invalidate(adminBillsProvider);
@@ -44,7 +45,7 @@ class BillingScreen extends ConsumerWidget {
       initialIndex: showPayments ? 1 : 0,
       child: Scaffold(
         // DS4 (ADM-04): the shell's top bar carries the title; this bar holds only the tabs.
-        appBar: AppBar(
+        appBar: SubPageAppBar(
           toolbarHeight: 0,
           bottom: const TabBar(tabs: [Tab(text: 'Bills'), Tab(text: 'Payments')]),
         ),

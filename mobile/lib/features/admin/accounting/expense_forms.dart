@@ -10,6 +10,7 @@ import '../../../core/money.dart';
 import '../../../core/storage_upload.dart';
 import '../../../shared/async_body.dart';
 import 'accounting_repository.dart';
+import '../../../shared/chrome.dart';
 
 /// Monthly cron in the 6-field form the server's scheduler parses: second minute hour day month weekday.
 /// Days 29-31 are not offered because shorter months would skip them.
@@ -176,7 +177,7 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add expense')),
+      appBar: SubPageAppBar(title: const Text('Add expense')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         _CategoryField(value: _category, onChanged: (v) => setState(() => _category = v)),
         const SizedBox(height: 12),
@@ -279,7 +280,7 @@ class _AddRecurringScreenState extends ConsumerState<AddRecurringScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Add recurring expense')),
+      appBar: SubPageAppBar(title: const Text('Add recurring expense')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         _CategoryField(value: _category, onChanged: (v) => setState(() => _category = v)),
         const SizedBox(height: 12),

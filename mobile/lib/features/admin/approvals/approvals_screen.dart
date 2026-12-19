@@ -5,6 +5,7 @@ import '../../../core/api_error.dart';
 import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import 'approvals_repository.dart';
+import '../../../shared/chrome.dart';
 
 /// Registrations that failed the location check (FT5). SUPER_ADMIN and ADMIN approve or reject;
 /// any other role sees the list without the buttons (the server refuses them anyway).
@@ -15,7 +16,7 @@ class ApprovalsScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canDecide = ref.watch(sessionProvider).valueOrNull?.role.canApproveRegistrations ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Approvals')),
+      appBar: SubPageAppBar(title: const Text('Approvals')),
       body: AsyncBody<List<PendingRegistration>>(
         value: ref.watch(pendingApprovalsProvider),
         onRetry: () => ref.invalidate(pendingApprovalsProvider),

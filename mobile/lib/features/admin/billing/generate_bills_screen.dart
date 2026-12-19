@@ -8,6 +8,7 @@ import '../../../shared/page_header.dart';
 import '../../auth/session_provider.dart';
 import '../settings/settings_repository.dart';
 import 'billing_repository.dart';
+import '../../../shared/chrome.dart';
 
 /// The months the server takes: two back to the next one, as first-of-month dates.
 List<DateTime> billableMonths(DateTime now) =>
@@ -162,7 +163,7 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
       ],
     );
     return Scaffold(
-      appBar: AppBar(title: const Text('Generate bills')),
+      appBar: SubPageAppBar(title: const Text('Generate bills')),
       body: !blocked
           ? stepper
           : Column(children: [

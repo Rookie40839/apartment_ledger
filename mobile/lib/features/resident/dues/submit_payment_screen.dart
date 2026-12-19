@@ -8,6 +8,7 @@ import '../dashboard_repository.dart';
 import 'dues_repository.dart';
 import 'dues_screen.dart' show monthLabel;
 import 'utr_payment.dart';
+import '../../../shared/chrome.dart';
 
 /// M1: the UTR of a payment already made to the society. Pops with true once the server has it.
 class SubmitPaymentScreen extends ConsumerStatefulWidget {
@@ -104,7 +105,7 @@ class _SubmitPaymentScreenState extends ConsumerState<SubmitPaymentScreen> {
     final error = Theme.of(context).colorScheme.error;
     final several = widget.bills.length > 1;
     return Scaffold(
-      appBar: AppBar(),
+      appBar: SubPageAppBar(),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
         PageHeader(
           title: 'Submit payment',

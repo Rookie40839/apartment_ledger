@@ -5,6 +5,7 @@ import '../../../core/api_error.dart';
 import '../../../core/money.dart';
 import '../../../shared/async_body.dart';
 import 'accounting_repository.dart';
+import '../../../shared/chrome.dart';
 
 /// Checks a refund before it is sent. Returns the error to show, or null.
 String? refundError({required int? paise, required int balancePaise, required String note}) {
@@ -21,7 +22,7 @@ class AdvancesScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Resident advances')),
+      appBar: SubPageAppBar(title: const Text('Resident advances')),
       body: AsyncBody<List<AdvanceBalance>>(
         value: ref.watch(advancesProvider),
         onRetry: () => ref.invalidate(advancesProvider),
