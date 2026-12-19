@@ -7,7 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 
 /// Golden tests only (this file applies to test/goldens/ and below):
-/// - loads the app's real fonts (Inter, JetBrains Mono, Material Icons) from the asset
+/// - loads the app's real fonts (DM Sans, DM Mono, Material Icons) from the asset
 ///   manifest, so goldens show text instead of the test font's boxes;
 /// - compares only on Linux, where CI runs and where the goldens are made. Text
 ///   anti-aliasing differs by a few percent between operating systems, so a golden made on

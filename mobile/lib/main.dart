@@ -13,7 +13,7 @@ void main() {
 /// The bundled fonts are OFL-1.1, which asks for the licence to travel with them.
 void _registerFontLicenses() {
   LicenseRegistry.addLicense(() async* {
-    for (final (family, file) in const [('Inter', 'Inter-OFL.txt'), ('JetBrains Mono', 'JetBrainsMono-OFL.txt')]) {
+    for (final (family, file) in const [('DM Sans', 'DMSans-OFL.txt'), ('DM Mono', 'DMMono-OFL.txt')]) {
       yield LicenseEntryWithLineBreaks([family], await rootBundle.loadString('assets/fonts/$file'));
     }
   });

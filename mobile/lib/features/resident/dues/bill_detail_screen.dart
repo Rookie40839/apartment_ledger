@@ -7,7 +7,9 @@ import '../../../core/theme.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
 import '../../../shared/eyebrow_label.dart';
+import '../../../shared/motion.dart';
 import '../../../shared/page_header.dart';
+import '../../account/profile_repository.dart';
 import 'dues_repository.dart';
 import 'dues_screen.dart';
 import 'pay_to_society_card.dart';
@@ -22,7 +24,6 @@ class BillDetailScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final bills = ref.watch(billsProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Bill')),
       body: AsyncBody<List<Bill>>(
         value: bills,
         onRetry: () => ref.invalidate(billsProvider),
@@ -47,6 +48,7 @@ class _Detail extends ConsumerWidget {
         const <Payment>[];
 
     final details = bill.isPayable ? ref.watch(paymentDetailsProvider(bill.id)) : null;
+    final flat = ref.watch(profileProvider).valueOrNull?.flatLabel?.split(' · ').first;
     final waiting = payments.where((p) => p.isWaiting).length;
     final d = details?.valueOrNull;
     final onSubmit = d != null && d.configured && d.payablePaise > 0 && waiting < maxPendingPerBill
@@ -64,35 +66,38 @@ class _Detail extends ConsumerWidget {
       child: ListView(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
-          children: [
+          children: staggered([
       PageHeader(
+        eyebrow: 'Dues · Resident',
         title: bill.isPayable ? 'Make payment' : 'Bill',
         subtitle: bill.isPayable
             ? 'Pay your society directly, then enter the UTR. Your bill updates once the committee confirms it.'
             : null,
       ),
-      Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
+      AppCard(
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
               const Expanded(child: EyebrowLabel('Bill details')),
               StatusChip(bill.status),
             ]),
             const SizedBox(height: 10),
-            _Row('Period', Text(monthLabel(bill.billingMonth))),
-            if (bill.description != null && bill.description!.isNotEmpty) _Row('For', Text(bill.description!)),
+            if (flat != null) _Row('Flat', Text(flat)),
+            if (bill.aptCode != null)
+              _Row('Apartment code',
+                  Text(bill.aptCode!, style: const TextStyle(fontFamily: AppFonts.mono, fontWeight: FontWeight.w500))),
+            _Row('Period', Text('${monthLabel(bill.billingMonth)}${bill.description != null && bill.description!.isNotEmpty ? ' ${bill.description!.toLowerCase()}' : ''}')),
             _Row('Base', AmountText(bill.baseAmountPaise, fontSize: 14)),
             if (bill.lateFeePaise > 0) _Row('Late fee', AmountText(bill.lateFeePaise, fontSize: 14)),
             _Row('Total', AmountText(bill.totalPaise, fontSize: 14, fontWeight: FontWeight.w700)),
             _Row('Paid so far', AmountText(bill.amountPaidPaise, fontSize: 14)),
             if (bill.writtenOffPaise > 0) _Row('Written off', AmountText(bill.writtenOffPaise, fontSize: 14)),
             const Divider(),
-            _Row('Total payable',
-                AmountText(bill.isPaid ? 0 : bill.outstandingPaise, fontSize: 20, fontWeight: FontWeight.w700)),
             _Row('Due date', Text(dateLabel(bill.dueDate))),
+            const Padding(padding: EdgeInsets.symmetric(vertical: 6), child: Divider()),
+            _Row('Total payable',
+                AmountText(bill.isPaid ? 0 : bill.outstandingPaise, fontSize: 22, fontWeight: FontWeight.w700),
+                strong: true),
           ]),
-        ),
       ),
       if (details != null) ...[
         const SizedBox(height: 12),
@@ -115,7 +120,7 @@ class _Detail extends ConsumerWidget {
         const SizedBox(height: 8),
         for (final p in payments) _PaymentTile(p, onSubmitAgain: p.submittedAt == null ? null : onSubmit),
       ],
-    ]),
+    ])),
     );
   }
 
@@ -142,18 +147,28 @@ class ErrorBanner extends StatelessWidget {
       );
 }
 
+/// A label on the left and its value on the right, as in the prototype's bill card.
 class _Row extends StatelessWidget {
-  const _Row(this.label, this.value);
+  const _Row(this.label, this.value, {this.strong = false});
   final String label;
   final Widget value;
+  final bool strong;
 
   @override
   Widget build(BuildContext context) {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 5),
       child: Row(children: [
-        SizedBox(width: 120, child: Text(label, style: const TextStyle(color: AppColors.textMuted))),
-        Expanded(child: Align(alignment: Alignment.centerLeft, child: value)),
+        Expanded(
+          child: Text(label,
+              style: strong
+                  ? const TextStyle(fontWeight: FontWeight.w700, color: AppColors.text)
+                  : const TextStyle(color: AppColors.textMuted, fontSize: 13.5)),
+        ),
+        DefaultTextStyle.merge(
+          style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5, color: AppColors.text),
+          child: value,
+        ),
       ]),
     );
   }

@@ -60,7 +60,7 @@ void main() {
     expect(find.text('AD'), findsOneWidget);
     expect(find.text('Metro Movers'), findsOneWidget);
     expect(find.text('Flat shifting quote in 24 hours'), findsOneWidget);
-    expect(find.byIcon(Icons.open_in_new), findsOneWidget);
+    expect(find.text('MM'), findsOneWidget); // the advertiser's initials tile
     expect(_gap(tester), greaterThan(0));
   });
 

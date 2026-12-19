@@ -5,6 +5,7 @@ import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
+import '../../shared/chrome.dart';
 
 class DiscussionDetailScreen extends ConsumerStatefulWidget {
   const DiscussionDetailScreen({super.key, required this.discussionId});
@@ -52,7 +53,7 @@ class _DiscussionDetailState extends ConsumerState<DiscussionDetailScreen> {
     final replies = ref.watch(repliesProvider(widget.discussionId));
 
     return Scaffold(
-      appBar: AppBar(
+      appBar: SubPageAppBar(
         title: const Text('Discussion'),
         actions: [
           if (manage && d != null) ...[

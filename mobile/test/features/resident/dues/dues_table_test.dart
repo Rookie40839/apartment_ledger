@@ -52,19 +52,19 @@ void main() {
 
     // Outstanding = 1,60,000 + 3,50,000 + 3,60,000 paise (paid and void bills owe nothing).
     expect(find.byWidgetPredicate((w) => w is AmountText && w.paise == 870000), findsOneWidget);
-    for (final m in ['December 2026', 'November 2026', 'October 2026', 'September 2026', 'August 2026']) {
+    for (final m in ['Dec 2026', 'Nov 2026', 'Oct 2026', 'Sep 2026', 'Aug 2026']) {
       expect(find.text(m), findsOneWidget, reason: m);
     }
 
     await tester.tap(find.text('Paid').first);
     await tester.pumpAndSettle();
-    expect(find.text('September 2026'), findsOneWidget);
-    expect(find.text('December 2026'), findsNothing);
+    expect(find.text('Sep 2026'), findsOneWidget);
+    expect(find.text('Dec 2026'), findsNothing);
 
     await tester.tap(find.text('Overdue').first);
     await tester.pumpAndSettle();
-    expect(find.text('November 2026'), findsOneWidget);
-    expect(find.text('October 2026'), findsOneWidget);
-    expect(find.text('September 2026'), findsNothing);
+    expect(find.text('Nov 2026'), findsOneWidget);
+    expect(find.text('Oct 2026'), findsOneWidget);
+    expect(find.text('Sep 2026'), findsNothing);
   });
 }

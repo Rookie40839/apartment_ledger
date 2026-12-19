@@ -1,10 +1,14 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/role.dart';
 import '../../../shared/async_body.dart';
-import '../../../shared/filter_chips.dart';
+import '../../../core/theme.dart';
+import '../../../shared/ad_strip.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/page_header.dart';
 import 'settings_repository.dart';
 
 /// "CREATE_NOTICE" -> "Create notice".
@@ -58,76 +62,113 @@ class _AuditLogScreenState extends ConsumerState<AuditLogScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final fmt = DateFormat('d MMM y, h:mm a');
     final day = DateFormat('d MMM y');
     final provider = auditLogProvider(_filter);
     final filtered = _filter != const AuditFilter();
     return Scaffold(
-      appBar: AppBar(title: const Text('Audit log')),
-      body: Column(children: [
-        SingleChildScrollView(
-          scrollDirection: Axis.horizontal,
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: FilterChips<String?>(
-            options: auditModules,
-            selected: _filter.module,
-            onSelected: (m) => setState(() => _filter = AuditFilter(module: m, from: _filter.from, to: _filter.to)),
-          ),
-        ),
-        ListTile(
-          dense: true,
-          leading: const Icon(Icons.date_range),
-          title: Text(_filter.from == null ? 'Any date' : '${day.format(_filter.from!)} – ${day.format(_filter.to!)}'),
-          trailing: _filter.from == null
-              ? null
-              : IconButton(
-                  tooltip: 'Clear dates',
-                  icon: const Icon(Icons.close),
-                  onPressed: () => setState(() => _filter = AuditFilter(module: _filter.module)),
+      body: RefreshIndicator(
+        onRefresh: () => ref.refresh(provider.future),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: staggered([
+            const PageHeader(
+              eyebrow: 'Settings · Admin',
+              title: 'Audit log',
+              subtitle: 'Every change, who made it, and when.',
+            ),
+            const AdStrip(placement: AdPlacement.top, screen: 'AUDIT'),
+            const SizedBox(height: 12),
+            Row(children: [
+              Expanded(
+                child: DropdownButtonFormField<String?>(
+                  initialValue: _filter.module,
+                  isExpanded: true,
+                  items: [
+                    for (final (v, l) in auditModules)
+                      DropdownMenuItem(value: v, child: Text(v == null ? 'All modules' : l)),
+                  ],
+                  onChanged: (m) => setState(() => _filter = AuditFilter(module: m, from: _filter.from, to: _filter.to)),
                 ),
-          onTap: _pickRange,
+              ),
+              const SizedBox(width: 10),
+              Expanded(
+                child: InkWell(
+                  onTap: _pickRange,
+                  child: InputDecorator(
+                    decoration: InputDecoration(
+                      suffixIcon: _filter.from == null
+                          ? const Icon(LucideIcons.calendarDays, size: 18)
+                          : IconButton(
+                              tooltip: 'Clear dates',
+                              icon: const Icon(LucideIcons.x, size: 16),
+                              onPressed: () => setState(() => _filter = AuditFilter(module: _filter.module)),
+                            ),
+                    ),
+                    child: Text(
+                      _filter.from == null ? 'Any date' : '${day.format(_filter.from!)} – ${day.format(_filter.to!)}',
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                ),
+              ),
+            ]),
+            const SizedBox(height: 12),
+            AsyncBodyInline<List<AuditEntry>>(
+              value: ref.watch(provider),
+              onRetry: () => ref.invalidate(provider),
+              data: (list) => list.isEmpty
+                  ? AppCard(
+                      child: Text(filtered ? 'Nothing matches these filters.' : 'No activity recorded yet.',
+                          style: const TextStyle(color: AppColors.textMuted)))
+                  : AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          _row(const ['TIMESTAMP', 'ROLE', 'MODULE', 'ACTION', 'APT CODE'], header: true),
+                          for (final e in list)
+                            _row([
+                              DateFormat('d MMM HH:mm').format(e.createdAt.toLocal()),
+                              actorLabel(e),
+                              humanizeCode(e.module),
+                              humanizeCode(e.action),
+                              e.aptCode ?? '',
+                            ]),
+                        ]),
+                      ),
+                    ),
+            ),
+            const SizedBox(height: 10),
+            const Text('The log is read-only. Nobody can edit or delete an entry.',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+            const SizedBox(height: 12),
+            const AdStrip(placement: AdPlacement.bottom, screen: 'AUDIT'),
+          ]),
         ),
-        const Divider(height: 1),
-        Expanded(child: _list(provider, fmt, filtered)),
-      ]),
+      ),
     );
   }
 
-  Widget _list(AutoDisposeFutureProvider<List<AuditEntry>> provider, DateFormat fmt, bool filtered) {
-    return AsyncBody<List<AuditEntry>>(
-      value: ref.watch(provider),
-      onRetry: () => ref.invalidate(provider),
-      data: (list) => RefreshIndicator(
-        onRefresh: () => ref.refresh(provider.future),
-        child: list.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: [
-                  Padding(
-                    padding: const EdgeInsets.all(32),
-                    child:
-                        Center(child: Text(filtered ? 'Nothing matches these filters.' : 'No activity recorded yet.')),
-                  ),
-                ],
-              )
-            : ListView.separated(
-                physics: const AlwaysScrollableScrollPhysics(),
-                itemCount: list.length,
-                separatorBuilder: (_, __) => const Divider(height: 1),
-                itemBuilder: (_, i) {
-                  final e = list[i];
-                  return ListTile(
-                    title: Text(humanizeCode(e.action)),
-                    subtitle: Text([
-                      humanizeCode(e.module),
-                      actorLabel(e),
-                      if (e.aptCode != null) e.aptCode!,
-                      fmt.format(e.createdAt.toLocal()),
-                    ].join(' · ')),
-                  );
-                },
-              ),
-      ),
+  static const _widths = [100.0, 96.0, 100.0, 170.0, 100.0];
+
+  Widget _row(List<String> cells, {bool header = false}) {
+    final style = header
+        ? const TextStyle(fontFamily: AppFonts.mono, fontSize: 10.5, letterSpacing: 0.6, color: AppColors.textMuted)
+        : const TextStyle(fontSize: 13, color: AppColors.text);
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEDF1EE)))),
+      child: Row(children: [
+        for (var i = 0; i < cells.length; i++)
+          SizedBox(
+            width: _widths[i],
+            child: i == 4 && !header && cells[i].isNotEmpty
+                ? Align(alignment: Alignment.centerLeft, child: AptCodeTag(cells[i]))
+                : Text(cells[i], style: style, maxLines: 2, overflow: TextOverflow.ellipsis),
+          ),
+      ]),
     );
   }
 }

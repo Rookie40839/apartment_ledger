@@ -8,6 +8,7 @@ import '../../../core/theme.dart';
 import '../../../shared/async_body.dart';
 import '../../community/community_screen.dart' show runWithToast;
 import 'people_repository.dart';
+import '../../../shared/chrome.dart';
 
 const _roles = [
   ('RESIDENT', 'Resident'),
@@ -27,7 +28,7 @@ class InvitesScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final now = DateTime.now();
     return Scaffold(
-      appBar: AppBar(title: const Text('Invites')),
+      appBar: SubPageAppBar(title: const Text('Invites')),
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => showCreateInvite(context, ref),
         icon: const Icon(Icons.add),

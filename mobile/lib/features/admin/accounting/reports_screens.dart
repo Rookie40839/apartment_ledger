@@ -10,6 +10,7 @@ import '../../resident/dues/dues_repository.dart' show LedgerEntry;
 import '../../resident/dues/dues_screen.dart' show dateLabel;
 import 'accounting_repository.dart';
 import 'export_file.dart';
+import '../../../shared/chrome.dart';
 
 /// Account codes arrive as e.g. SOCIETY_BANK; show them as "Society bank".
 String accountLabel(String code) {
@@ -80,7 +81,7 @@ class TrialBalanceScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Trial balance')),
+      appBar: SubPageAppBar(title: const Text('Trial balance')),
       body: AsyncBody<TrialBalance>(
         value: ref.watch(trialBalanceProvider),
         onRetry: () => ref.invalidate(trialBalanceProvider),
@@ -119,7 +120,7 @@ class BalanceSheetScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Balance sheet'), actions: const [
+      appBar: SubPageAppBar(title: const Text('Balance sheet'), actions: const [
         ExportButtons(path: '/reports/balance-sheet', name: 'balance-sheet'),
       ]),
       body: AsyncBody<BalanceSheet>(
@@ -179,7 +180,7 @@ class _ProfitLossScreenState extends ConsumerState<ProfitLossScreen> {
   Widget build(BuildContext context) {
     final fmt = DateFormat('d MMM y');
     return Scaffold(
-      appBar: AppBar(title: const Text('Profit and loss'), actions: [
+      appBar: SubPageAppBar(title: const Text('Profit and loss'), actions: [
         ExportButtons(
           path: '/reports/pnl',
           name: 'profit-and-loss',
@@ -236,7 +237,7 @@ class DefaultersScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Defaulters'), actions: const [
+      appBar: SubPageAppBar(title: const Text('Defaulters'), actions: const [
         ExportButtons(path: '/reports/defaulters', name: 'defaulters'),
       ]),
       body: AsyncBody<List<DefaulterRow>>(
@@ -278,7 +279,7 @@ class CollectionsScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Collections'), actions: const [
+      appBar: SubPageAppBar(title: const Text('Collections'), actions: const [
         ExportButtons(path: '/reports/collections', name: 'collections'),
       ]),
       body: AsyncBody<List<CollectionRow>>(
@@ -324,7 +325,7 @@ class FlatLedgerScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: Text('Flat $flatCode')),
+      appBar: SubPageAppBar(title: Text('Flat $flatCode')),
       body: AsyncBody<List<LedgerEntry>>(
         value: ref.watch(flatLedgerProvider(flatId)),
         onRetry: () => ref.invalidate(flatLedgerProvider(flatId)),

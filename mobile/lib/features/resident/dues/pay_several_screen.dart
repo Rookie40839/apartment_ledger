@@ -10,6 +10,7 @@ import 'dues_screen.dart' show monthLabel;
 import 'pay_to_society_card.dart';
 import 'submit_payment_screen.dart';
 import 'utr_payment.dart';
+import '../../../shared/chrome.dart';
 
 /// V2: tick the unpaid bills one transfer covers, pay the total, then enter its UTR once.
 /// Pops with true once the server has it.
@@ -40,7 +41,7 @@ class _PaySeveralScreenState extends ConsumerState<PaySeveralScreen> {
     // The society's details are the same for every bill; only the amount and the link are per bill.
     final detailsOf = paymentDetailsProvider(widget.bills.first.id);
     return Scaffold(
-      appBar: AppBar(),
+      appBar: SubPageAppBar(),
       body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
         const PageHeader(title: 'Pay several bills', subtitle: 'Tick the bills you are paying with one transfer.'),
         Card(

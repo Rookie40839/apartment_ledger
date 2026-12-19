@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
@@ -7,6 +8,10 @@ import '../../shared/async_body.dart';
 import 'attachment_uploader.dart';
 import 'helpdesk_repository.dart';
 import '../../shared/page_header.dart';
+import '../../core/theme.dart';
+import '../../shared/ad_strip.dart';
+import '../../shared/motion.dart';
+import '../account/profile_repository.dart';
 
 class NewComplaintScreen extends ConsumerWidget {
   const NewComplaintScreen({super.key});
@@ -14,7 +19,6 @@ class NewComplaintScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New complaint')),
       body: AsyncBody<List<ComplaintCategory>>(
         value: ref.watch(categoriesProvider),
         onRetry: () => ref.invalidate(categoriesProvider),
@@ -94,61 +98,120 @@ class _FormState extends ConsumerState<_Form> {
   @override
   Widget build(BuildContext context) {
     // DS3 (RES-05): the Canva title over the same form and checks.
-    return ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-      const PageHeader(
-        title: 'Raise a complaint',
-        subtitle: 'Tell the committee what is wrong. You can follow it here until it is resolved.',
-      ),
-      InputDecorator(
-        decoration: const InputDecoration(labelText: 'Category'),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            value: _categoryId,
-            hint: const Text('Choose one'),
-            items: [for (final c in widget.categories) DropdownMenuItem(value: c.id, child: Text(c.name))],
-            onChanged: _busy ? null : (v) => setState(() => _categoryId = v),
+    final aptCode = ref.watch(profileProvider).valueOrNull?.aptCode;
+    return ListView(
+        padding: const EdgeInsets.fromLTRB(16, 4, 16, 24),
+        children: staggered([
+          const PageHeader(
+            eyebrow: 'Helpdesk · Resident',
+            title: 'Raise complaint',
+            barTitle: 'Raise complaint',
+            subtitle: 'Tell the helpdesk what is wrong. Photos help.',
           ),
-        ),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _title,
-        maxLength: 100,
-        decoration: const InputDecoration(labelText: 'Title'),
-      ),
-      TextField(
-        controller: _description,
-        minLines: 4,
-        maxLines: 8,
-        decoration: const InputDecoration(labelText: 'Describe the problem', alignLabelWithHint: true),
-      ),
-      const SizedBox(height: 12),
-      Wrap(spacing: 8, runSpacing: 8, children: [
-        for (var i = 0; i < _photos.length; i++)
-          InputChip(
-            label: Text(_photos[i].name, overflow: TextOverflow.ellipsis),
-            onDeleted: _busy ? null : () => setState(() => _photos.removeAt(i)),
+          const AdStrip(placement: AdPlacement.top, screen: 'HELPDESK'),
+          const SizedBox(height: 8),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel('Category'),
+              DropdownButtonFormField<String>(
+                initialValue: _categoryId,
+                isExpanded: true,
+                hint: const Text('Choose one'),
+                icon: const Icon(LucideIcons.chevronDown, size: 18),
+                items: [for (final c in widget.categories) DropdownMenuItem(value: c.id, child: Text(c.name))],
+                onChanged: _busy ? null : (v) => setState(() => _categoryId = v),
+              ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder(
+                valueListenable: _title,
+                builder: (_, v, __) => FieldLabel('Title', hint: '(${v.text.length}/100)'),
+              ),
+              TextField(
+                controller: _title,
+                maxLength: 100,
+                decoration: const InputDecoration(hintText: 'What is happening?', counterText: ''),
+              ),
+              const SizedBox(height: 12),
+              ValueListenableBuilder(
+                valueListenable: _description,
+                builder: (_, v, __) => FieldLabel('Description', hint: '(${v.text.length} characters)'),
+              ),
+              TextField(
+                controller: _description,
+                minLines: 4,
+                maxLines: 8,
+                decoration: const InputDecoration(hintText: 'Where, when, and what you noticed'),
+              ),
+            ]),
           ),
-        if (_photos.length < _maxPhotos)
-          ActionChip(
-            avatar: const Icon(Icons.add_a_photo_outlined, size: 18),
-            label: const Text('Add photo (optional)'),
-            onPressed: _busy ? null : _addPhoto,
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Row(children: [
+                const Expanded(
+                  child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Text('Photos', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 14)),
+                    Text('JPG or PNG · up to $_maxPhotos photos', style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                  ]),
+                ),
+                StatusPill('${_photos.length}/$_maxPhotos', dot: false),
+              ]),
+              const SizedBox(height: 10),
+              for (var i = 0; i < _photos.length; i++)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: InputChip(
+                    avatar: const Icon(LucideIcons.image, size: 16),
+                    label: Text(_photos[i].name, overflow: TextOverflow.ellipsis),
+                    onDeleted: _busy ? null : () => setState(() => _photos.removeAt(i)),
+                  ),
+                ),
+              if (_photos.length < _maxPhotos)
+                InkWell(
+                  borderRadius: BorderRadius.circular(AppRadii.button),
+                  onTap: _busy ? null : _addPhoto,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 14),
+                    decoration: BoxDecoration(
+                      color: const Color(0xFFF6F8F7),
+                      borderRadius: BorderRadius.circular(AppRadii.button),
+                      border: Border.all(color: AppColors.border),
+                    ),
+                    child: const Row(children: [
+                      Icon(LucideIcons.camera, size: 18, color: AppColors.textMuted),
+                      SizedBox(width: 10),
+                      Text('Tap to add a photo', style: TextStyle(color: AppColors.textMuted, fontSize: 13)),
+                    ]),
+                  ),
+                ),
+            ]),
           ),
-      ]),
-      const SizedBox(height: 16),
-      if (_error != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ),
-      FilledButton(
-        onPressed: _busy ? null : _submit,
-        child: _busy
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Submit'),
-      ),
-    ]);
+          if (aptCode != null) ...[
+            const SizedBox(height: 12),
+            InfoNote(
+              child: Text.rich(TextSpan(children: [
+                const TextSpan(text: 'Your apartment code '),
+                TextSpan(text: aptCode, style: const TextStyle(fontFamily: AppFonts.mono, fontWeight: FontWeight.w600)),
+                const TextSpan(text: ' is attached to this ticket automatically.'),
+              ])),
+            ),
+          ],
+          const SizedBox(height: 16),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          PressScale(
+            child: FilledButton(
+              onPressed: _busy ? null : _submit,
+              child: _busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Submit complaint'),
+            ),
+          ),
+          const SizedBox(height: 12),
+          const AdStrip(placement: AdPlacement.bottom, screen: 'HELPDESK'),
+        ]));
   }
 }

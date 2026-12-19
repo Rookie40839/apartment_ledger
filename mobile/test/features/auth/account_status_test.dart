@@ -10,6 +10,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fake_adapter.dart';
 import '../../helpers/fake_auth_repository.dart';
+import '../../helpers/field_finder.dart';
 
 Future<FakeAuthRepository> _login(WidgetTester tester, ApiError failure) async {
   final repo = FakeAuthRepository()..failWith = failure;
@@ -26,8 +27,8 @@ Future<FakeAuthRepository> _login(WidgetTester tester, ApiError failure) async {
     child: MaterialApp.router(routerConfig: router),
   ));
   await tester.pumpAndSettle();
-  await tester.enterText(find.widgetWithText(TextField, 'Email').first, 'a@b.com');
-  await tester.enterText(find.widgetWithText(TextField, 'Password').first, 'Password123');
+  await tester.enterText(fieldBelow('Email'), 'a@b.com');
+  await tester.enterText(fieldBelow('Password'), 'Password123');
   // DS3: the welcome header is taller, so the button may start below a small test screen.
   await tester.ensureVisible(find.widgetWithText(FilledButton, 'Log in'));
   await tester.pumpAndSettle();

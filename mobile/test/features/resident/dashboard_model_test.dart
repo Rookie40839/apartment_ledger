@@ -57,7 +57,7 @@ void main() {
     expect(_amount(1234500), findsOneWidget);
     expect(find.text('View and pay →'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
-    expect(find.text('Latest notices · 5 active'.toUpperCase()), findsOneWidget);
+    expect(find.text('Latest notices'), findsOneWidget);
   });
 
   testWidgets('nothing due shows the paid-up message instead of a pay button', (tester) async {
@@ -180,11 +180,11 @@ void main() {
       expect(_amount(520000), findsOneWidget);
       expect(find.textContaining('November bill was due on 10 Nov'), findsOneWidget);
       expect(find.textContaining('2 bills are overdue'), findsOneWidget);
-      expect(find.text('Pay now →'), findsOneWidget);
+      expect(find.text('Pay now'), findsOneWidget);
       expect(find.text('GRE000042'), findsOneWidget);
       expect(find.text('Flat B-402'), findsNWidgets(2)); // under the greeting and on the code card
       expect(find.text('Water tank cleaning'), findsOneWidget);
-      expect(find.textContaining('You said maybe'), findsOneWidget);
+      expect(find.text('Maybe'), findsOneWidget); // the RSVP choices, with the saved answer picked
       expect(find.text('Lift maintenance'), findsOneWidget);
       expect(find.textContaining('Urgent'), findsOneWidget);
       expect(find.text('Diwali party'), findsOneWidget);

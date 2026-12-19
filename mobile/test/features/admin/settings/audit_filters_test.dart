@@ -27,7 +27,7 @@ void main() {
         {'module': 'HELPDESK', 'from': '2026-01-05', 'to': '2026-02-09'});
   });
 
-  testWidgets('choosing a module chip asks the server for that module', (tester) async {
+  testWidgets('choosing a module asks the server for that module', (tester) async {
     final repo = _Repo();
     await tester.pumpWidget(ProviderScope(
       overrides: [sessionOverride(AppRole.auditor), settingsRepositoryProvider.overrideWithValue(repo)],
@@ -37,7 +37,9 @@ void main() {
     expect(find.text('Waive late fee'), findsOneWidget);
     expect(find.text('Any date'), findsOneWidget);
 
-    await tester.tap(find.text('Helpdesk'));
+    await tester.tap(find.text('All modules'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Helpdesk').last);
     await tester.pumpAndSettle();
     expect(repo.asked.last.module, 'HELPDESK');
     expect(find.text('Nothing matches these filters.'), findsOneWidget);

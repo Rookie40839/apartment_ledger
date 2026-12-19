@@ -35,7 +35,9 @@ Future<void> _meetings(WidgetTester tester, AppRole role) async {
     child: const MaterialApp(home: CommunityScreen()),
   ));
   await tester.pumpAndSettle();
-  await tester.tap(find.widgetWithText(Tab, 'Meetings'));
+  await tester.tap(find.text('Meetings').first);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text('Past')); // both meetings are over
   await tester.pumpAndSettle();
 }
 

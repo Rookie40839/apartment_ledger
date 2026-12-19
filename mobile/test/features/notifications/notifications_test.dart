@@ -131,10 +131,10 @@ void main() {
 
     testWidgets('Mark all read calls the server and hides the action', (tester) async {
       final repo = await open(tester);
-      await tester.tap(find.byTooltip('Mark all read'));
+      await tester.tap(find.text('Mark all read'));
       await tester.pumpAndSettle();
       expect(repo.markAllCalls, 1);
-      expect(find.byTooltip('Mark all read'), findsNothing);
+      expect(find.text('Mark all read'), findsNothing);
     });
   });
 }

@@ -9,6 +9,9 @@ import 'discussions_tab.dart';
 import 'meetings_tab.dart';
 import 'notices_tab.dart';
 import 'polls_tab.dart';
+import '../../shared/ad_strip.dart';
+import '../../shared/filter_chips.dart';
+import '../../shared/page_header.dart';
 
 /// Notices, meetings, polls and discussions (RES-08..10). Used by residents and by admins.
 /// DS3: the Polls tab stays even though the Canva text says polls are not in the app.
@@ -24,16 +27,64 @@ class CommunityScreen extends StatelessWidget {
       key: ValueKey(tab), // a link to another tab also works once this screen is open
       length: 4,
       initialIndex: switch (tab) { 'meetings' => 1, 'polls' => 2, _ => 0 },
-      child: Scaffold(
-        appBar: AppBar(
-          title: const Text('Community'),
-          bottom: const TabBar(isScrollable: true, tabs: [Tab(text: 'Notices'), Tab(text: 'Meetings'), Tab(text: 'Polls'), Tab(text: 'Discussions')]),
-        ),
-        body: const TabBarView(children: [NoticesTab(), MeetingsTab(), PollsTab(), DiscussionsTab()]),
+      child: const Scaffold(
+        body: Column(children: [
+          _CommunityTabs(),
+          Expanded(child: TabBarView(children: [NoticesTab(), MeetingsTab(), PollsTab(), DiscussionsTab()])),
+        ]),
       ),
     );
   }
 }
+
+/// The four parts of Community as pill chips that follow the tab controller.
+class _CommunityTabs extends StatefulWidget {
+  const _CommunityTabs();
+
+  @override
+  State<_CommunityTabs> createState() => _CommunityTabsState();
+}
+
+class _CommunityTabsState extends State<_CommunityTabs> {
+  TabController? _c;
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    final c = DefaultTabController.of(context);
+    if (c != _c) {
+      _c?.removeListener(_changed);
+      _c = c..addListener(_changed);
+    }
+  }
+
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void dispose() {
+    _c?.removeListener(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.fromLTRB(16, 6, 16, 4),
+        child: FilterChips<int>(
+          options: const [(0, 'Notices'), (1, 'Meetings'), (2, 'Polls'), (3, 'Discussions')],
+          selected: _c?.index ?? 0,
+          onSelected: (i) => _c?.animateTo(i),
+        ),
+      );
+}
+
+/// The top of each Community part: title, line and the ad, as on the prototype's screens.
+List<Widget> communityHeader({required String title, required String subtitle, required String screen}) => [
+      PageHeader(eyebrow: 'Community', title: title, subtitle: subtitle),
+      AdStrip(placement: AdPlacement.top, screen: screen),
+      const SizedBox(height: 10),
+    ];
 
 AppRole? roleOf(WidgetRef ref) => ref.watch(sessionProvider).valueOrNull?.role;
 

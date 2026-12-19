@@ -137,7 +137,7 @@ void main() {
     await _open(tester, AppRole.admin, repo);
     await _reject(tester, '');
     expect(find.text('A note is required.'), findsOneWidget);
-    ScaffoldMessenger.of(tester.element(find.byType(TabBarView))).clearSnackBars();
+    ScaffoldMessenger.of(tester.element(find.byType(ListView).first)).clearSnackBars();
     await tester.pumpAndSettle();
     await _reject(tester, 'x' * 501);
     expect(find.text('Keep the note to 500 characters.'), findsOneWidget);

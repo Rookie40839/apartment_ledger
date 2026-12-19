@@ -3,6 +3,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
 import '../auth/session_provider.dart';
+import '../../core/theme.dart';
+import '../../shared/chrome.dart';
+import '../../shared/eyebrow_label.dart';
+import '../../shared/page_header.dart';
 
 /// Matches the server's ChangePasswordRequest (@Size(min = 8)).
 const minPasswordLength = 8;
@@ -18,7 +22,10 @@ String? changePasswordError({required String current, required String next, requ
 
 /// For residents and staff alike. On success this phone stays signed in and every other device is signed out.
 class ChangePasswordScreen extends ConsumerStatefulWidget {
-  const ChangePasswordScreen({super.key});
+  const ChangePasswordScreen({super.key, this.embedded = false});
+
+  /// SYS-03: the form as a card on the Profile page; it clears itself after saving.
+  final bool embedded;
   @override
   ConsumerState<ChangePasswordScreen> createState() => _ChangePasswordScreenState();
 }
@@ -54,7 +61,13 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
           const SnackBar(content: Text('Password changed. Your other devices have been signed out.')));
-      Navigator.of(context).maybePop();
+      if (widget.embedded) {
+        _current.clear();
+        _next.clear();
+        _confirm.clear();
+      } else {
+        Navigator.of(context).maybePop();
+      }
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -64,46 +77,42 @@ class _ChangePasswordScreenState extends ConsumerState<ChangePasswordScreen> {
 
   @override
   Widget build(BuildContext context) {
+    const rule = TextStyle(fontSize: 12, color: AppColors.textMuted, height: 1.5);
+    final form = AutofillGroup(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        const EyebrowLabel('Change password'),
+        const SizedBox(height: 8),
+        const FieldLabel('Current password'),
+        TextField(controller: _current, obscureText: true, autofillHints: const [AutofillHints.password]),
+        const SizedBox(height: 12),
+        const FieldLabel('New password'),
+        TextField(controller: _next, obscureText: true, autofillHints: const [AutofillHints.newPassword]),
+        const SizedBox(height: 6),
+        const Text('• At least $minPasswordLength characters\n• Different from the current one', style: rule),
+        const SizedBox(height: 12),
+        const FieldLabel('Confirm new password'),
+        TextField(controller: _confirm, obscureText: true, autofillHints: const [AutofillHints.newPassword]),
+        const SizedBox(height: 8),
+        const Text('Other phones and browsers signed in to this account will be signed out.', style: rule),
+        const SizedBox(height: 14),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        OutlinedButton(
+          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          onPressed: _busy ? null : _save,
+          child: _busy
+              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+              : const Text('Update password'),
+        ),
+      ]),
+    );
+    if (widget.embedded) return AppCard(child: form);
     return Scaffold(
-      appBar: AppBar(title: const Text('Change password')),
-      body: AutofillGroup(
-        child: ListView(padding: const EdgeInsets.all(16), children: [
-          TextField(
-            controller: _current,
-            obscureText: true,
-            autofillHints: const [AutofillHints.password],
-            decoration: const InputDecoration(labelText: 'Current password'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _next,
-            obscureText: true,
-            autofillHints: const [AutofillHints.newPassword],
-            decoration: const InputDecoration(labelText: 'New password', helperText: 'At least $minPasswordLength characters'),
-          ),
-          const SizedBox(height: 12),
-          TextField(
-            controller: _confirm,
-            obscureText: true,
-            autofillHints: const [AutofillHints.newPassword],
-            decoration: const InputDecoration(labelText: 'Repeat new password'),
-          ),
-          const SizedBox(height: 8),
-          const Text('Other phones and browsers signed in to this account will be signed out.'),
-          const SizedBox(height: 16),
-          if (_error != null)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 12),
-              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-            ),
-          FilledButton(
-            onPressed: _busy ? null : _save,
-            child: _busy
-                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Text('Change password'),
-          ),
-        ]),
-      ),
+      appBar: SubPageAppBar(),
+      body: ListView(padding: const EdgeInsets.all(16), children: [AppCard(child: form)]),
     );
   }
 }

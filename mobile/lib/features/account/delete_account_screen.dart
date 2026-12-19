@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
 import '../auth/session_provider.dart';
+import '../../shared/chrome.dart';
 
 /// The word a person must type to confirm. Compared ignoring case and surrounding spaces.
 const deleteConfirmWord = 'DELETE';
@@ -50,7 +51,7 @@ class _DeleteAccountScreenState extends ConsumerState<DeleteAccountScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Delete account')),
+      appBar: SubPageAppBar(title: const Text('Delete account')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('What happens', style: TextStyle(fontWeight: FontWeight.w700)),
         const SizedBox(height: 8),

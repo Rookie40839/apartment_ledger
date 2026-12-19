@@ -1,9 +1,12 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/api_error.dart';
 import 'account_status_screen.dart';
+import '../../core/theme.dart';
+import '../../shared/motion.dart';
 import '../../shared/page_header.dart';
 import '../../shared/segmented_tabs.dart';
 import 'auth_widgets.dart';
@@ -26,33 +29,46 @@ class _LoginScreenState extends State<LoginScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.all(20),
+      body: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const AuthHeader(subtitle: 'Society accounts, dues and community, in one ledger.'),
+          Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 440),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                const AuthHeader(subtitle: 'Society accounts, dues and community, in one ledger.'),
-                const SizedBox(height: 18),
-                SegmentedTabs<_Mode>(
-                  segments: const [(_Mode.login, 'Log in'), (_Mode.register, 'Register')],
-                  selected: _mode,
-                  onChanged: (m) => setState(() => _mode = m),
-                ),
-                const SizedBox(height: 18),
-                if (_mode == _Mode.login) const _LoginPanel() else const _RegisterPanel(),
-              ]),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  SegmentedTabs<_Mode>(
+                    segments: const [(_Mode.login, 'Log in'), (_Mode.register, 'Register')],
+                    selected: _mode,
+                    onChanged: (m) => setState(() => _mode = m),
+                  ),
+                  const SizedBox(height: 18),
+                  AnimatedSwitcher(
+                    duration: Motion.enabled(context) ? const Duration(milliseconds: 240) : Duration.zero,
+                    child: _mode == _Mode.login
+                        ? const _LoginPanel(key: ValueKey('login'))
+                        : const _RegisterPanel(key: ValueKey('register')),
+                  ),
+                ]),
+              ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }
 }
 
-class _LoginPanel extends StatelessWidget {
-  const _LoginPanel();
+class _LoginPanel extends StatefulWidget {
+  const _LoginPanel({super.key});
+
+  @override
+  State<_LoginPanel> createState() => _LoginPanelState();
+}
+
+class _LoginPanelState extends State<_LoginPanel> {
+  bool _code = false;
 
   @override
   Widget build(BuildContext context) {
@@ -61,26 +77,35 @@ class _LoginPanel extends StatelessWidget {
         title: 'Welcome back',
         subtitle: "Log in to see your flat's dues, ledger and society updates.",
       ),
-      DefaultTabController(
-        length: 2,
-        child: Card(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-            child: Column(children: const [
-              TabBar(tabs: [Tab(text: 'Password'), Tab(text: 'Email code')]),
-              SizedBox(height: 16),
-              // Both tabs keep their own state; a fixed height avoids a TabBarView in a scroll view.
-              SizedBox(height: 300, child: TabBarView(children: [_PasswordTab(), _CodeTab()])),
-            ]),
-          ),
+      AppCard(
+        child: AnimatedSize(
+          duration: const Duration(milliseconds: 220),
+          alignment: Alignment.topCenter,
+          child: _code ? const _CodeTab() : const _PasswordTab(),
         ),
+      ),
+      const SizedBox(height: 16),
+      const Row(children: [
+        Expanded(child: Divider()),
+        Padding(
+          padding: EdgeInsets.symmetric(horizontal: 12),
+          child: Text('OR', style: TextStyle(fontSize: 11, letterSpacing: 1, color: AppColors.textMuted)),
+        ),
+        Expanded(child: Divider()),
+      ]),
+      const SizedBox(height: 16),
+      OutlinedButton.icon(
+        style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50), backgroundColor: Colors.white),
+        onPressed: () => setState(() => _code = !_code),
+        icon: Icon(_code ? LucideIcons.keyRound : LucideIcons.smartphone, size: 18),
+        label: Text(_code ? 'Use your password instead' : 'Email OTP instead'),
       ),
     ]);
   }
 }
 
 class _RegisterPanel extends StatelessWidget {
-  const _RegisterPanel();
+  const _RegisterPanel({super.key});
 
   @override
   Widget build(BuildContext context) {
@@ -121,6 +146,7 @@ class _PasswordTab extends ConsumerStatefulWidget {
 class _PasswordTabState extends ConsumerState<_PasswordTab> {
   final _email = TextEditingController();
   final _password = TextEditingController();
+  bool _hidden = true;
   bool _busy = false;
   String? _error;
 
@@ -157,29 +183,41 @@ class _PasswordTabState extends ConsumerState<_PasswordTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const FieldLabel('Email'),
       TextField(
         controller: _email,
         keyboardType: TextInputType.emailAddress,
         autofillHints: const [AutofillHints.email],
-        decoration: const InputDecoration(labelText: 'Email'),
+        decoration: const InputDecoration(hintText: 'priya.rao@example.com'),
       ),
       const SizedBox(height: 12),
+      const FieldLabel('Password'),
       TextField(
         controller: _password,
-        obscureText: true,
+        obscureText: _hidden,
         autofillHints: const [AutofillHints.password],
-        decoration: const InputDecoration(labelText: 'Password'),
+        decoration: InputDecoration(
+          hintText: 'Your password',
+          suffixIcon: IconButton(
+            tooltip: _hidden ? 'Show password' : 'Hide password',
+            icon: Icon(_hidden ? LucideIcons.eye : LucideIcons.eyeOff, size: 18),
+            onPressed: () => setState(() => _hidden = !_hidden),
+          ),
+        ),
         onSubmitted: (_) => _submit(),
       ),
       Align(
         alignment: Alignment.centerRight,
-        child: TextButton(onPressed: () => context.go('/forgot'), child: const Text('Forgot password?')),
+        child: TextButton(
+          onPressed: () => context.go('/forgot'),
+          child: const Text('Forgot password?', style: TextStyle(fontWeight: FontWeight.w700)),
+        ),
       ),
       ErrorText(_error),
-      SizedBox(
-        width: double.infinity,
+      PressScale(
         child: FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           onPressed: _busy ? null : _submit,
           child: _busy ? const _Spinner() : const Text('Log in'),
         ),
@@ -241,12 +279,13 @@ class _CodeTabState extends ConsumerState<_CodeTab> {
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
+    return Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const FieldLabel('Email'),
       TextField(
         controller: _email,
         enabled: !_sent,
         keyboardType: TextInputType.emailAddress,
-        decoration: const InputDecoration(labelText: 'Email'),
+        decoration: const InputDecoration(hintText: 'priya.rao@example.com'),
       ),
       if (_sent) ...[
         const SizedBox(height: 12),
@@ -265,6 +304,7 @@ class _CodeTabState extends ConsumerState<_CodeTab> {
       SizedBox(
         width: double.infinity,
         child: FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           onPressed: _busy ? null : (_sent ? _verify : _send),
           child: _busy ? const _Spinner() : Text(_sent ? 'Log in' : 'Send code'),
         ),

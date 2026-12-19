@@ -58,7 +58,7 @@ void main() {
 
   test('font families and the eyebrow style match, and the fonts are bundled', () {
     final f = tokens['font'] as Map<String, dynamic>;
-    expect(AppFonts.sans, (f['sans'] as Map)['family']);
+    expect(AppFonts.sans, (f['sans'] as Map)['flutterFamily']);
     expect(AppFonts.mono, (f['mono'] as Map)['flutterFamily']);
     final eyebrow = (tokens['type'] as Map)['eyebrow'] as Map<String, dynamic>;
     expect(kMonoLabel.fontFamily, AppFonts.mono);
@@ -73,8 +73,8 @@ void main() {
     for (final file in Directory('assets/fonts').listSync().whereType<File>().where((x) => x.path.endsWith('.ttf'))) {
       expect(pubspec, contains('assets/fonts/${file.uri.pathSegments.last}'), reason: 'unlisted font ${file.path}');
     }
-    expect(File('assets/fonts/Inter-OFL.txt').existsSync(), isTrue);
-    expect(File('assets/fonts/JetBrainsMono-OFL.txt').existsSync(), isTrue);
+    expect(File('assets/fonts/DMSans-OFL.txt').existsSync(), isTrue);
+    expect(File('assets/fonts/DMMono-OFL.txt').existsSync(), isTrue);
   });
 
   test('component text styles carry the brand font (a style that replaces the default loses it)', () {

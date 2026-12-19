@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
@@ -9,7 +10,7 @@ import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_repository.dart';
-import '../../resident/dues/dues_screen.dart' show billSubtitle, dateTimeLabel, DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
+import '../../resident/dues/dues_screen.dart' show dateTimeLabel, shortMonthLabel, DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
 import '../../resident/dues/utr_payment.dart' show maxPaymentNote;
 import '../admin_dashboard_repository.dart';
 import 'billing_repository.dart';
@@ -17,7 +18,12 @@ import 'generate_bills_screen.dart';
 import 'payment_review.dart';
 import 'record_payment_screen.dart';
 import '../../../shared/amount_text.dart';
-import '../../../shared/dark_pill_fab.dart';
+import '../../../core/theme.dart';
+import '../../../shared/ad_strip.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/page_header.dart';
+import '../../../shared/segmented_tabs.dart';
+import '../../../shared/stat_tile.dart';
 import '../../../shared/filter_chips.dart';
 
 void _refreshAll(WidgetRef ref) {
@@ -29,40 +35,58 @@ void _refreshAll(WidgetRef ref) {
   ref.invalidate(adminDashboardProvider); // its counts of payments to confirm and review
 }
 
-class BillingScreen extends ConsumerWidget {
+class BillingScreen extends ConsumerStatefulWidget {
   const BillingScreen({super.key, this.showPayments = false});
 
   /// Start on the Payments tab.
   final bool showPayments;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<BillingScreen> createState() => _BillingScreenState();
+}
+
+class _BillingScreenState extends ConsumerState<BillingScreen> {
+  late bool _payments = widget.showPayments;
+
+  @override
+  void didUpdateWidget(BillingScreen old) {
+    super.didUpdateWidget(old);
+    // A link to the other tab also works once this screen is open.
+    if (old.showPayments != widget.showPayments) _payments = widget.showPayments;
+  }
+
+  @override
+  Widget build(BuildContext context) {
     final canWrite = ref.watch(sessionProvider).valueOrNull?.role.canWrite ?? false;
-    return DefaultTabController(
-      key: ValueKey(showPayments), // a link to the other tab also works once this screen is open
-      length: 2,
-      initialIndex: showPayments ? 1 : 0,
-      child: Scaffold(
-        // DS4 (ADM-04): the shell's top bar carries the title; this bar holds only the tabs.
-        appBar: AppBar(
-          toolbarHeight: 0,
-          bottom: const TabBar(tabs: [Tab(text: 'Bills'), Tab(text: 'Payments')]),
-        ),
-        floatingActionButton: canWrite
-            ? DarkPillFab(
-                onPressed: () => Navigator.of(context).push(
-                  MaterialPageRoute<void>(builder: (_) => const GenerateBillsScreen()),
-                ),
-                label: 'Generate bills',
-              )
-            : null,
-        body: TabBarView(children: [_BillsTab(canWrite: canWrite), _PaymentsTab(canWrite: canWrite)]),
+    final waiting = ref.watch(submittedPaymentsProvider).valueOrNull?.length ?? 0;
+    final header = <Widget>[
+      const PageHeader(
+        eyebrow: 'Billing · Admin',
+        title: 'Bill management',
+        barTitle: 'Bill management',
+        subtitle: 'Every bill for the society. Void, record, or add charges.',
+      ),
+      const AdStrip(placement: AdPlacement.top, screen: 'BILLING'),
+      const SizedBox(height: 12),
+      SegmentedTabs<bool>(
+        segments: [(false, 'Bills'), (true, waiting > 0 ? 'Payments ($waiting)' : 'Payments')],
+        selected: _payments,
+        onChanged: (v) => setState(() => _payments = v),
+      ),
+      const SizedBox(height: 12),
+    ];
+    return Scaffold(
+      body: AnimatedSwitcher(
+        duration: Motion.enabled(context) ? const Duration(milliseconds: 220) : Duration.zero,
+        child: _payments
+            ? _PaymentsTab(key: const ValueKey('payments'), canWrite: canWrite, header: header)
+            : _BillsTab(key: const ValueKey('bills'), canWrite: canWrite, header: header),
       ),
     );
   }
 }
 
-const _filters = [('ALL', 'All'), ('DUE', 'Due'), ('OVERDUE', 'Overdue'), ('PAID', 'Paid'), ('VOID', 'Void')];
+const _filters = [('ALL', 'All'), ('PAID', 'Paid'), ('DUE', 'Pending'), ('OVERDUE', 'Overdue'), ('VOID', 'Void')];
 
 /// DS4 (ADM-04): Due is every unpaid bill; Overdue is the unpaid ones past their due date
 /// (or marked OVERDUE), the same rule as the resident's dues.
@@ -75,61 +99,156 @@ bool adminBillMatches(Bill b, String filter, DateTime today) => switch (filter) 
     };
 
 class _BillsTab extends ConsumerStatefulWidget {
-  const _BillsTab({required this.canWrite});
+  const _BillsTab({super.key, required this.canWrite, required this.header});
   final bool canWrite;
+  final List<Widget> header;
   @override
   ConsumerState<_BillsTab> createState() => _BillsTabState();
 }
 
 class _BillsTabState extends ConsumerState<_BillsTab> {
-  String _filter = 'DUE';
+  String _filter = 'ALL';
   String _search = '';
+  String? _month; // yyyy-MM-01, or null for every month
+
+  bool _isVoid(Bill b) => b.status == 'VOID' || b.status == 'CANCELLED';
 
   @override
   Widget build(BuildContext context) {
-    return Column(children: [
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-        child: TextField(
-          decoration: const InputDecoration(prefixIcon: Icon(Icons.search), hintText: 'Search by flat'),
-          onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
-        ),
-      ),
-      Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-        child: FilterChips<String>(
-          options: _filters,
-          selected: _filter,
-          onSelected: (v) => setState(() => _filter = v),
-        ),
-      ),
-      Expanded(
-        child: AsyncBody<List<Bill>>(
-          value: ref.watch(adminBillsProvider),
-          onRetry: () => ref.invalidate(adminBillsProvider),
-          data: (all) {
-            final list = [
-              for (final b in all)
-                if (adminBillMatches(b, _filter, DateTime.now()) && (_search.isEmpty || (b.aptCode ?? '').toLowerCase().contains(_search))) b,
-            ];
-            return RefreshIndicator(
-              onRefresh: () async {
-                ref.invalidate(adminBillsProvider);
-                await ref.read(adminBillsProvider.future);
-              },
-              child: list.isEmpty
-                  ? ListView(children: const [SizedBox(height: 100), Center(child: Text('No bills match.'))])
-                  : ListView.builder(
-                      physics: const AlwaysScrollableScrollPhysics(),
-                      padding: const EdgeInsets.fromLTRB(16, 0, 16, 88),
-                      itemCount: list.length,
-                      itemBuilder: (_, i) => _BillTile(bill: list[i], canWrite: widget.canWrite),
-                    ),
+    return AsyncBody<List<Bill>>(
+      value: ref.watch(adminBillsProvider),
+      onRetry: () => ref.invalidate(adminBillsProvider),
+      data: (all) {
+        final today = DateTime.now();
+        final months = {for (final b in all) b.billingMonth}.toList()..sort((a, b) => b.compareTo(a));
+        final inMonth = [for (final b in all) if (_month == null || b.billingMonth == _month) b];
+        final live = [for (final b in inMonth) if (!_isVoid(b)) b];
+        final billed = live.fold<int>(0, (t, b) => t + b.totalPaise);
+        final collected = live.fold<int>(0, (t, b) => t + b.amountPaidPaise);
+        final pending = live.where((b) => b.isPayable).fold<int>(0, (t, b) => t + b.outstandingPaise);
+        final overdue = live
+            .where((b) => duesFilterMatches(b, DuesFilter.overdue, today))
+            .fold<int>(0, (t, b) => t + b.outstandingPaise);
+        final list = [
+          for (final b in inMonth)
+            if (adminBillMatches(b, _filter, today) &&
+                (_search.isEmpty || (b.aptCode ?? '').toLowerCase().contains(_search)))
+              b,
+        ];
+        Widget tile(String label, int paise, [Color? color]) => StatTile(
+              label: label,
+              value: AmountText(paise, fontSize: 22, color: color, compact: true, currencyScale: 0.85),
             );
+        Widget pair(Widget a, Widget b) => Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: IntrinsicHeight(
+                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                  Expanded(child: a),
+                  const SizedBox(width: 10),
+                  Expanded(child: b),
+                ]),
+              ),
+            );
+        return RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(adminBillsProvider);
+            await ref.read(adminBillsProvider.future);
           },
-        ),
-      ),
-    ]);
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+            children: staggered([
+              ...widget.header,
+              pair(tile('Total billed', billed), tile('Collected', collected, AppColors.action)),
+              pair(tile('Pending', pending, const Color(0xFFB0700E)), tile('Overdue', overdue, AppColors.danger)),
+              Row(children: [
+                Expanded(
+                  child: TextField(
+                    decoration: const InputDecoration(
+                        prefixIcon: Icon(LucideIcons.search, size: 18), hintText: 'Search apt code'),
+                    onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                SizedBox(
+                  width: 130,
+                  child: DropdownButtonFormField<String?>(
+                    initialValue: _month,
+                    isExpanded: true,
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('All months')),
+                      for (final m in months) DropdownMenuItem(value: m, child: Text(shortMonthLabel(m))),
+                    ],
+                    onChanged: (v) => setState(() => _month = v),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 12),
+              FilterChips<String>(
+                options: _filters,
+                selected: _filter,
+                onSelected: (v) => setState(() => _filter = v),
+              ),
+              const SizedBox(height: 12),
+              if (list.isEmpty)
+                const AppCard(child: Text('No bills match.', style: TextStyle(color: AppColors.textMuted)))
+              else
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const _BillHeaderRow(),
+                      for (final b in list) _BillTile(bill: b, canWrite: widget.canWrite),
+                    ]),
+                  ),
+                ),
+              const SizedBox(height: 14),
+              if (widget.canWrite)
+                PressScale(
+                  child: FilledButton.icon(
+                    style: FilledButton.styleFrom(
+                        backgroundColor: AppColors.ink, minimumSize: const Size.fromHeight(50)),
+                    onPressed: () => Navigator.of(context)
+                        .push(MaterialPageRoute<void>(builder: (_) => const GenerateBillsScreen())),
+                    icon: const Icon(LucideIcons.plus, size: 18),
+                    label: const Text('Generate bills'),
+                  ),
+                ),
+              const SizedBox(height: 10),
+              const Text('Apartment code is the primary key for every billing action. Tap a bill for its actions.',
+                  style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              const SizedBox(height: 12),
+              const AdStrip(placement: AdPlacement.bottom, screen: 'BILLING'),
+            ]),
+          ),
+        );
+      },
+    );
+  }
+}
+
+const _colWidths = [104.0, 84.0, 92.0, 92.0, 96.0];
+
+class _BillHeaderRow extends StatelessWidget {
+  const _BillHeaderRow();
+
+  @override
+  Widget build(BuildContext context) {
+    const labels = ['APT CODE', 'PERIOD', 'TOTAL', 'OUTSTANDING', 'STATUS'];
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+      decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: AppColors.border))),
+      child: Row(children: [
+        for (var i = 0; i < labels.length; i++)
+          SizedBox(
+            width: _colWidths[i],
+            child: Text(labels[i],
+                style: const TextStyle(
+                    fontFamily: AppFonts.mono, fontSize: 10.5, letterSpacing: 0.6, color: AppColors.textMuted)),
+          ),
+      ]),
+    );
   }
 }
 
@@ -140,20 +259,31 @@ class _BillTile extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
-      child: ListTile(
-        title: Text('${bill.aptCode ?? 'Flat'} · ${monthLabel(bill.billingMonth)}'),
-        subtitle: Text(billSubtitle(bill)),
-        trailing: Column(
-          mainAxisAlignment: MainAxisAlignment.center,
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            AmountText(bill.isPaid ? bill.totalPaise : bill.outstandingPaise, fontSize: 15, fontWeight: FontWeight.w600),
-            const SizedBox(height: 4),
-            StatusChip(bill.status),
-          ],
+    final isVoid = bill.status == 'VOID' || bill.status == 'CANCELLED';
+    final style = TextStyle(
+      fontSize: 13,
+      color: isVoid ? AppColors.textMuted : AppColors.text,
+      decoration: isVoid ? TextDecoration.lineThrough : null,
+    );
+    Widget cell(int i, Widget child) => SizedBox(width: _colWidths[i], child: Align(alignment: Alignment.centerLeft, child: child));
+    return InkWell(
+      onTap: () => _actions(context, ref),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: isVoid ? const Color(0xFFF6F8F7) : null,
+          border: const Border(bottom: BorderSide(color: Color(0xFFEDF1EE))),
         ),
-        onTap: () => _actions(context, ref),
+        child: Semantics(
+          label: '${bill.aptCode ?? 'Flat'} · ${monthLabel(bill.billingMonth)}',
+          child: Row(children: [
+            cell(0, AptCodeTag(bill.aptCode ?? '-', struck: isVoid)),
+            cell(1, Text(shortMonthLabel(bill.billingMonth), style: style)),
+            cell(2, DefaultTextStyle.merge(style: style, child: AmountText(bill.totalPaise, fontSize: 13, fontWeight: FontWeight.w500, animate: false))),
+            cell(3, DefaultTextStyle.merge(style: style, child: AmountText(bill.isPaid ? 0 : bill.outstandingPaise, fontSize: 13, fontWeight: FontWeight.w600, animate: false))),
+            cell(4, StatusChip(bill.status)),
+          ]),
+        ),
       ),
     );
   }
@@ -281,8 +411,9 @@ class _WrittenOff extends ConsumerWidget {
 }
 
 class _PaymentsTab extends ConsumerWidget {
-  const _PaymentsTab({required this.canWrite});
+  const _PaymentsTab({super.key, required this.canWrite, required this.header});
   final bool canWrite;
+  final List<Widget> header;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -304,8 +435,9 @@ class _PaymentsTab extends ConsumerWidget {
           },
           child: ListView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.all(16),
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
             children: [
+              ...header,
               // Said out loud: these rows are left out of the list below, so a failure must not hide them.
               if (submittedValue.hasError)
                 Card(

@@ -58,7 +58,7 @@ void main() {
   testWidgets('tick two of three bills, pay the total, and send one UTR', (tester) async {
     final repo = _Repo([_bill('b0', 0), _bill('b1', 1), _bill('b2', 2)]);
     await _open(tester, repo);
-    await tester.tap(find.text('Pay several bills'));
+    await tester.tap(find.text('Pay all due')); // several bills are due, so this opens the picker
     await tester.pumpAndSettle();
     expect(find.text('I have paid: enter UTR'), findsNothing); // nothing ticked yet
 

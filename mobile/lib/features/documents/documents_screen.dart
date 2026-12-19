@@ -1,5 +1,6 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -11,8 +12,9 @@ import '../community/community_screen.dart' show dayLabel, promptFields, runWith
 import 'documents_repository.dart';
 import '../../shared/ad_strip.dart';
 import '../../shared/dark_pill_fab.dart';
-import '../../shared/eyebrow_label.dart';
 import '../../shared/page_header.dart';
+import '../../shared/filter_chips.dart';
+import '../../shared/motion.dart';
 
 const _maxBytes = 5 * 1024 * 1024;
 
@@ -26,11 +28,10 @@ class DocumentsScreen extends ConsumerWidget {
     final docs = ref.watch(documentsProvider);
     final cats = ref.watch(documentCategoriesProvider);
     return Scaffold(
-      appBar: AppBar(title: const Text('Documents')),
       floatingActionButton: admin
           ? DarkPillFab(
               onPressed: () => _upload(context, ref, cats.valueOrNull ?? const []),
-              icon: Icons.upload_file,
+              icon: LucideIcons.upload,
               label: 'Upload',
             )
           : null,
@@ -113,61 +114,128 @@ class DocumentsScreen extends ConsumerWidget {
   }
 }
 
-class _Grouped extends StatelessWidget {
+/// DS3 (RES-07): title, ad, search, category chips, pinned documents, then all of them.
+class _Grouped extends StatefulWidget {
   const _Grouped({required this.docs, required this.categories, required this.admin});
   final List<SocietyDocument> docs;
   final List<DocumentCategory> categories;
   final bool admin;
 
   @override
+  State<_Grouped> createState() => _GroupedState();
+}
+
+class _GroupedState extends State<_Grouped> {
+  String _query = '';
+  String? _category; // null: all
+
+  @override
   Widget build(BuildContext context) {
-    final names = {for (final c in categories) c.id: c.name};
-    final groups = <String, List<SocietyDocument>>{};
-    for (final d in docs) {
-      groups.putIfAbsent(names[d.categoryId] ?? 'Other', () => []).add(d);
-    }
-    for (final g in groups.values) {
-      g.sort((a, b) => (b.pinned ? 1 : 0).compareTo(a.pinned ? 1 : 0)); // pinned first, stable otherwise
-    }
-    final keys = groups.keys.toList()..sort();
+    final names = {for (final c in widget.categories) c.id: c.name};
+    final q = _query.trim().toLowerCase();
+    final shown = [
+      for (final d in widget.docs)
+        if ((_category == null || d.categoryId == _category) &&
+            (q.isEmpty || d.title.toLowerCase().contains(q) || (d.description ?? '').toLowerCase().contains(q)))
+          d
+    ];
+    final pinned = [for (final d in shown) if (d.pinned) d];
     return ListView(
       physics: const AlwaysScrollableScrollPhysics(),
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-      children: [
-        // DS3 (RES-07): Canva title, ad, then documents under eyebrow category labels.
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 96),
+      children: staggered([
+        const PageHeader(
+            eyebrow: 'Documents', title: 'Documents', subtitle: 'Bylaws, minutes, certificates and agreements.'),
         const AdStrip(placement: AdPlacement.top, screen: 'DOCUMENTS'),
-        const SizedBox(height: 6),
-        const PageHeader(title: 'Society documents', subtitle: 'Bylaws, minutes, circulars and forms from your committee.'),
-        if (docs.isEmpty)
-          const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: Text('No documents yet.'))),
-        for (final k in keys) ...[
-          Padding(
-            padding: const EdgeInsets.only(top: 12, bottom: 8),
-            child: EyebrowLabel(k),
+        const SizedBox(height: 10),
+        TextField(
+          onChanged: (v) => setState(() => _query = v),
+          decoration: const InputDecoration(
+            hintText: 'Search title or description',
+            prefixIcon: Icon(LucideIcons.search, size: 18),
           ),
-          for (final d in groups[k]!) _DocTile(doc: d, admin: admin),
+        ),
+        const SizedBox(height: 12),
+        FilterChips<String?>(
+          options: [(null, 'All'), for (final c in widget.categories) (c.id, c.name)],
+          selected: _category,
+          onSelected: (v) => setState(() => _category = v),
+        ),
+        const SizedBox(height: 16),
+        if (widget.docs.isEmpty)
+          const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: Text('No documents yet.')))
+        else if (shown.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(top: 40),
+            child: Center(child: Text('No documents match.', style: TextStyle(color: AppColors.textMuted))),
+          ),
+        if (pinned.isNotEmpty) ...[
+          const Row(children: [
+            Icon(LucideIcons.star, size: 16, color: AppColors.text),
+            SizedBox(width: 6),
+            Text('Pinned', style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+          ]),
+          const SizedBox(height: 10),
+          _DocGroup(docs: pinned, names: names, admin: widget.admin),
+          const SizedBox(height: 18),
         ],
-      ],
+        if (shown.isNotEmpty) ...[
+          SectionHeader('All documents', trailing: '${shown.length} ${shown.length == 1 ? 'file' : 'files'}'),
+          _DocGroup(docs: shown, names: names, admin: widget.admin),
+        ],
+        const SizedBox(height: 12),
+        const AdStrip(placement: AdPlacement.bottom, screen: 'DOCUMENTS'),
+      ]),
     );
   }
 }
 
-class _DocTile extends ConsumerWidget {
-  const _DocTile({required this.doc, required this.admin});
-  final SocietyDocument doc;
+/// Documents in one white card, separated by lines.
+class _DocGroup extends StatelessWidget {
+  const _DocGroup({required this.docs, required this.names, required this.admin});
+  final List<SocietyDocument> docs;
+  final Map<String, String> names;
   final bool admin;
 
   @override
+  Widget build(BuildContext context) => DecoratedBox(
+        decoration: cardDecoration(),
+        child: Column(children: [
+          for (final (i, d) in docs.indexed) ...[
+            if (i > 0) const Divider(indent: 14, endIndent: 14),
+            _DocTile(doc: d, admin: admin, category: names[d.categoryId]),
+          ],
+        ]),
+      );
+}
+
+class _DocTile extends ConsumerWidget {
+  const _DocTile({required this.doc, required this.admin, this.category});
+  final SocietyDocument doc;
+  final bool admin;
+  final String? category;
+
+  @override
   Widget build(BuildContext context, WidgetRef ref) {
-    return Card(
+    return Material(
+      color: Colors.transparent,
       child: ListTile(
-        leading: Icon(doc.pinned ? Icons.push_pin : Icons.description_outlined, color: AppColors.primary),
-        title: Text(doc.title),
-        subtitle: Text([
-          if (doc.archived) 'Archived',
-          if (doc.description != null && doc.description!.isNotEmpty) doc.description!,
-          dayLabel(doc.uploadedAt),
-        ].join(' · ')),
+        contentPadding: const EdgeInsets.symmetric(horizontal: 14, vertical: 4),
+        leading: Container(
+          width: 38,
+          height: 38,
+          decoration: BoxDecoration(color: AppColors.dangerSoft, borderRadius: BorderRadius.circular(10)),
+          child: const Icon(LucideIcons.fileText, size: 18, color: AppColors.danger),
+        ),
+        title: Text(doc.title, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 14)),
+        subtitle: Text(
+          [
+            if (doc.archived) 'Archived',
+            if (category != null) category!,
+            dayLabel(doc.uploadedAt),
+          ].join(' · '),
+          style: const TextStyle(fontSize: 12, color: AppColors.textMuted),
+        ),
         onTap: () => _open(context, ref),
         trailing: admin
             ? PopupMenuButton<String>(
@@ -178,7 +246,11 @@ class _DocTile extends ConsumerWidget {
                   const PopupMenuItem(value: 'delete', child: Text('Delete')),
                 ],
               )
-            : null,
+            : IconButton(
+                tooltip: 'Open',
+                icon: const Icon(LucideIcons.download, size: 18, color: AppColors.text),
+                onPressed: () => _open(context, ref),
+              ),
       ),
     );
   }

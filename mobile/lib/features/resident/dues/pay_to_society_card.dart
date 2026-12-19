@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -7,6 +8,8 @@ import '../../../core/money.dart';
 import '../../../core/theme.dart';
 import '../../../shared/eyebrow_label.dart';
 import 'dues_repository.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/page_header.dart';
 
 /// Opens a upi:// link. False when no app on the phone handles it.
 final upiLauncherProvider = Provider<Future<bool> Function(Uri)>((_) => (uri) async {
@@ -74,7 +77,13 @@ class PayToSocietyCard extends ConsumerWidget {
         ),
         const SizedBox(height: 8),
       ],
-      FilledButton(onPressed: onSubmit, child: const Text('I have paid: enter UTR')),
+      PressScale(
+        child: FilledButton.icon(
+          onPressed: onSubmit,
+          icon: const Icon(LucideIcons.shieldCheck, size: 18),
+          label: const Text('I have paid: enter UTR'),
+        ),
+      ),
     ]);
   }
 
@@ -92,15 +101,20 @@ class _Frame extends StatelessWidget {
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) => Card(
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-            const EyebrowLabel('Pay to society'),
-            const SizedBox(height: 8),
-            ...children,
+  Widget build(BuildContext context) => AppCard(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          Row(children: [
+            const Expanded(child: EyebrowLabel('Payment method')),
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+              decoration: BoxDecoration(color: AppColors.actionSoft, borderRadius: BorderRadius.circular(AppRadii.pill)),
+              child: const Text('UPI or bank transfer',
+                  style: TextStyle(fontSize: 11, fontWeight: FontWeight.w600, color: AppColors.forest)),
+            ),
           ]),
-        ),
+          const SizedBox(height: 10),
+          ...children,
+        ]),
       );
 }
 
@@ -115,17 +129,18 @@ class _Detail extends StatelessWidget {
     final v = value;
     if (v == null || v.isEmpty) return const SizedBox.shrink();
     return Row(children: [
-      SizedBox(width: 120, child: Text(label, style: const TextStyle(color: AppColors.textMuted))),
+      SizedBox(width: 118, child: Text(label, style: const TextStyle(color: AppColors.textMuted, fontSize: 13.5))),
       Expanded(
         child: Padding(
           padding: const EdgeInsets.symmetric(vertical: 8),
-          child: SelectableText(v, style: const TextStyle(fontWeight: FontWeight.w600)),
+          child: SelectableText(v,
+              textAlign: TextAlign.right, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
         ),
       ),
       if (copy)
         IconButton(
           tooltip: 'Copy $label',
-          icon: const Icon(Icons.copy_outlined, size: 18),
+          icon: const Icon(LucideIcons.copy, size: 16),
           onPressed: () async {
             final messenger = ScaffoldMessenger.of(context);
             await Clipboard.setData(ClipboardData(text: v));

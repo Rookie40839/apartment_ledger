@@ -54,9 +54,9 @@ Future<(_Session, GoRouter)> _open(WidgetTester tester, Profile p, {String home 
 void main() {
   testWidgets('shows who is signed in, with flat and apt code for a resident', (tester) async {
     await _open(tester, _resident);
-    expect(find.text('Asha Rao'), findsOneWidget);
-    expect(find.text('Green Valley'), findsOneWidget);
-    for (final v in ['Resident', 'asha@x.com', '9876543210', 'A-101', 'GV-001']) {
+    expect(find.text('Asha Rao'), findsNWidgets(2), reason: 'the identity card and the Full name field');
+    expect(find.text('Resident · Green Valley'), findsOneWidget);
+    for (final v in ['asha@x.com', '9876543210', 'A-101', 'GV-001']) {
       expect(find.text(v), findsOneWidget, reason: v);
     }
     expect(find.text('AR'), findsOneWidget, reason: 'initials in the avatar');
@@ -65,25 +65,23 @@ void main() {
   testWidgets('staff see their role and no flat rows', (tester) async {
     await _open(tester, const Profile(role: 'SUPER_ADMIN', fullName: 'Ravi', email: 'r@x.com'), home: '/admin');
     expect(find.text('Super admin'), findsOneWidget);
+    expect(find.text('Mobile'), findsNothing);
     expect(find.text('Apt code'), findsNothing);
     expect(find.text('Flat'), findsNothing);
   });
 
-  testWidgets('Change password and Delete account open their screens under the same home', (tester) async {
+  testWidgets('Change password sits on the page; Delete account opens its screen under the same home', (tester) async {
     await _open(tester, _resident);
-    await tester.tap(find.text('Change password'));
-    await tester.pumpAndSettle();
-    expect(find.text('CHANGE PASSWORD SCREEN'), findsOneWidget);
+    expect(find.widgetWithText(OutlinedButton, 'Update password'), findsOneWidget);
 
-    await _open(tester, _resident);
     await tester.tap(find.text('Delete account'));
     await tester.pumpAndSettle();
     expect(find.text('DELETE ACCOUNT SCREEN'), findsOneWidget);
   });
 
-  testWidgets('Sign out signs out', (tester) async {
+  testWidgets('Log out signs out', (tester) async {
     final (session, _) = await _open(tester, _resident);
-    await tester.tap(find.text('Sign out'));
+    await tester.tap(find.text('Log out'));
     await tester.pumpAndSettle();
     expect(session.logouts, 1);
   });

@@ -2,6 +2,7 @@ import 'dart:typed_data';
 
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
@@ -10,11 +11,14 @@ import '../../../core/money.dart';
 import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
-import '../../resident/dues/dues_screen.dart' show dateLabel;
+import '../../resident/dues/ledger_screen.dart' show shortDayLabel;
 import 'accounting_repository.dart';
 import 'expense_forms.dart';
 import '../../../core/theme.dart';
-import '../../../shared/dark_pill_fab.dart';
+import '../../../shared/ad_strip.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/page_header.dart';
+import '../../../shared/segmented_tabs.dart';
 import '../../../shared/amount_text.dart';
 
 /// Human text for the monthly schedule we create, e.g. "0 0 0 5 * *" -> "Monthly on day 5".
@@ -26,94 +30,136 @@ String scheduleLabel(String cron) {
   return cron;
 }
 
-class ExpensesScreen extends ConsumerWidget {
+class ExpensesScreen extends ConsumerStatefulWidget {
   const ExpensesScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<ExpensesScreen> createState() => _ExpensesScreenState();
+}
+
+class _ExpensesScreenState extends ConsumerState<ExpensesScreen> {
+  bool _recurring = false;
+
+  @override
+  Widget build(BuildContext context) {
     final canWrite = ref.watch(sessionProvider).valueOrNull?.role.canWrite ?? false;
-    return DefaultTabController(
-      length: 2,
-      child: Builder(builder: (ctx) {
-        return Scaffold(
-          appBar: AppBar(
-            title: const Text('Expenses'),
-            bottom: const TabBar(tabs: [Tab(text: 'Spent'), Tab(text: 'Recurring')]),
-          ),
-          floatingActionButton: canWrite
-              ? DarkPillFab(
-                  onPressed: () {
-                    final recurring = DefaultTabController.of(ctx).index == 1;
-                    Navigator.of(context).push(MaterialPageRoute<void>(
-                      builder: (_) => recurring ? const AddRecurringScreen() : const AddExpenseScreen(),
-                    ));
-                  },
-                  label: 'Add',
-                )
-              : null,
-          body: TabBarView(children: [_SpentTab(canWrite: canWrite), const _RecurringTab()]),
-        );
-      }),
+    final categories = ref.watch(expenseCategoriesProvider).valueOrNull ?? const <ExpenseCategory>[];
+    final over = categories.where((c) => c.overBudget).toList();
+    final header = <Widget>[
+      const PageHeader(
+        eyebrow: 'Accounts · Admin',
+        title: 'Expenses',
+        subtitle: 'Record, categorise and track society spending.',
+      ),
+      const AdStrip(placement: AdPlacement.top, screen: 'EXPENSES'),
+      const SizedBox(height: 12),
+      if (over.isNotEmpty) ...[OverBudgetBanner(over), const SizedBox(height: 12)],
+      SegmentedTabs<bool>(
+        segments: const [(false, 'Spent'), (true, 'Recurring')],
+        selected: _recurring,
+        onChanged: (v) => setState(() => _recurring = v),
+      ),
+      const SizedBox(height: 12),
+    ];
+    return Scaffold(
+      body: AnimatedSwitcher(
+        duration: Motion.enabled(context) ? const Duration(milliseconds: 220) : Duration.zero,
+        child: _recurring
+            ? _RecurringTab(key: const ValueKey('recurring'), header: header, canWrite: canWrite)
+            : _SpentTab(key: const ValueKey('spent'), canWrite: canWrite, header: header),
+      ),
     );
   }
 }
 
-class _SpentTab extends ConsumerWidget {
-  const _SpentTab({required this.canWrite});
+class _SpentTab extends ConsumerStatefulWidget {
+  const _SpentTab({super.key, required this.canWrite, required this.header});
   final bool canWrite;
+  final List<Widget> header;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_SpentTab> createState() => _SpentTabState();
+}
+
+class _SpentTabState extends ConsumerState<_SpentTab> {
+  String? _category;
+
+  @override
+  Widget build(BuildContext context) {
     final categories = ref.watch(expenseCategoriesProvider).valueOrNull ?? const <ExpenseCategory>[];
     final names = {for (final c in categories) c.id: c.name};
-    final over = categories.where((c) => c.overBudget).toList();
     return AsyncBody<List<Expense>>(
       value: ref.watch(expensesProvider),
       onRetry: () => ref.invalidate(expensesProvider),
-      data: (list) => RefreshIndicator(
-        onRefresh: () async {
-          ref.invalidate(expensesProvider);
-          await ref.read(expensesProvider.future);
-        },
-        child: list.isEmpty
-            ? ListView(children: [
-                if (over.isNotEmpty) Padding(padding: const EdgeInsets.all(16), child: OverBudgetBanner(over)),
-                const SizedBox(height: 100),
-                const Center(child: Text('No expenses recorded.')),
-              ])
-            : ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                itemCount: list.length + (over.isEmpty ? 0 : 1),
-                itemBuilder: (_, i) {
-                  if (over.isNotEmpty) {
-                    if (i == 0) return Padding(padding: const EdgeInsets.only(bottom: 12), child: OverBudgetBanner(over));
-                    i -= 1;
-                  }
-                  final e = list[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text(names[e.categoryId] ?? 'Expense'),
-                      subtitle: Text([
-                        dateLabel(e.expenseDate),
-                        if (e.vendor != null && e.vendor!.isNotEmpty) e.vendor!,
-                        if (e.description != null && e.description!.isNotEmpty) e.description!,
-                      ].join(' · ')),
-                      trailing: Row(mainAxisSize: MainAxisSize.min, children: [
-                        if (e.hasInvoice)
-                          IconButton(
-                            tooltip: 'View invoice',
-                            icon: const Icon(Icons.attach_file),
-                            onPressed: () => _openInvoice(context, ref, e),
-                          ),
-                        AmountText(e.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
-                      ]),
-                      onLongPress: canWrite ? () => _delete(context, ref, e) : null,
-                    ),
-                  );
-                },
-              ),
-      ),
+      data: (all) {
+        final list = [for (final e in all) if (_category == null || e.categoryId == _category) e];
+        final total = list.fold<int>(0, (t, e) => t + e.amountPaise);
+        return RefreshIndicator(
+          onRefresh: () async {
+            ref.invalidate(expensesProvider);
+            ref.invalidate(expenseCategoriesProvider);
+            await ref.read(expensesProvider.future);
+          },
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+            children: staggered([
+              ...widget.header,
+              if (widget.canWrite) ...[const AddExpenseScreen(embedded: true), const SizedBox(height: 16)],
+              Row(children: [
+                const Expanded(
+                  child: Text('History',
+                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text)),
+                ),
+                SizedBox(
+                  width: 150,
+                  child: DropdownButtonFormField<String?>(
+                    initialValue: _category,
+                    isExpanded: true,
+                    isDense: true,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: AppColors.text),
+                    items: [
+                      const DropdownMenuItem(value: null, child: Text('All categories')),
+                      for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
+                    ],
+                    onChanged: (v) => setState(() => _category = v),
+                  ),
+                ),
+              ]),
+              const SizedBox(height: 10),
+              if (list.isEmpty)
+                const AppCard(child: Text('No expenses recorded.', style: TextStyle(color: AppColors.textMuted)))
+              else
+                AppCard(
+                  padding: EdgeInsets.zero,
+                  child: SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      const _ExpenseRow.header(),
+                      for (final e in list)
+                        _ExpenseRow(
+                          date: shortDayLabel(e.expenseDate),
+                          category: names[e.categoryId] ?? 'Expense',
+                          recurring: e.recurring,
+                          vendor: e.vendor ?? '',
+                          amount: e.amountPaise,
+                          onInvoice: e.hasInvoice ? () => _openInvoice(context, ref, e) : null,
+                          onLongPress: widget.canWrite ? () => _delete(context, ref, e) : null,
+                        ),
+                      _ExpenseRow.total(total),
+                    ]),
+                  ),
+                ),
+              const SizedBox(height: 8),
+              if (widget.canWrite)
+                const Text('Long-press an expense to delete it with a reason.',
+                    style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              const SizedBox(height: 12),
+              const AdStrip(placement: AdPlacement.bottom, screen: 'EXPENSES'),
+            ]),
+          ),
+        );
+      },
     );
   }
 
@@ -152,8 +198,107 @@ class _SpentTab extends ConsumerWidget {
   }
 }
 
+const _expenseCols = [96.0, 170.0, 130.0, 100.0, 40.0];
+
+class _ExpenseRow extends StatelessWidget {
+  const _ExpenseRow({
+    required this.date,
+    required this.category,
+    required this.vendor,
+    required this.amount,
+    this.recurring = false,
+    this.onInvoice,
+    this.onLongPress,
+  }) : _kind = 0;
+  const _ExpenseRow.header()
+      : date = '',
+        category = '',
+        vendor = '',
+        amount = 0,
+        recurring = false,
+        onInvoice = null,
+        onLongPress = null,
+        _kind = 1;
+  const _ExpenseRow.total(this.amount)
+      : date = '',
+        category = '',
+        vendor = '',
+        recurring = false,
+        onInvoice = null,
+        onLongPress = null,
+        _kind = 2;
+
+  final String date;
+  final String category;
+  final String vendor;
+  final int amount;
+  final bool recurring;
+  final VoidCallback? onInvoice;
+  final VoidCallback? onLongPress;
+  final int _kind;
+
+  @override
+  Widget build(BuildContext context) {
+    Widget cell(int i, Widget c, {bool end = false}) =>
+        SizedBox(width: _expenseCols[i], child: Align(alignment: end ? Alignment.centerRight : Alignment.centerLeft, child: c));
+    const head = TextStyle(fontFamily: AppFonts.mono, fontSize: 10.5, letterSpacing: 0.6, color: AppColors.textMuted);
+    const body = TextStyle(fontSize: 13, color: AppColors.text);
+    final List<Widget> cells = switch (_kind) {
+      1 => [
+          cell(0, const Text('DATE', style: head)),
+          cell(1, const Text('CATEGORY', style: head)),
+          cell(2, const Text('VENDOR', style: head)),
+          cell(3, const Text('AMOUNT', style: head), end: true),
+          cell(4, const SizedBox()),
+        ],
+      2 => [
+          cell(0, const Text('Total shown', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700))),
+          cell(1, const SizedBox()),
+          cell(2, const SizedBox()),
+          cell(3, AmountText(amount, fontSize: 13, fontWeight: FontWeight.w700, animate: false), end: true),
+          cell(4, const SizedBox()),
+        ],
+      _ => [
+          cell(0, Text(date, style: body)),
+          cell(
+              1,
+              Row(mainAxisSize: MainAxisSize.min, children: [
+                Flexible(child: Text(category, style: body, overflow: TextOverflow.ellipsis)),
+                if (recurring) ...[const SizedBox(width: 6), const TagChip('Recurring')],
+              ])),
+          cell(2, Text(vendor, style: body, overflow: TextOverflow.ellipsis)),
+          cell(3, AmountText(amount, fontSize: 13, fontWeight: FontWeight.w600, animate: false), end: true),
+          cell(
+              4,
+              onInvoice == null
+                  ? const SizedBox()
+                  : IconButton(
+                      tooltip: 'View invoice',
+                      visualDensity: VisualDensity.compact,
+                      icon: const Icon(LucideIcons.paperclip, size: 16),
+                      onPressed: onInvoice,
+                    ),
+              end: true),
+        ],
+    };
+    return InkWell(
+      onLongPress: onLongPress,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+        decoration: BoxDecoration(
+          color: _kind == 2 ? const Color(0xFFF6F8F7) : null,
+          border: const Border(bottom: BorderSide(color: Color(0xFFEDF1EE))),
+        ),
+        child: Row(children: cells),
+      ),
+    );
+  }
+}
+
 class _RecurringTab extends ConsumerWidget {
-  const _RecurringTab();
+  const _RecurringTab({super.key, required this.header, required this.canWrite});
+  final List<Widget> header;
+  final bool canWrite;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -165,28 +310,57 @@ class _RecurringTab extends ConsumerWidget {
           ref.invalidate(recurringProvider);
           await ref.read(recurringProvider.future);
         },
-        child: list.isEmpty
-            ? ListView(children: const [SizedBox(height: 100), Center(child: Text('No recurring expenses.'))])
-            : ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 88),
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final r = list[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text(r.title),
-                      subtitle: Text('${scheduleLabel(r.cronExpression)}${r.active ? '' : ' · paused'}'),
-                      trailing: AmountText(r.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+          children: staggered([
+            ...header,
+            if (list.isEmpty)
+              const AppCard(child: Text('No recurring expenses.', style: TextStyle(color: AppColors.textMuted)))
+            else
+              AppCard(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Column(children: [
+                  for (var i = 0; i < list.length; i++)
+                    Container(
+                      padding: const EdgeInsets.symmetric(vertical: 12),
+                      decoration: i == 0
+                          ? null
+                          : const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border, width: 0.8))),
+                      child: Row(children: [
+                        Expanded(
+                          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                            Text(list[i].title,
+                                style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text)),
+                            const SizedBox(height: 2),
+                            Text('${scheduleLabel(list[i].cronExpression)}${list[i].active ? '' : ' · paused'}',
+                                style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+                          ]),
+                        ),
+                        AmountText(list[i].amountPaise, fontSize: 14, fontWeight: FontWeight.w600, alwaysShowPaise: true),
+                      ]),
                     ),
-                  );
-                },
+                ]),
               ),
+            const SizedBox(height: 14),
+            if (canWrite)
+              PressScale(
+                child: FilledButton.icon(
+                  style: FilledButton.styleFrom(backgroundColor: AppColors.ink, minimumSize: const Size.fromHeight(50)),
+                  onPressed: () =>
+                      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => const AddRecurringScreen())),
+                  icon: const Icon(LucideIcons.plus, size: 18),
+                  label: const Text('Add recurring expense'),
+                ),
+              ),
+            const SizedBox(height: 12),
+            const AdStrip(placement: AdPlacement.bottom, screen: 'EXPENSES'),
+          ]),
+        ),
       ),
     );
   }
 }
-
 
 /// DS4 (ADM-06): FT2's over-budget warning for this month, naming each category and its use.
 class OverBudgetBanner extends StatelessWidget {
@@ -199,18 +373,23 @@ class OverBudgetBanner extends StatelessWidget {
       for (final c in categories) c.budgetUsedPercent == null ? c.name : '${c.name} (${c.budgetUsedPercent}%)',
     ].join(', ');
     return Container(
-      padding: const EdgeInsets.all(12),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: AppColors.dangerSoft,
-        borderRadius: BorderRadius.circular(AppRadii.input),
-        border: Border.all(color: AppColors.danger.withValues(alpha: 0.3)),
+        color: const Color(0xFFF9E1DD),
+        borderRadius: BorderRadius.circular(14),
+        border: Border.all(color: AppColors.danger.withValues(alpha: 0.25)),
       ),
       child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        const Icon(Icons.warning_amber_rounded, color: AppColors.danger, size: 20),
-        const SizedBox(width: 8),
+        const Icon(LucideIcons.triangleAlert, color: AppColors.danger, size: 18),
+        const SizedBox(width: 10),
         Expanded(
-          child: Text('Over budget this month: $names',
-              style: const TextStyle(color: AppColors.danger, fontWeight: FontWeight.w600)),
+          child: Text.rich(
+            TextSpan(children: [
+              TextSpan(text: 'Over budget this month: $names. ', style: const TextStyle(fontWeight: FontWeight.w700)),
+              const TextSpan(text: 'Advisory only: saving is not blocked.'),
+            ]),
+            style: const TextStyle(color: Color(0xFF8E2B21), fontSize: 13, height: 1.4),
+          ),
         ),
       ]),
     );

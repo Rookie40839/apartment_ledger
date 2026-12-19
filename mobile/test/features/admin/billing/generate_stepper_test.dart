@@ -81,16 +81,17 @@ void main() {
     ));
     await tester.pumpAndSettle();
 
-    expect(find.text('Month'), findsOneWidget);
-    expect(find.text('Details'), findsOneWidget);
-    expect(find.text('Review and generate'), findsOneWidget);
+    expect(find.text('Step 1 of 3'), findsOneWidget);
+    expect(find.text('Select month'), findsOneWidget);
     expect(find.text('Generate').hitTestable(), findsNothing); // only on the last step
 
     await tester.tap(find.text('Next').hitTestable());
     await tester.pumpAndSettle();
-    await tester.enterText(find.widgetWithText(TextField, 'Note on the bill (optional)'), 'Includes water charges');
+    expect(find.text('Step 2 of 3'), findsOneWidget);
+    await tester.enterText(find.byType(TextField), 'Includes water charges');
     await tester.tap(find.text('Next').hitTestable());
     await tester.pumpAndSettle();
+    expect(find.text('Review and generate'), findsOneWidget);
     expect(find.text('Note: Includes water charges'), findsOneWidget);
 
     await tester.tap(find.text('Generate').hitTestable());

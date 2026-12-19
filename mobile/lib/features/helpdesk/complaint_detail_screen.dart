@@ -6,6 +6,7 @@ import '../../core/theme.dart';
 import '../../shared/async_body.dart';
 import 'complaints_screen.dart';
 import 'helpdesk_repository.dart';
+import '../../shared/chrome.dart';
 
 class ComplaintDetailScreen extends ConsumerWidget {
   const ComplaintDetailScreen({super.key, required this.complaintId});
@@ -14,7 +15,7 @@ class ComplaintDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Complaint')),
+      appBar: SubPageAppBar(title: const Text('Complaint')),
       body: AsyncBody<List<Complaint>>(
         value: ref.watch(complaintsProvider),
         onRetry: () => ref.invalidate(complaintsProvider),

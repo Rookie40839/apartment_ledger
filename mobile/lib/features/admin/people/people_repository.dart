@@ -33,7 +33,7 @@ class Flat {
   final String? block;
   final int? floor;
 
-  String get label => (block == null || block!.isEmpty) ? flatNumber : '$block-$flatNumber';
+  String get label => (block == null || block!.isEmpty || flatNumber.startsWith('$block-')) ? flatNumber : '$block-$flatNumber';
 
   factory Flat.fromJson(Map<String, dynamic> j) {
     final residents = j['residents'];

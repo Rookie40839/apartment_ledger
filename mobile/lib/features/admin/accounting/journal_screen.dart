@@ -7,6 +7,7 @@ import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import 'accounting_repository.dart';
 import 'expense_forms.dart' show checkAmount;
+import '../../../shared/chrome.dart';
 
 const maxJournalDescription = 500;
 
@@ -18,7 +19,7 @@ class JournalListScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final canWrite = ref.watch(sessionProvider).valueOrNull?.role.canWrite ?? false;
     return Scaffold(
-      appBar: AppBar(title: const Text('Journal entries')),
+      appBar: SubPageAppBar(title: const Text('Journal entries')),
       floatingActionButton: canWrite
           ? FloatingActionButton.extended(
               onPressed: () => Navigator.of(context)
@@ -162,7 +163,7 @@ class _JournalFormScreenState extends ConsumerState<JournalFormScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      appBar: AppBar(title: const Text('New journal entry')),
+      appBar: SubPageAppBar(title: const Text('New journal entry')),
       body: ListView(padding: const EdgeInsets.all(16), children: [
         const Text('To change what a flat owes, use its bill: write it off, void it, waive the late fee or add a '
             'special charge.'),

@@ -1,9 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/theme.dart';
+import '../../../shared/motion.dart';
 import '../../../shared/page_header.dart';
 import '../auth_widgets.dart';
 import '../session_provider.dart';
@@ -13,38 +15,56 @@ import 'registration_validation.dart';
 
 /// Scaffold for the public registration screens: back to login, centred, width-limited.
 class RegisterScaffold extends StatelessWidget {
-  const RegisterScaffold({super.key, required this.title, required this.children, this.onBack});
+  const RegisterScaffold({super.key, required this.title, required this.children, this.onBack, this.subtitle, this.top});
   final String title;
+  final String? subtitle;
   final List<Widget> children;
   final VoidCallback? onBack;
 
+  /// Shown between the title and the form card, such as the invite summary.
+  final Widget? top;
+
   @override
   Widget build(BuildContext context) {
-    // DS3 (AUTH-02..04): a back button over the page, then the large Canva title; the form
-    // sits in a white card.
+    // AUTH-02..04: the tilted welcome header, a back button with the page name, the large
+    // title, then the form in a white card.
     return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: onBack ?? () => context.go('/login')),
-        title: const Text('ApartmentLedger'),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            padding: const EdgeInsets.fromLTRB(20, 4, 20, 24),
+      body: SingleChildScrollView(
+        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          const AuthHeader(subtitle: 'Society accounts, dues and community, in one ledger.', height: 250),
+          Center(
             child: ConstrainedBox(
               constraints: const BoxConstraints(maxWidth: 480),
-              child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                PageHeader(title: title),
-                Card(
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: staggered([
+                  Row(children: [
+                    Material(
+                      color: Colors.white,
+                      shape: const CircleBorder(side: BorderSide(color: AppColors.border)),
+                      child: InkWell(
+                        customBorder: const CircleBorder(),
+                        onTap: onBack ?? () => context.go('/login'),
+                        child: const Padding(
+                          padding: EdgeInsets.all(9),
+                          child: Icon(LucideIcons.chevronLeft, size: 18, semanticLabel: 'Back'),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 10),
+                    Text(title, style: const TextStyle(fontSize: 13, color: AppColors.textMuted)),
+                  ]),
+                  const SizedBox(height: 14),
+                  PageHeader(title: title, subtitle: subtitle),
+                  if (top != null) ...[top!, const SizedBox(height: 12)],
+                  AppCard(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: children),
                   ),
-                ),
-              ]),
+                ])),
+              ),
             ),
           ),
-        ),
+        ]),
       ),
     );
   }

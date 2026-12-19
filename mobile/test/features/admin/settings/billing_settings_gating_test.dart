@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:apartment_ledger/features/admin/accounting/accounting_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:apartment_ledger/core/role.dart';
@@ -25,7 +26,11 @@ class _Repo extends Fake implements SettingsRepository {
 Future<_Repo> _open(WidgetTester tester, AppRole role) async {
   final repo = _Repo();
   await tester.pumpWidget(ProviderScope(
-    overrides: [sessionOverride(role), settingsRepositoryProvider.overrideWithValue(repo)],
+    overrides: [
+      sessionOverride(role),
+      settingsRepositoryProvider.overrideWithValue(repo),
+      lateFeeWaiversProvider.overrideWith((ref) async => const <LateFeeWaiver>[]),
+    ],
     child: const MaterialApp(home: BillingSettingsScreen()),
   ));
   await tester.pumpAndSettle();
@@ -38,14 +43,14 @@ void main() {
     expect(find.text('₹2,500.00'), findsOneWidget);
     expect(find.text('Day 10 of each month'), findsOneWidget);
     expect(find.text('₹200.00'), findsOneWidget);
-    expect(find.text('Save'), findsNothing);
+    expect(find.text('Save settings'), findsNothing);
     expect(find.byType(TextField), findsNothing);
   });
 
   for (final role in [AppRole.admin, AppRole.superAdmin, AppRole.accountant]) {
     testWidgets('${role.name} can edit and save (server allows it)', (tester) async {
       await _open(tester, role);
-      expect(find.text('Save'), findsOneWidget);
+      expect(find.text('Save settings'), findsOneWidget);
       expect(find.widgetWithText(TextField, '2500.00'), findsOneWidget);
     });
   }
@@ -53,8 +58,8 @@ void main() {
   testWidgets('invalid input shows the error and is never sent', (tester) async {
     final repo = await _open(tester, AppRole.admin);
     await tester.enterText(find.widgetWithText(TextField, '10'), '31');
-    await tester.ensureVisible(find.text('Save'));
-    await tester.tap(find.text('Save'));
+    await tester.ensureVisible(find.text('Save settings'));
+    await tester.tap(find.text('Save settings'));
     await tester.pump();
     expect(find.text('The due day must be a whole number from 1 to 28.'), findsOneWidget);
     expect(repo.saved, isEmpty);
@@ -63,8 +68,8 @@ void main() {
   testWidgets('valid input is sent in paise', (tester) async {
     final repo = await _open(tester, AppRole.accountant);
     await tester.enterText(find.widgetWithText(TextField, '2500.00'), '3000.5');
-    await tester.ensureVisible(find.text('Save'));
-    await tester.tap(find.text('Save'));
+    await tester.ensureVisible(find.text('Save settings'));
+    await tester.tap(find.text('Save settings'));
     await tester.pumpAndSettle();
     expect(repo.saved.single.maintenancePaise, 300050);
     expect(repo.saved.single.lateFeeValue, 20000);
@@ -73,8 +78,8 @@ void main() {
 
   testWidgets('what the server decided about the start date is shown', (tester) async {
     final repo = await _open(tester, AppRole.admin)..message = 'Late fees start today, 17 Dec 2026.';
-    await tester.ensureVisible(find.text('Save'));
-    await tester.tap(find.text('Save'));
+    await tester.ensureVisible(find.text('Save settings'));
+    await tester.tap(find.text('Save settings'));
     await tester.pumpAndSettle();
     expect(find.text('Settings saved. Late fees start today, 17 Dec 2026.'), findsOneWidget);
     expect(find.text('17 Dec 2026'), findsOneWidget);

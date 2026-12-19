@@ -7,6 +7,7 @@ import '../../shared/async_body.dart';
 import 'community_repository.dart';
 import 'community_screen.dart';
 import '../../shared/dark_pill_fab.dart';
+import '../../shared/motion.dart';
 
 /// Checks what an admin typed into the new-poll form. Values are: question, four options, days open.
 ({String? error, String? title, List<String> options, int? days}) checkPollInput(List<String> v) {
@@ -54,15 +55,18 @@ class PollsTab extends ConsumerWidget {
             ref.invalidate(pollsProvider);
             await ref.read(pollsProvider.future);
           },
-          child: list.isEmpty
-              ? ListView(children: const [SizedBox(height: 120), Center(child: Text('No polls yet.'))])
-              : ListView.builder(
-                  physics: const AlwaysScrollableScrollPhysics(),
-                  padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
-                  itemCount: list.length,
-                  itemBuilder: (_, i) =>
-                      _PollCard(key: ValueKey(list[i].id), poll: list[i], canVote: role == AppRole.resident, canClose: manage),
-                ),
+          child: ListView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 88),
+            children: staggered([
+              ...communityHeader(title: 'Polls', subtitle: 'Vote on what the committee asks.', screen: 'COMMUNITY'),
+              if (list.isEmpty)
+                const Padding(padding: EdgeInsets.only(top: 60), child: Center(child: Text('No polls yet.')))
+              else
+                for (final p in list)
+                  _PollCard(key: ValueKey(p.id), poll: p, canVote: role == AppRole.resident, canClose: manage),
+            ]),
+          ),
         ),
       ),
     );
@@ -208,7 +212,7 @@ class _ResultRow extends StatelessWidget {
           Text('$votes · ${percentLabel(votes, total)}'),
         ]),
         const SizedBox(height: 4),
-        LinearProgressIndicator(value: total <= 0 ? 0 : votes / total, minHeight: 6),
+        AnimatedBar(value: total <= 0 ? 0 : votes / total, height: 6),
       ]),
     );
   }

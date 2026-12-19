@@ -12,9 +12,12 @@ import '../billing/special_charge.dart';
 import 'invites_screen.dart';
 import 'people_repository.dart';
 import '../../../shared/ad_strip.dart';
-import '../../../shared/dark_pill_fab.dart';
-import '../../../shared/eyebrow_label.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/segmented_tabs.dart';
+import '../../../shared/stat_tile.dart';
 import '../../../shared/page_header.dart';
+import '../../../shared/chrome.dart';
 
 /// Parses a floor typed by the user. Empty means "not set"; anything else must be a whole number.
 ({int? floor, bool ok}) parseFloor(String text) {
@@ -159,23 +162,34 @@ class _FlatBillingSectionState extends ConsumerState<FlatBillingSection> {
   }
 }
 
-/// DS4 (ADM-02): flats as a grid per block, coloured by status. Tap a flat for its residents.
-class FlatsScreen extends ConsumerWidget {
+/// DS4 (ADM-02): flats as a grid per block, coloured by status, and a residents list.
+/// Tap a flat or a resident for the flat's page.
+class FlatsScreen extends ConsumerStatefulWidget {
   const FlatsScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<FlatsScreen> createState() => _FlatsScreenState();
+}
+
+class _FlatsScreenState extends ConsumerState<FlatsScreen> {
+  bool _residents = false;
+
+  void _open(Flat f) =>
+      Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FlatDetailScreen(flatId: f.id)));
+
+  @override
+  Widget build(BuildContext context) {
     return Scaffold(
-      floatingActionButton: DarkPillFab(
-        label: 'Add flat',
-        onPressed: () => showDialog<void>(context: context, builder: (_) => const _AddFlatDialog()),
-      ),
       body: AsyncBody<List<Flat>>(
         value: ref.watch(flatsProvider),
         onRetry: () => ref.invalidate(flatsProvider),
         data: (list) {
           final blocks = flatsByBlock(list);
-          final occupied = list.where((f) => f.status == 'OCCUPIED').length;
+          int count(String s) => list.where((f) => f.status == s).length;
+          final people = [
+            for (final f in list)
+              for (final r in f.residents) (f, r),
+          ]..sort((a, b) => a.$2.fullName.toLowerCase().compareTo(b.$2.fullName.toLowerCase()));
           return RefreshIndicator(
             onRefresh: () async {
               ref.invalidate(flatsProvider);
@@ -183,37 +197,93 @@ class FlatsScreen extends ConsumerWidget {
             },
             child: ListView(
               physics: const AlwaysScrollableScrollPhysics(),
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
-              children: [
-                const AdStrip(placement: AdPlacement.top, screen: 'RESIDENTS'),
-                const SizedBox(height: 6),
-                PageHeader(
-                  title: 'Flats and residents',
-                  subtitle: list.isEmpty ? null : '${list.length} flats · $occupied occupied',
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: staggered([
+                const PageHeader(
+                  eyebrow: 'People · Admin',
+                  title: 'Flats & residents',
+                  subtitle: 'Flat registry and resident profiles. Search by apartment code.',
                 ),
-                if (list.isEmpty)
-                  const Padding(
-                    padding: EdgeInsets.only(top: 60),
-                    child: Center(child: Text('No flats yet. Add the first one.')),
-                  )
-                else ...[
+                const AdStrip(placement: AdPlacement.top, screen: 'RESIDENTS'),
+                const SizedBox(height: 12),
+                SegmentedTabs<bool>(
+                  segments: const [(false, 'Flats'), (true, 'Residents')],
+                  selected: _residents,
+                  onChanged: (v) => setState(() => _residents = v),
+                ),
+                const SizedBox(height: 12),
+                if (!_residents) ...[
+                  IntrinsicHeight(
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                      Expanded(child: StatTile(label: 'Occupied', value: StatCount(count('OCCUPIED')))),
+                      const SizedBox(width: 10),
+                      Expanded(child: StatTile(label: 'Vacant', value: StatCount(count('VACANT')))),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: StatTile(
+                            label: 'Partly',
+                            value: StatCount(count('PARTIAL'), color: const Color(0xFF9A6A10))),
+                      ),
+                    ]),
+                  ),
+                  const SizedBox(height: 12),
                   Wrap(spacing: 14, runSpacing: 6, children: [
                     for (final s in flatStatuses) _Legend(s),
                   ]),
-                  for (final b in blocks.entries) ...[
-                    Padding(padding: const EdgeInsets.only(top: 18, bottom: 8), child: EyebrowLabel(b.key)),
-                    GridView.count(
-                      crossAxisCount: 4,
-                      shrinkWrap: true,
-                      physics: const NeverScrollableScrollPhysics(),
-                      mainAxisSpacing: 8,
-                      crossAxisSpacing: 8,
-                      childAspectRatio: 1.1,
-                      children: [for (final f in b.value) _FlatTile(f)],
+                  const SizedBox(height: 12),
+                  if (list.isEmpty)
+                    const AppCard(child: Text('No flats yet. Add the first one.'))
+                  else
+                    for (final b in blocks.entries)
+                      AppCard(
+                        margin: const EdgeInsets.only(bottom: 12),
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                          Row(children: [
+                            Expanded(
+                              child: Text(b.key,
+                                  style: const TextStyle(
+                                      fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text)),
+                            ),
+                            Text(b.value.length == 1 ? '1 flat' : '${b.value.length} flats',
+                                style: const TextStyle(
+                                    fontFamily: AppFonts.mono, fontSize: 11, color: AppColors.textMuted)),
+                          ]),
+                          const SizedBox(height: 10),
+                          GridView.count(
+                            crossAxisCount: 6,
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            mainAxisSpacing: 6,
+                            crossAxisSpacing: 6,
+                            childAspectRatio: 0.92,
+                            children: [for (final f in b.value) _FlatTile(f, onTap: () => _open(f))],
+                          ),
+                        ]),
+                      ),
+                  PressScale(
+                    child: FilledButton.icon(
+                      onPressed: () => showDialog<void>(context: context, builder: (_) => const _AddFlatDialog()),
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+                      icon: const Icon(LucideIcons.plus, size: 18),
+                      label: const Text('Add flat'),
                     ),
-                  ],
+                  ),
+                ] else ...[
+                  SectionHeader('Residents', trailing: '${people.length}'),
+                  if (people.isEmpty)
+                    const AppCard(child: Text('No residents yet. Invite one from a flat.'))
+                  else
+                    AppCard(
+                      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                      child: Column(children: [
+                        for (var i = 0; i < people.length; i++)
+                          _ResidentRow(flat: people[i].$1, r: people[i].$2, divider: i > 0, onTap: () => _open(people[i].$1)),
+                      ]),
+                    ),
                 ],
-              ],
+                const SizedBox(height: 12),
+                const AdStrip(placement: AdPlacement.bottom, screen: 'RESIDENTS'),
+              ]),
             ),
           );
         },
@@ -222,11 +292,53 @@ class FlatsScreen extends ConsumerWidget {
   }
 }
 
+class _ResidentRow extends StatelessWidget {
+  const _ResidentRow({required this.flat, required this.r, required this.divider, required this.onTap});
+  final Flat flat;
+  final FlatResident r;
+  final bool divider;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final initials = r.fullName.trim().split(RegExp(r'\s+')).where((w) => w.isNotEmpty).take(2).map((w) => w[0]).join().toUpperCase();
+    return InkWell(
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(vertical: 12),
+        decoration: divider
+            ? const BoxDecoration(border: Border(top: BorderSide(color: AppColors.border, width: 0.8)))
+            : null,
+        child: Row(children: [
+          CircleAvatar(
+            radius: 18,
+            backgroundColor: AppColors.actionSoft,
+            child: Text(initials, style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w700, color: AppColors.forest)),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(r.fullName, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: AppColors.text)),
+              const SizedBox(height: 2),
+              Text('${flat.label}${r.aptCode == null ? '' : ' · ${r.aptCode}'}',
+                  style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 11.5, color: AppColors.textMuted)),
+            ]),
+          ),
+          StatusPill(r.active ? 'Active' : (r.status.isEmpty ? 'Inactive' : _title(r.status)),
+              tone: r.active ? PillTone.green : PillTone.grey),
+        ]),
+      ),
+    );
+  }
+}
+
+String _title(String s) => s.isEmpty ? s : s[0] + s.substring(1).toLowerCase().replaceAll('_', ' ');
+
 /// The statuses in legend order, with their tile colours (background, text).
 const flatStatuses = [
-  ('OCCUPIED', 'Occupied', AppColors.actionSoft, AppColors.forest),
-  ('PARTIAL', 'Partly occupied', AppColors.warningSoft, Color(0xFF7A5D12)),
-  ('VACANT', 'Vacant', AppColors.surface, AppColors.textMuted),
+  ('OCCUPIED', 'Occupied', Color(0xFFE3F2EA), AppColors.forest),
+  ('PARTIAL', 'Partly occupied', Color(0xFFFFF1D9), Color(0xFF7A5D12)),
+  ('VACANT', 'Vacant', Color(0xFFF1F3F2), AppColors.textMuted),
 ];
 
 (Color, Color) flatColors(String status) {
@@ -275,33 +387,37 @@ class _Legend extends StatelessWidget {
 }
 
 class _FlatTile extends StatelessWidget {
-  const _FlatTile(this.f);
+  const _FlatTile(this.f, {required this.onTap});
   final Flat f;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final (bg, fg) = flatColors(f.status);
     final active = f.residents.where((r) => r.active).length;
-    return Material(
-      color: bg,
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(AppRadii.button),
-        side: const BorderSide(color: AppColors.border),
-      ),
-      child: InkWell(
-        customBorder: RoundedRectangleBorder(borderRadius: BorderRadius.circular(AppRadii.button)),
-        onTap: () => Navigator.of(context).push(MaterialPageRoute<void>(builder: (_) => FlatDetailScreen(flatId: f.id))),
-        child: Semantics(
-          label: '${f.label}, ${f.status.toLowerCase()}, $active residents',
-          excludeSemantics: true,
-          child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-            Text(f.flatNumber, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15, color: fg)),
-            const SizedBox(height: 2),
-            Row(mainAxisSize: MainAxisSize.min, children: [
-              Icon(Icons.person_outline, size: 12, color: fg),
-              Text('$active', style: TextStyle(fontSize: 11, color: fg)),
+    return PressScale(
+      child: Material(
+        color: bg,
+        borderRadius: BorderRadius.circular(8),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(8),
+          onTap: onTap,
+          child: Semantics(
+            label: '${f.label}, ${f.status.toLowerCase()}, $active residents',
+            excludeSemantics: true,
+            child: Column(mainAxisAlignment: MainAxisAlignment.center, children: [
+              FittedBox(
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 2),
+                  child: Text(f.label,
+                      style: TextStyle(fontFamily: AppFonts.mono, fontWeight: FontWeight.w500, fontSize: 11, color: fg)),
+                ),
+              ),
+              const SizedBox(height: 2),
+              Text(f.status == 'VACANT' && active == 0 ? 'Vacant' : '$active occ.',
+                  style: TextStyle(fontSize: 9, color: fg.withValues(alpha: 0.75))),
             ]),
-          ]),
+          ),
         ),
       ),
     );
@@ -395,7 +511,7 @@ class FlatDetailScreen extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
-      appBar: AppBar(title: const Text('Flat')),
+      appBar: SubPageAppBar(title: const Text('Flat')),
       body: AsyncBody<List<Flat>>(
         value: ref.watch(flatsProvider),
         onRetry: () => ref.invalidate(flatsProvider),

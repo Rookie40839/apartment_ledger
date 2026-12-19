@@ -187,18 +187,22 @@ void main() {
       await type('Password', 'Password123');
       await type('Confirm password', 'Password123');
 
+      await tester.ensureVisible(find.text('Create account'));
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
       expect(find.text('Verify your email with the code we sent first.'), findsOneWidget);
       expect(repo.adminBodies, isEmpty);
 
+      await tester.ensureVisible(find.text('Email me a code'));
       await tester.tap(find.text('Email me a code'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('email-code')), '123456');
+      await tester.ensureVisible(find.text('Verify email'));
       await tester.tap(find.text('Verify email'));
       await tester.pumpAndSettle();
       expect(find.text('Email verified'), findsOneWidget);
 
+      await tester.ensureVisible(find.text('Create account'));
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
       expect(repo.adminBodies.single['email'], 'new.person@x.com');
@@ -240,13 +244,16 @@ void main() {
       ]) {
         await tester.enterText(find.widgetWithText(TextFormField, label), text);
       }
+      await tester.ensureVisible(find.text('Email me a code'));
       await tester.tap(find.text('Email me a code'));
       await tester.pumpAndSettle();
       expect(repo.inviteCodes, [_t]);
       expect(repo.codesSentTo, isEmpty);
       await tester.enterText(find.byKey(const Key('email-code')), '123456');
+      await tester.ensureVisible(find.text('Verify email'));
       await tester.tap(find.text('Verify email'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Create account'));
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
@@ -271,11 +278,14 @@ void main() {
       await type('Mobile number', '9876543210');
       await type('Password', 'Password123');
       await type('Confirm password', 'Password123');
+      await tester.ensureVisible(find.text('Email me a code'));
       await tester.tap(find.text('Email me a code'));
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const Key('email-code')), '123456');
+      await tester.ensureVisible(find.text('Verify email'));
       await tester.tap(find.text('Verify email'));
       await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Create account'));
       await tester.tap(find.text('Create account'));
       await tester.pumpAndSettle();
 
@@ -303,11 +313,12 @@ void main() {
       final repo = _FakeRepo(info: const InviteInfo(role: 'RESIDENT', societyName: 'Green Valley', flatNumber: '101'));
       await tester.pumpWidget(_app(const InviteScreen(), repo: repo));
       await tester.enterText(find.byType(TextField), '  ${_t.toUpperCase()}\n');
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(repo.looked, [_t]);
-      expect(find.text('Green Valley'), findsOneWidget);
-      expect(find.text('Joining as Resident · Flat 101'), findsOneWidget);
+      expect(find.text('Green Valley · Flat 101'), findsOneWidget);
+      expect(find.textContaining('Role assigned: Resident', findRichText: true), findsOneWidget);
       expect(find.text('Choose move-in date'), findsOneWidget);
     });
 
@@ -316,7 +327,7 @@ void main() {
       await tester.pumpWidget(_app(const InviteScreen(initialCode: '/register/admin?token=$_t'), repo: repo));
       await tester.pumpAndSettle();
       expect(repo.looked, [_t]);
-      expect(find.text('Joining as Accountant'), findsOneWidget);
+      expect(find.textContaining('Role assigned: Accountant', findRichText: true), findsOneWidget);
       expect(find.text('Choose move-in date'), findsNothing);
     });
 
@@ -325,7 +336,7 @@ void main() {
         final repo = _FakeRepo(info: InviteInfo(role: role, societyName: 'Green Valley', flatNumber: '101'));
         await tester.pumpWidget(_app(const InviteScreen(initialCode: _t), repo: repo));
         await tester.pumpAndSettle();
-        expect(find.text('Green Valley'), findsOneWidget);
+        expect(find.textContaining('Green Valley'), findsOneWidget);
         // Unmount the whole screen: dispose() runs before the form was ever used.
         await tester.pumpWidget(const SizedBox.shrink());
         expect(tester.takeException(), isNull);
@@ -336,6 +347,7 @@ void main() {
       final repo = _FakeRepo();
       await tester.pumpWidget(_app(const InviteScreen(), repo: repo));
       await tester.enterText(find.byType(TextField), 'my flat is 101');
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pump();
       expect(repo.looked, isEmpty);
@@ -346,6 +358,7 @@ void main() {
       final repo = _FakeRepo(fail: const ApiError('Invite is expired or already used', status: 400));
       await tester.pumpWidget(_app(const InviteScreen(), repo: repo));
       await tester.enterText(find.byType(TextField), _t);
+      await tester.ensureVisible(find.text('Continue'));
       await tester.tap(find.text('Continue'));
       await tester.pumpAndSettle();
       expect(find.textContaining('expired or was already used'), findsOneWidget);
@@ -373,6 +386,7 @@ void main() {
     testWidgets('explains why before asking, then shows the fix', (tester) async {
       await tester.pumpWidget(capture(_FakeLocation(point: const GeoPoint(12.97, 77.59, accuracyM: 12))));
       expect(find.text('Why we ask'), findsOneWidget);
+      await tester.ensureVisible(find.text('Use my location'));
       await tester.tap(find.text('Use my location'));
       await tester.pumpAndSettle();
       expect(find.text('Location captured'), findsOneWidget);
@@ -381,6 +395,7 @@ void main() {
 
     testWidgets('a refusal explains and offers a retry', (tester) async {
       await tester.pumpWidget(capture(_FakeLocation(problem: GpsProblem.denied)));
+      await tester.ensureVisible(find.text('Use my location'));
       await tester.tap(find.text('Use my location'));
       await tester.pumpAndSettle();
       expect(find.textContaining('permission was not given'), findsOneWidget);
@@ -391,23 +406,28 @@ void main() {
     testWidgets('a permanent refusal offers the app settings', (tester) async {
       final src = _FakeLocation(problem: GpsProblem.deniedForever);
       await tester.pumpWidget(capture(src));
+      await tester.ensureVisible(find.text('Use my location'));
       await tester.tap(find.text('Use my location'));
       await tester.pumpAndSettle();
       expect(find.textContaining('blocked for this app'), findsOneWidget);
+      await tester.ensureVisible(find.text('Open app settings'));
       await tester.tap(find.text('Open app settings'));
       expect(src.appSettings, 1);
     });
 
     testWidgets('typed coordinates are checked, then used', (tester) async {
       await tester.pumpWidget(capture(_FakeLocation(problem: GpsProblem.deniedForever), manual: true));
+      await tester.ensureVisible(find.text('Enter coordinates instead'));
       await tester.tap(find.text('Enter coordinates instead'));
       await tester.pumpAndSettle();
       await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '95');
       await tester.enterText(find.widgetWithText(TextField, 'Longitude'), '77.59');
+      await tester.ensureVisible(find.text('Use these coordinates'));
       await tester.tap(find.text('Use these coordinates'));
       await tester.pump();
       expect(find.textContaining('between -90 and 90'), findsOneWidget);
       await tester.enterText(find.widgetWithText(TextField, 'Latitude'), '12.97');
+      await tester.ensureVisible(find.text('Use these coordinates'));
       await tester.tap(find.text('Use these coordinates'));
       await tester.pumpAndSettle();
       expect(find.text('Coordinates entered'), findsOneWidget);

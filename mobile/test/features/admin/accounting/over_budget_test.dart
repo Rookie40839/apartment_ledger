@@ -44,7 +44,7 @@ void main() {
       ExpenseCategory(id: 'c1', name: 'Electricity', budgetUsedPercent: 112, overBudget: true),
       ExpenseCategory(id: 'c2', name: 'Water', budgetUsedPercent: 40),
     ]);
-    expect(find.text('Over budget this month: Electricity (112%)'), findsOneWidget);
+    expect(find.textContaining('Over budget this month: Electricity (112%)', findRichText: true), findsOneWidget);
   });
 
   testWidgets('no banner when every category is within budget', (tester) async {

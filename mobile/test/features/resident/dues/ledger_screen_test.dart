@@ -3,7 +3,6 @@ import 'dart:typed_data';
 import 'package:apartment_ledger/core/api_error.dart';
 import 'package:apartment_ledger/features/resident/dues/dues_repository.dart';
 import 'package:apartment_ledger/features/resident/dues/ledger_screen.dart';
-import 'package:apartment_ledger/shared/amount_text.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -41,9 +40,9 @@ void main() {
     expect(find.text('My ledger'), findsOneWidget);
     expect(find.text('December maintenance'), findsOneWidget);
     expect(find.text('Payment'), findsOneWidget);
-    expect(find.text('+'), findsOneWidget);
-    expect(find.text('-'), findsOneWidget);
-    expect(find.byWidgetPredicate((w) => w is AmountText && w.paise == 350000), findsNWidgets(3));
+    // The table: the charge as a debit and its running balance, the payment as a credit, then the totals.
+    expect(find.textContaining('3,500'), findsAtLeastNWidgets(3));
+    expect(find.text('Totals'), findsOneWidget);
   });
 
   testWidgets('Download ledger PDF asks the server and shows its error', (tester) async {

@@ -36,7 +36,7 @@ Future<void> _open(WidgetTester tester, AppRole role) async {
 }
 
 Future<void> _tab(WidgetTester tester, String name) async {
-  await tester.tap(find.widgetWithText(Tab, name));
+  await tester.tap(find.text(name).first); // the section chips under the header
   await tester.pumpAndSettle();
 }
 
@@ -44,34 +44,40 @@ void main() {
   testWidgets('resident can acknowledge and RSVP, but cannot post notices or schedule meetings', (tester) async {
     await _open(tester, AppRole.resident);
     expect(find.text('Water cut'), findsOneWidget);
+    await tester.tap(find.text('Water cut')); // a notice opens to its text and Acknowledge
+    await tester.pumpAndSettle();
     expect(find.text('Acknowledge'), findsOneWidget);
     expect(find.text('New notice'), findsNothing);
 
     await _tab(tester, 'Meetings');
-    expect(find.text('Going'), findsOneWidget);
+    expect(find.text('Attending'), findsOneWidget);
     expect(find.text('Schedule meeting'), findsNothing);
 
     await _tab(tester, 'Discussions');
-    expect(find.text('New topic'), findsOneWidget);
+    expect(find.text('New thread'), findsOneWidget);
   });
 
   testWidgets('admin can post notices and schedule meetings, but has no acknowledge or RSVP', (tester) async {
     await _open(tester, AppRole.admin);
     expect(find.text('New notice'), findsOneWidget);
+    await tester.tap(find.text('Water cut'));
+    await tester.pumpAndSettle();
     expect(find.text('Acknowledge'), findsNothing);
 
     await _tab(tester, 'Meetings');
     expect(find.text('Schedule meeting'), findsOneWidget);
-    expect(find.text('Going'), findsNothing);
+    expect(find.text('Attending'), findsNothing);
   });
 
   testWidgets('auditor and accountant can read but not write anything', (tester) async {
     await _open(tester, AppRole.auditor);
     expect(find.text('Water cut'), findsOneWidget);
     expect(find.text('New notice'), findsNothing);
+    await tester.tap(find.text('Water cut'));
+    await tester.pumpAndSettle();
     expect(find.text('Acknowledge'), findsNothing);
     await _tab(tester, 'Discussions');
-    expect(find.text('New topic'), findsNothing);
+    expect(find.text('New thread'), findsNothing);
   });
 
   testWidgets('accountant cannot post notices (the server would refuse)', (tester) async {
