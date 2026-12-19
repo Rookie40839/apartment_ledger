@@ -79,9 +79,11 @@ class Expense {
     this.vendor,
     this.description,
     this.invoiceKey,
+    this.recurring = false,
   });
   final String id;
   final String categoryId;
+  final bool recurring; // made by a recurring expense template
   final String? invoiceKey; // storage key of the attached invoice, if any
   final String expenseDate; // yyyy-MM-dd
   final int amountPaise;
@@ -98,6 +100,7 @@ class Expense {
         vendor: jsonStrOrNull(j, 'vendor'),
         description: jsonStrOrNull(j, 'description'),
         invoiceKey: jsonStrOrNull(j, 'invoiceS3Key'),
+        recurring: j['isRecurring'] == true || j['recurring'] == true,
       );
 
   bool get hasInvoice => invoiceKey != null && invoiceKey!.isNotEmpty;

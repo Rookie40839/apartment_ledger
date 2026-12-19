@@ -3,12 +3,16 @@ import 'dart:typed_data';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/money.dart';
 import '../../../core/storage_upload.dart';
+import '../../../core/theme.dart';
 import '../../../shared/async_body.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/page_header.dart';
 import 'accounting_repository.dart';
 import '../../../shared/chrome.dart';
 
@@ -57,24 +61,23 @@ class _CategoryField extends ConsumerWidget {
     return AsyncBodyInline<List<ExpenseCategory>>(
       value: ref.watch(expenseCategoriesProvider),
       onRetry: () => ref.invalidate(expenseCategoriesProvider),
-      data: (cats) => InputDecorator(
-        decoration: const InputDecoration(labelText: 'Category'),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            value: value,
-            hint: const Text('Choose'),
-            items: [for (final c in cats) DropdownMenuItem(value: c.id, child: Text(c.name))],
-            onChanged: onChanged,
-          ),
-        ),
+      data: (cats) => DropdownButtonFormField<String>(
+        key: ValueKey(value == null),
+        initialValue: value,
+        isExpanded: true,
+        hint: const Text('Choose'),
+        items: [for (final c in cats) DropdownMenuItem(value: c.id, child: Text(c.name))],
+        onChanged: onChanged,
       ),
     );
   }
 }
 
 class AddExpenseScreen extends ConsumerStatefulWidget {
-  const AddExpenseScreen({super.key});
+  const AddExpenseScreen({super.key, this.embedded = false});
+
+  /// ADM-06: the form as a card on the Expenses page; it clears itself after saving.
+  final bool embedded;
   @override
   ConsumerState<AddExpenseScreen> createState() => _AddExpenseScreenState();
 }
@@ -164,9 +167,22 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
             description: _description.text.trim().isEmpty ? null : _description.text.trim(),
           );
       ref.invalidate(expensesProvider);
+      ref.invalidate(expenseCategoriesProvider); // budget use changes
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Expense recorded.')));
-      Navigator.of(context).pop();
+      if (widget.embedded) {
+        setState(() {
+          _amount.clear();
+          _vendor.clear();
+          _description.clear();
+          _category = null;
+          _invoice = null;
+          _invoiceBytes = null;
+          _date = DateTime.now();
+        });
+      } else {
+        Navigator.of(context).pop();
+      }
     } on ApiError catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
@@ -176,46 +192,89 @@ class _AddExpenseScreenState extends ConsumerState<AddExpenseScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: SubPageAppBar(title: const Text('Add expense')),
-      body: ListView(padding: const EdgeInsets.all(16), children: [
-        _CategoryField(value: _category, onChanged: (v) => setState(() => _category = v)),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount (₹)'),
+    const muted = TextStyle(fontSize: 12.5, color: AppColors.textMuted);
+    final form = Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+      const Text('Add expense', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text)),
+      const SizedBox(height: 10),
+      Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const FieldLabel('Date'),
+            InkWell(
+              onTap: _busy ? null : _pickDate,
+              child: InputDecorator(
+                decoration: const InputDecoration(suffixIcon: Icon(LucideIcons.calendarDays, size: 18)),
+                child: Text(DateFormat('d MMM y').format(_date)),
+              ),
+            ),
+          ]),
         ),
-        const SizedBox(height: 12),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Date'),
-          subtitle: Text(DateFormat('d MMM y').format(_date)),
-          trailing: const Icon(Icons.calendar_today_outlined),
-          onTap: _busy ? null : _pickDate,
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+            const FieldLabel('Amount (₹)'),
+            TextField(
+              controller: _amount,
+              keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              decoration: const InputDecoration(hintText: '0'),
+            ),
+          ]),
         ),
-        TextField(controller: _vendor, decoration: const InputDecoration(labelText: 'Vendor (optional)')),
-        const SizedBox(height: 12),
-        TextField(controller: _description, decoration: const InputDecoration(labelText: 'Description (optional)')),
-        const SizedBox(height: 12),
-        OutlinedButton.icon(
-          onPressed: _busy ? null : _pickInvoice,
-          icon: const Icon(Icons.attach_file),
-          label: Text(_invoice == null ? 'Attach invoice (optional)' : _invoice!.name, overflow: TextOverflow.ellipsis),
-        ),
-        const SizedBox(height: 16),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+      ]),
+      const SizedBox(height: 10),
+      const FieldLabel('Category'),
+      _CategoryField(value: _category, onChanged: (v) => setState(() => _category = v)),
+      const SizedBox(height: 10),
+      const FieldLabel('Vendor'),
+      TextField(controller: _vendor, decoration: const InputDecoration(hintText: 'Who was paid')),
+      const SizedBox(height: 10),
+      const FieldLabel('Description'),
+      TextField(controller: _description, decoration: const InputDecoration(hintText: 'What for')),
+      const SizedBox(height: 12),
+      Material(
+        color: const Color(0xFFF3F6F4),
+        borderRadius: BorderRadius.circular(12),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(12),
+          onTap: _busy ? null : _pickInvoice,
+          child: Padding(
+            padding: const EdgeInsets.all(12),
+            child: Row(children: [
+              Container(
+                width: 38,
+                height: 38,
+                decoration: BoxDecoration(color: const Color(0xFFE6EEFA), borderRadius: BorderRadius.circular(10)),
+                child: const Icon(LucideIcons.file, size: 18, color: Color(0xFF2F5D9A)),
+              ),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(_invoice == null ? 'Attach invoice · PDF or image, max 5 MB' : _invoice!.name,
+                    overflow: TextOverflow.ellipsis, maxLines: 2, style: muted),
+              ),
+            ]),
           ),
-        FilledButton(
+        ),
+      ),
+      const SizedBox(height: 14),
+      if (_error != null)
+        Padding(
+          padding: const EdgeInsets.only(bottom: 12),
+          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+        ),
+      PressScale(
+        child: FilledButton(
+          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
           onPressed: _busy ? null : _save,
           child: _busy
               ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Save expense'),
+              : const Text('Save expense and post debit'),
         ),
-      ]),
+      ),
+    ]);
+    if (widget.embedded) return AppCard(child: form);
+    return Scaffold(
+      appBar: SubPageAppBar(),
+      body: ListView(padding: const EdgeInsets.all(16), children: [AppCard(child: form)]),
     );
   }
 }

@@ -19,6 +19,7 @@ class HeroCard extends StatelessWidget {
     this.linkText,
     this.onLink,
     this.overdue = false,
+    this.compact = false,
   });
 
   final String eyebrow;
@@ -31,6 +32,9 @@ class HeroCard extends StatelessWidget {
   final String? linkText;
   final VoidCallback? onLink;
   final bool overdue;
+
+  /// Shows the amount short ("₹18.4L"), for society-wide totals.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
@@ -80,7 +84,7 @@ class HeroCard extends StatelessWidget {
             EyebrowLabel(eyebrow, color: overdue ? soft : AppColors.warning),
             const SizedBox(height: 8),
             Row(crossAxisAlignment: CrossAxisAlignment.baseline, textBaseline: TextBaseline.alphabetic, children: [
-              Flexible(child: AmountText(amountPaise, fontSize: 40, color: Colors.white, currencyScale: 0.5)),
+              Flexible(child: AmountText(amountPaise, fontSize: 40, color: Colors.white, currencyScale: compact ? 0.8 : 0.5, compact: compact)),
               if (trailing != null) ...[
                 const SizedBox(width: 8),
                 Text(trailing!, style: const TextStyle(color: soft, fontSize: 14, fontWeight: FontWeight.w500)),

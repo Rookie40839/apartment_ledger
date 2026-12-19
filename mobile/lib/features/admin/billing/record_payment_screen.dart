@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
@@ -10,6 +11,9 @@ import 'payment_review.dart';
 import 'payment_validation.dart';
 import '../../../shared/amount_text.dart';
 import '../../../shared/eyebrow_label.dart';
+import '../../../core/theme.dart';
+import '../../../shared/ad_strip.dart';
+import '../../../shared/motion.dart';
 import '../../../shared/page_header.dart';
 import '../../../shared/chrome.dart';
 
@@ -118,60 +122,87 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
     return Scaffold(
       appBar: SubPageAppBar(),
       // DS4 (ADM-05): the bill in a summary card, then the same form and checks.
-      body: ListView(padding: const EdgeInsets.fromLTRB(16, 4, 16, 24), children: [
-        PageHeader(title: 'Record payment', subtitle: '${b.aptCode ?? 'Flat'} · ${monthLabel(b.billingMonth)}'),
-        Card(
-          child: Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-              const EyebrowLabel('Outstanding'),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        children: staggered([
+          const PageHeader(
+            eyebrow: 'Billing · Admin',
+            title: 'Record payment',
+            subtitle: 'Cash, cheque, UPI, NEFT or bank transfer.',
+          ),
+          const AdStrip(placement: AdPlacement.top, screen: 'BILLING'),
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel('Apartment code'),
+              InputDecorator(
+                decoration: const InputDecoration(),
+                child: Text(b.aptCode ?? 'Flat',
+                    style: const TextStyle(fontFamily: AppFonts.mono, fontSize: 15, letterSpacing: 1)),
+              ),
               const SizedBox(height: 6),
-              AmountText(b.outstandingPaise, fontSize: 26, fontWeight: FontWeight.w700, alwaysShowPaise: true),
+              Text('Bill for ${monthLabel(b.billingMonth)}',
+                  style: const TextStyle(fontSize: 12, color: AppColors.textMuted)),
+              const SizedBox(height: 14),
+              Row(children: [
+                const Expanded(child: EyebrowLabel('Outstanding')),
+                AmountText(b.outstandingPaise, fontSize: 22, fontWeight: FontWeight.w700, alwaysShowPaise: true),
+              ]),
             ]),
           ),
-        ),
-        const SizedBox(height: 16),
-        TextField(
-          controller: _amount,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Amount received (₹)'),
-        ),
-        const SizedBox(height: 12),
-        InputDecorator(
-          decoration: const InputDecoration(labelText: 'Method'),
-          child: DropdownButtonHideUnderline(
-            child: DropdownButton<String>(
-              isExpanded: true,
-              value: _method,
-              items: [for (final (v, l) in _methods) DropdownMenuItem(value: v, child: Text(l))],
-              onChanged: _busy ? null : (v) => setState(() => _method = v ?? _method),
+          const SizedBox(height: 12),
+          AppCard(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel('Amount received (₹)'),
+              TextField(
+                controller: _amount,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(hintText: '0.00'),
+              ),
+              const SizedBox(height: 12),
+              const FieldLabel('Method'),
+              DropdownButtonFormField<String>(
+                initialValue: _method,
+                isExpanded: true,
+                items: [for (final (v, l) in _methods) DropdownMenuItem(value: v, child: Text(l))],
+                onChanged: _busy ? null : (v) => setState(() => _method = v ?? _method),
+              ),
+              const SizedBox(height: 12),
+              const FieldLabel('Payment date'),
+              InkWell(
+                onTap: _busy ? null : _pickDate,
+                child: InputDecorator(
+                  decoration: const InputDecoration(suffixIcon: Icon(LucideIcons.calendarDays, size: 18)),
+                  child: Text(DateFormat('d MMM y').format(_date)),
+                ),
+              ),
+              const SizedBox(height: 12),
+              const FieldLabel('Reference / cheque no.', hint: '(optional)'),
+              TextField(controller: _reference),
+              const SizedBox(height: 12),
+              const FieldLabel('Notes', hint: '(optional)'),
+              TextField(controller: _notes),
+            ]),
+          ),
+          const SizedBox(height: 16),
+          if (_error != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 12),
+              child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            ),
+          PressScale(
+            child: FilledButton(
+              style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+              onPressed: _busy ? null : _save,
+              child: _busy
+                  ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                  : const Text('Record payment'),
             ),
           ),
-        ),
-        const SizedBox(height: 12),
-        ListTile(
-          contentPadding: EdgeInsets.zero,
-          title: const Text('Payment date'),
-          subtitle: Text(DateFormat('d MMM y').format(_date)),
-          trailing: const Icon(Icons.calendar_today_outlined),
-          onTap: _busy ? null : _pickDate,
-        ),
-        TextField(controller: _reference, decoration: const InputDecoration(labelText: 'Reference / cheque no. (optional)')),
-        const SizedBox(height: 12),
-        TextField(controller: _notes, decoration: const InputDecoration(labelText: 'Notes (optional)')),
-        const SizedBox(height: 16),
-        if (_error != null)
-          Padding(
-            padding: const EdgeInsets.only(bottom: 12),
-            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-          ),
-        FilledButton(
-          onPressed: _busy ? null : _save,
-          child: _busy
-              ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-              : const Text('Record payment'),
-        ),
-      ]),
+          const SizedBox(height: 14),
+          const AdStrip(placement: AdPlacement.bottom, screen: 'BILLING'),
+        ]),
+      ),
     );
   }
 }

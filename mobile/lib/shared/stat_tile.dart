@@ -17,8 +17,11 @@ class StatTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) => PressScale(
         enabled: onTap != null,
-        child: Card(
-          margin: EdgeInsets.zero,
+        child: DecoratedBox(
+          decoration: cardDecoration(radius: 14),
+          child: Material(
+          color: Colors.transparent,
+          borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
           child: InkWell(
             onTap: onTap,
@@ -42,6 +45,7 @@ class StatTile extends StatelessWidget {
                 ],
               ]),
             ),
+          ),
           ),
         ),
       );

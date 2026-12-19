@@ -278,3 +278,23 @@ class InfoNote extends StatelessWidget {
     );
   }
 }
+
+/// The apartment code in the prototype's pale green mono pill.
+class AptCodeTag extends StatelessWidget {
+  const AptCodeTag(this.code, {super.key, this.struck = false});
+  final String code;
+  final bool struck;
+
+  @override
+  Widget build(BuildContext context) => Container(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        decoration: BoxDecoration(color: const Color(0xFFE3F2EA), borderRadius: BorderRadius.circular(5)),
+        child: Text(code,
+            style: TextStyle(
+              fontFamily: AppFonts.mono,
+              fontSize: 11,
+              color: AppColors.forest,
+              decoration: struck ? TextDecoration.lineThrough : null,
+            )),
+      );
+}

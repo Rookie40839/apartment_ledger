@@ -128,17 +128,33 @@ class _InviteSummary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Card(
-      margin: EdgeInsets.zero,
-      color: AppColors.primary.withValues(alpha: 0.06),
-      child: ListTile(
-        leading: const Icon(Icons.apartment, color: AppColors.primary),
-        title: Text(info.societyName ?? 'Your society'),
-        subtitle: Text([
-          'Joining as ${roleLabel(info.role)}',
-          if (info.flatNumber != null) 'Flat ${info.flatNumber}',
-        ].join(' · ')),
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: const Color(0xFFDDF0E6),
+        borderRadius: BorderRadius.circular(AppRadii.card),
+        border: Border.all(color: const Color(0xFFB9DDC9)),
       ),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text("You're invited to",
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppColors.action)),
+        const SizedBox(height: 4),
+        Text(
+          [info.societyName ?? 'Your society', if (info.flatNumber != null) 'Flat ${info.flatNumber}'].join(' · '),
+          style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: AppColors.text, letterSpacing: -0.3),
+        ),
+        const SizedBox(height: 6),
+        Text.rich(
+          TextSpan(children: [
+            const TextSpan(text: 'Role assigned: '),
+            TextSpan(text: roleLabel(info.role), style: const TextStyle(fontWeight: FontWeight.w700)),
+            const TextSpan(text: ' · set by the inviting admin'),
+          ]),
+          style: const TextStyle(fontSize: 12.5, color: AppColors.textMuted),
+        ),
+        const SizedBox(height: 4),
+        const Text('Invites are single use.', style: TextStyle(fontSize: 12.5, color: AppColors.textMuted)),
+      ]),
     );
   }
 }
@@ -236,9 +252,11 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
         ),
       ]);
     }
-    return RegisterScaffold(title: 'Create your account', onBack: widget.onBack, children: [
-      _InviteSummary(widget.info),
-      const SizedBox(height: 16),
+    return RegisterScaffold(
+        title: widget.info.role == 'RESIDENT' ? 'Resident invite' : 'Admin invite',
+        onBack: widget.onBack,
+        top: _InviteSummary(widget.info),
+        children: [
       Form(
         key: _form,
         child: AccountFields(
@@ -402,9 +420,11 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
       ]);
     }
     final errorStyle = TextStyle(color: Theme.of(context).colorScheme.error);
-    return RegisterScaffold(title: 'Create your account', onBack: widget.onBack, children: [
-      _InviteSummary(widget.info),
-      const SizedBox(height: 16),
+    return RegisterScaffold(
+        title: widget.info.role == 'RESIDENT' ? 'Resident invite' : 'Admin invite',
+        onBack: widget.onBack,
+        top: _InviteSummary(widget.info),
+        children: [
       Form(
         key: _form,
         child: AccountFields(

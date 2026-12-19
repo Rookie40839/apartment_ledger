@@ -111,7 +111,10 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
         ),
       ]);
     }
-    return RegisterScaffold(title: 'Register a society', children: [
+    return RegisterScaffold(
+        title: 'Register your society',
+        subtitle: 'We verify the location once, then you set up the founding admin.',
+        children: [
       Form(
         key: _form,
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [

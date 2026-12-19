@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
+import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
@@ -8,11 +9,14 @@ import '../../../shared/amount_text.dart';
 import '../../../shared/async_body.dart';
 import '../../../shared/eyebrow_label.dart';
 import '../../../shared/segmented_tabs.dart';
+import '../../../core/theme.dart';
+import '../../../shared/ad_strip.dart';
+import '../../../shared/motion.dart';
+import '../../../shared/page_header.dart';
 import '../accounting/accounting_repository.dart';
 import '../../auth/session_provider.dart';
 import 'billing_settings_validation.dart';
 import 'settings_repository.dart';
-import '../../../shared/chrome.dart';
 
 const _lateFeeTypes = [('FLAT', 'Flat amount'), ('PERCENTAGE', 'Percentage of the bill')];
 
@@ -33,33 +37,40 @@ class BillingSettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _BillingSettingsScreenState extends ConsumerState<BillingSettingsScreen> {
-  int _tab = 0;
-
   @override
   Widget build(BuildContext context) {
     final canEdit = ref.watch(sessionProvider).valueOrNull?.role.canEditBillingSettings ?? false;
-    // DS4 (ADM-10/11): settings, and the late-fee waiver log beside them.
+    // DS4 (ADM-10/11): the late fee rule and billing settings, then the waiver log.
     return Scaffold(
-      appBar: SubPageAppBar(title: const Text('Billing settings')),
-      body: Column(children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
-          child: SegmentedTabs<int>(
-            segments: const [(0, 'Settings'), (1, 'Waiver log')],
-            selected: _tab,
-            onChanged: (t) => setState(() => _tab = t),
-          ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          ref.invalidate(billingSettingsProvider);
+          ref.invalidate(lateFeeWaiversProvider);
+        },
+        child: ListView(
+          physics: const AlwaysScrollableScrollPhysics(),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+          children: staggered([
+            const PageHeader(
+              eyebrow: 'Settings · Admin',
+              title: 'Late fees',
+              subtitle: 'Rules for late fees, monthly maintenance, and every waiver.',
+            ),
+            const AdStrip(placement: AdPlacement.top, screen: 'SETTINGS'),
+            const SizedBox(height: 12),
+            AsyncBodyInline<BillingSettings>(
+              value: ref.watch(billingSettingsProvider),
+              onRetry: () => ref.invalidate(billingSettingsProvider),
+              data: (s) => canEdit ? _SettingsForm(initial: s) : _SettingsView(settings: s),
+            ),
+            const SizedBox(height: 16),
+            const SectionHeader('Waiver log'),
+            const WaiverLog(),
+            const SizedBox(height: 12),
+            const AdStrip(placement: AdPlacement.bottom, screen: 'SETTINGS'),
+          ]),
         ),
-        Expanded(
-          child: _tab == 1
-              ? const WaiverLog()
-              : AsyncBody<BillingSettings>(
-                  value: ref.watch(billingSettingsProvider),
-                  onRetry: () => ref.invalidate(billingSettingsProvider),
-                  data: (s) => canEdit ? _SettingsForm(initial: s) : _SettingsView(settings: s),
-                ),
-        ),
-      ]),
+      ),
     );
   }
 }
@@ -68,37 +79,41 @@ class _BillingSettingsScreenState extends ConsumerState<BillingSettingsScreen> {
 class WaiverLog extends ConsumerWidget {
   const WaiverLog({super.key});
 
+  static const _cols = [104.0, 84.0, 84.0, 200.0];
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final fmt = DateFormat('d MMM y');
-    return AsyncBody<List<LateFeeWaiver>>(
+    const head = TextStyle(fontFamily: AppFonts.mono, fontSize: 10.5, letterSpacing: 0.6, color: AppColors.textMuted);
+    Widget row(List<Widget> cells) => Container(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 12),
+          decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Color(0xFFEDF1EE)))),
+          child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            for (var i = 0; i < cells.length; i++)
+              SizedBox(width: _cols[i], child: Align(alignment: Alignment.centerLeft, child: cells[i])),
+          ]),
+        );
+    return AsyncBodyInline<List<LateFeeWaiver>>(
       value: ref.watch(lateFeeWaiversProvider),
       onRetry: () => ref.invalidate(lateFeeWaiversProvider),
-      data: (list) => RefreshIndicator(
-        onRefresh: () => ref.refresh(lateFeeWaiversProvider.future),
-        child: list.isEmpty
-            ? ListView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                children: const [
-                  Padding(padding: EdgeInsets.all(32), child: Center(child: Text('No late fees have been waived.'))),
-                ],
-              )
-            : ListView.builder(
-                physics: const AlwaysScrollableScrollPhysics(),
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                itemCount: list.length,
-                itemBuilder: (_, i) {
-                  final w = list[i];
-                  return Card(
-                    child: ListTile(
-                      title: Text('${w.aptCode ?? 'Flat'} · ${fmt.format(w.createdAt)}'),
-                      subtitle: Text(w.reason),
-                      trailing: AmountText(w.amountPaise, fontSize: 15, fontWeight: FontWeight.w600, alwaysShowPaise: true),
-                    ),
-                  );
-                },
+      data: (list) => list.isEmpty
+          ? const AppCard(child: Text('No late fees have been waived.', style: TextStyle(color: AppColors.textMuted)))
+          : AppCard(
+              padding: EdgeInsets.zero,
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  row(const [Text('APT CODE', style: head), Text('DATE', style: head), Text('WAIVED', style: head), Text('REASON', style: head)]),
+                  for (final w in list)
+                    row([
+                      AptCodeTag(w.aptCode ?? 'Flat'),
+                      Text(fmt.format(w.createdAt), style: const TextStyle(fontSize: 12.5)),
+                      AmountText(w.amountPaise, fontSize: 13, fontWeight: FontWeight.w600, animate: false),
+                      Text(w.reason, style: const TextStyle(fontSize: 12.5), maxLines: 3, overflow: TextOverflow.ellipsis),
+                    ]),
+                ]),
               ),
-      ),
+            ),
     );
   }
 }
@@ -111,27 +126,25 @@ class _SettingsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final s = settings;
     final from = s.lateFeeEffectiveFrom;
-    return RefreshIndicator(
-      onRefresh: () => ref.refresh(billingSettingsProvider.future),
-      // DS4 (ADM-11): the read-only settings as one card.
-      child: ListView(physics: const AlwaysScrollableScrollPhysics(), padding: const EdgeInsets.all(16), children: [
-        if (!s.saved) const ListTile(leading: Icon(Icons.info_outline), title: Text(_notSavedHint)),
+    Widget line(String label, String value) => Container(
+          padding: const EdgeInsets.symmetric(vertical: 10),
+          decoration: const BoxDecoration(border: Border(top: BorderSide(color: Color(0xFFEDF1EE)))),
+          child: Row(children: [
+            Expanded(child: Text(label, style: const TextStyle(fontSize: 13.5, color: AppColors.textMuted))),
+            Text(value, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w600)),
+          ]),
+        );
+    // DS4 (ADM-11): the read-only settings as one card.
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!s.saved)
+          const Padding(padding: EdgeInsets.only(bottom: 10), child: InfoNote(tone: PillTone.amber, child: Text(_notSavedHint))),
         const EyebrowLabel('Billing and late fees'),
         const SizedBox(height: 8),
-        Card(
-          child: Column(children: [
-            ListTile(title: const Text('Monthly maintenance'), subtitle: Text(formatPaise(s.maintenancePaise))),
-            const Divider(height: 1),
-            ListTile(title: const Text('Due day'), subtitle: Text('Day ${s.dueDay} of each month')),
-            const Divider(height: 1),
-            ListTile(title: const Text('Late fee'), subtitle: Text(lateFeeLabel(s))),
-            const Divider(height: 1),
-            ListTile(
-              title: const Text('Late fee effective from'),
-              subtitle: Text(from == null ? 'Not set' : DateFormat('d MMM y').format(from)),
-            ),
-          ]),
-        ),
+        line('Monthly maintenance', formatPaise(s.maintenancePaise)),
+        line('Due day', 'Day ${s.dueDay} of each month'),
+        line('Late fee', lateFeeLabel(s)),
+        line('Late fee effective from', from == null ? 'Not set' : DateFormat('d MMM y').format(from)),
       ]),
     );
   }
@@ -207,70 +220,96 @@ class _SettingsFormState extends ConsumerState<_SettingsForm> {
   @override
   Widget build(BuildContext context) {
     final percentage = _type == 'PERCENTAGE';
-    return ListView(padding: const EdgeInsets.all(16), children: [
-      if (!_saved)
-        const Padding(padding: EdgeInsets.only(bottom: 12), child: Text(_notSavedHint)),
-      TextField(
-        controller: _maintenance,
-        enabled: !_busy,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: const InputDecoration(labelText: 'Monthly maintenance (₹)'),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _dueDay,
-        enabled: !_busy,
-        keyboardType: TextInputType.number,
-        decoration: const InputDecoration(labelText: 'Due day of the month (1 to 28)'),
-      ),
-      const SizedBox(height: 12),
-      InputDecorator(
-        decoration: const InputDecoration(labelText: 'Late fee type'),
-        child: DropdownButtonHideUnderline(
-          child: DropdownButton<String>(
-            isExpanded: true,
-            value: _type,
-            items: [for (final (v, l) in _lateFeeTypes) DropdownMenuItem(value: v, child: Text(l))],
-            onChanged: _busy ? null : (v) => setState(() => _type = v ?? _type),
+    return AppCard(
+      child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+        if (!_saved)
+          const Padding(padding: EdgeInsets.only(bottom: 12), child: InfoNote(tone: PillTone.amber, child: Text(_notSavedHint))),
+        const EyebrowLabel('Late fee rule'),
+        const SizedBox(height: 10),
+        const FieldLabel('Type'),
+        SegmentedTabs<String>(
+          segments: const [('FLAT', 'Flat amount (₹)'), ('PERCENTAGE', 'Percentage (%)')],
+          selected: _type,
+          onChanged: (v) {
+            if (!_busy) setState(() => _type = v);
+          },
+        ),
+        const SizedBox(height: 12),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              FieldLabel(percentage ? 'Late fee (% of the bill)' : 'Late fee (₹)'),
+              TextField(
+                controller: _lateFee,
+                enabled: !_busy,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(hintText: 'None'),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel('Effective from'),
+              InkWell(
+                onTap: _busy ? null : _pickDate,
+                child: InputDecorator(
+                  decoration: InputDecoration(
+                    suffixIcon: _from == null
+                        ? const Icon(LucideIcons.calendarDays, size: 18)
+                        : IconButton(
+                            tooltip: 'Clear date',
+                            icon: const Icon(LucideIcons.x, size: 16),
+                            onPressed: _busy ? null : () => setState(() => _from = null),
+                          ),
+                  ),
+                  child: Text(_from == null ? 'Not set' : DateFormat('d MMM y').format(_from!)),
+                ),
+              ),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 6),
+        const Text('Leave the fee empty for no late fee. Future-dated changes apply only to bills generated after the date.',
+            style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+        const SizedBox(height: 16),
+        const EyebrowLabel('Monthly maintenance'),
+        const SizedBox(height: 10),
+        Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel('Amount (₹)'),
+              TextField(
+                controller: _maintenance,
+                enabled: !_busy,
+                keyboardType: const TextInputType.numberWithOptions(decimal: true),
+              ),
+            ]),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const FieldLabel('Due day', hint: '(1 to 28)'),
+              TextField(controller: _dueDay, enabled: !_busy, keyboardType: TextInputType.number),
+            ]),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 12),
+            child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+          ),
+        PressScale(
+          child: FilledButton(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            onPressed: _busy ? null : _save,
+            child: _busy
+                ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
+                : const Text('Save settings'),
           ),
         ),
-      ),
-      const SizedBox(height: 12),
-      TextField(
-        controller: _lateFee,
-        enabled: !_busy,
-        keyboardType: const TextInputType.numberWithOptions(decimal: true),
-        decoration: InputDecoration(
-          labelText: percentage ? 'Late fee (% of the bill)' : 'Late fee (₹)',
-          helperText: 'Leave empty for no late fee.',
-        ),
-      ),
-      const SizedBox(height: 12),
-      ListTile(
-        contentPadding: EdgeInsets.zero,
-        title: const Text('Late fee effective from (optional)'),
-        subtitle: Text(_from == null ? 'Not set' : DateFormat('d MMM y').format(_from!)),
-        onTap: _busy ? null : _pickDate,
-        trailing: _from == null
-            ? const Icon(Icons.calendar_today_outlined)
-            : IconButton(
-                tooltip: 'Clear date',
-                icon: const Icon(Icons.clear),
-                onPressed: _busy ? null : () => setState(() => _from = null),
-              ),
-      ),
-      const SizedBox(height: 16),
-      if (_error != null)
-        Padding(
-          padding: const EdgeInsets.only(bottom: 12),
-          child: Text(_error!, style: TextStyle(color: Theme.of(context).colorScheme.error)),
-        ),
-      FilledButton(
-        onPressed: _busy ? null : _save,
-        child: _busy
-            ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
-            : const Text('Save'),
-      ),
-    ]);
+      ]),
+    );
   }
 }
