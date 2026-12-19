@@ -1,4 +1,3 @@
-import 'package:apartment_ledger/core/theme.dart';
 import 'package:apartment_ledger/features/admin/people/flats_screen.dart';
 import 'package:apartment_ledger/features/admin/people/people_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -28,9 +27,9 @@ void main() {
   });
 
   test('each status has its own colour', () {
-    expect(flatColors('OCCUPIED').$1, AppColors.actionSoft);
-    expect(flatColors('PARTIAL').$1, AppColors.warningSoft);
-    expect(flatColors('VACANT').$1, AppColors.surface);
+    final colours = {for (final s in ['OCCUPIED', 'PARTIAL', 'VACANT']) flatColors(s).$1};
+    expect(colours.length, 3);
+    expect(flatColors('UNKNOWN').$1, isNot(flatColors('OCCUPIED').$1));
   });
 
   testWidgets('the grid shows each block, a legend and a tile per flat', (tester) async {
@@ -45,13 +44,13 @@ void main() {
       child: const MaterialApp(home: FlatsScreen()),
     ));
     await tester.pumpAndSettle();
-    expect(find.text('3 flats · 1 occupied'), findsOneWidget);
-    expect(find.text('BLOCK A'), findsOneWidget);
-    expect(find.text('BLOCK B'), findsOneWidget);
+    expect(find.text('Flats & residents'), findsOneWidget);
+    expect(find.text('Block A'), findsOneWidget);
+    expect(find.text('Block B'), findsOneWidget);
     for (final l in ['Occupied', 'Partly occupied', 'Vacant']) {
-      expect(find.text(l), findsOneWidget, reason: l);
+      expect(find.text(l), findsWidgets, reason: l); // legend, and a count tile for two of them
     }
-    expect(find.text('101'), findsOneWidget);
+    expect(find.text('A-101'), findsOneWidget);
     expect(find.bySemanticsLabel('A-101, occupied, 2 residents'), findsOneWidget);
     expect(find.text('Add flat'), findsOneWidget);
   });

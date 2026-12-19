@@ -53,7 +53,12 @@ class StatusChip extends StatelessWidget {
       child: Row(mainAxisSize: MainAxisSize.min, children: [
         Container(width: 5, height: 5, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
         const SizedBox(width: 5),
-        Text(label, style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+        Flexible(
+          child: Text(label,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: TextStyle(color: color, fontSize: 11, fontWeight: FontWeight.w600)),
+        ),
       ]),
     );
   }
@@ -351,7 +356,9 @@ class _BillRow extends StatelessWidget {
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(shortMonthLabel(bill.billingMonth), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5)),
               if (submission != null)
-                Text(submission!.isWaiting ? 'UTR sent' : 'Check UTR',
+                Text(submission!.label,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
                     style: TextStyle(
                         fontSize: 11, color: submission!.isWaiting ? const Color(0xFFB0700E) : AppColors.danger)),
             ]),

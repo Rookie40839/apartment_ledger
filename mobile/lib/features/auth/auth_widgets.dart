@@ -157,7 +157,7 @@ class ErrorText extends StatelessWidget {
   }
 }
 
-/// Three translucent rounded cards stacked in perspective, bobbing gently.
+/// Three translucent rounded cards stacked in perspective that fan out once when the page opens.
 class _GlassStack extends StatefulWidget {
   const _GlassStack();
   @override
@@ -165,15 +165,15 @@ class _GlassStack extends StatefulWidget {
 }
 
 class _GlassStackState extends State<_GlassStack> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(seconds: 6));
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1400));
 
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     if (MediaQuery.of(context).disableAnimations) {
-      _c.stop();
-    } else if (!_c.isAnimating) {
-      _c.repeat(reverse: true);
+      _c.value = 1;
+    } else if (_c.isDismissed) {
+      _c.forward();
     }
   }
 
@@ -188,12 +188,12 @@ class _GlassStackState extends State<_GlassStack> with SingleTickerProviderState
     return AnimatedBuilder(
       animation: _c,
       builder: (context, _) {
-        final t = Curves.easeInOut.transform(_c.value);
+        final t = Curves.easeOutCubic.transform(_c.value);
         return Stack(children: [
           for (var i = 0; i < 3; i++)
             Positioned(
               left: 10.0 + i * 16,
-              top: 10.0 + i * 22 - t * (6 + i * 3),
+              top: 10.0 + i * 22 * t,
               right: 10.0 - i * 6,
               height: 110,
               child: Transform(

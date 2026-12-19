@@ -9,6 +9,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/fake_adapter.dart';
 import '../../helpers/fake_auth_repository.dart';
+import '../../helpers/field_finder.dart';
 
 const _old = Tokens(access: 'a1', refresh: 'r1', role: 'ADMIN', userType: 'ADMIN', societyId: 's1');
 const _fresh = Tokens(access: 'a2', refresh: 'r2', role: 'ADMIN', userType: 'ADMIN', societyId: 's1');
@@ -31,10 +32,10 @@ Future<(MemoryTokenStore, FakeAuthRepository, ProviderContainer)> _open(WidgetTe
 }
 
 Future<void> _fill(WidgetTester tester, String current, String next, String confirm) async {
-  await tester.enterText(find.widgetWithText(TextField, 'Current password'), current);
-  await tester.enterText(find.widgetWithText(TextField, 'New password'), next);
-  await tester.enterText(find.widgetWithText(TextField, 'Repeat new password'), confirm);
-  await tester.tap(find.widgetWithText(FilledButton, 'Change password'));
+  await tester.enterText(fieldBelow('Current password'), current);
+  await tester.enterText(fieldBelow('New password'), next);
+  await tester.enterText(fieldBelow('Confirm new password'), confirm);
+  await tester.tap(find.widgetWithText(OutlinedButton, 'Update password'));
   await tester.pumpAndSettle();
 }
 

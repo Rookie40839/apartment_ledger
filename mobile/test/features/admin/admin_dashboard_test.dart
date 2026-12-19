@@ -112,7 +112,7 @@ void main() {
     expect(find.byWidgetPredicate((w) => w is AmountText && w.paise == 184000000), findsOneWidget);
     expect(find.text('of ₹24.6L'), findsOneWidget);
     expect(find.text('74% collected · 17 flats are behind'), findsOneWidget);
-    expect(find.text('2 flats have no bill this month'), findsOneWidget);
+    expect(find.text('2 bills not generated'), findsOneWidget);
     expect(find.text('1 unassigned complaint'), findsOneWidget);
     expect(find.textContaining('flagged payment'), findsNothing); // zero: not listed
     expect(find.text('1 registration waiting'), findsOneWidget);

@@ -30,9 +30,11 @@ Future<void> _openLog(WidgetTester tester, List<LateFeeWaiver> list) async {
     ],
     child: const MaterialApp(home: BillingSettingsScreen()),
   ));
+  tester.view.physicalSize = const Size(800, 2400);
+  tester.view.devicePixelRatio = 1;
+  addTearDown(tester.view.reset);
   await tester.pumpAndSettle();
-  await tester.tap(find.text('Waiver log'));
-  await tester.pumpAndSettle();
+  expect(find.text('Waiver log'), findsOneWidget);
 }
 
 void main() {
@@ -50,9 +52,9 @@ void main() {
     await _openLog(tester, [
       LateFeeWaiver(id: 'w1', amountPaise: 5000, reason: 'first time', aptCode: 'A-101', createdAt: DateTime(2026, 12, 2)),
     ]);
-    expect(find.text('A-101 · 2 Dec 2026'), findsOneWidget);
+    expect(find.text('A-101'), findsOneWidget);
+    expect(find.text('2 Dec 2026'), findsOneWidget);
     expect(find.text('first time'), findsOneWidget);
-    expect(find.text('Day 10 of each month'), findsNothing);
   });
 
   testWidgets('empty log says so', (tester) async {
