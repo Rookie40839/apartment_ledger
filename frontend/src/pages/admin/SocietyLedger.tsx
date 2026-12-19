@@ -1,4 +1,9 @@
 import React, { useState, useEffect } from 'react';
+import { PageHeader, StatTile } from '../../components/ui/Design';
+import { CountUp } from '../../components/ui/motion';
+
+const exactRupees = (paise: number) => `₹${(Math.abs(paise) / 100).toLocaleString('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+const accountLabel = (a: string) => a.charAt(0) + a.slice(1).toLowerCase().replace(/_/g, ' ');
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../services/api';
 
@@ -28,14 +33,16 @@ export const SocietyLedger: React.FC = () => {
   }, [societyId]);
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
-        <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Society Trial Balance</h2>
+    <div className="space-y-5">
+      <PageHeader eyebrow="Accounts · Admin" title="Ledger" subtitle="Society double-entry ledger: every account and its balance." />
+    <div className="card al-enter overflow-hidden">
+      <div className="px-5 pt-5 pb-1 flex justify-between items-center gap-3">
+        <h2 className="text-[16px] font-bold text-[var(--color-text)]">Trial balance</h2>
       </div>
 
       <div className="p-6">
         {error && (
-          <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
+          <div className="mb-6 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
             {error}
           </div>
         )}
@@ -45,30 +52,25 @@ export const SocietyLedger: React.FC = () => {
         ) : trialBalance ? (
           <div className="space-y-6">
             <div className="grid grid-cols-2 gap-4">
-              <div className="bg-[var(--color-neutral-50)] p-4 rounded-lg border border-[var(--color-neutral-200)]">
-                <h3 className="text-sm font-medium text-[var(--color-neutral-500)]">Total Debits</h3>
-                <p className="text-2xl font-bold text-red-600">₹{(trialBalance.totalDebits / 100).toFixed(2)}</p>
-              </div>
-              <div className="bg-[var(--color-neutral-50)] p-4 rounded-lg border border-[var(--color-neutral-200)]">
-                <h3 className="text-sm font-medium text-[var(--color-neutral-500)]">Total Credits</h3>
-                <p className="text-2xl font-bold text-green-600">₹{(trialBalance.totalCredits / 100).toFixed(2)}</p>
-              </div>
+              <StatTile i={0} label="Total debits" value={<CountUp value={trialBalance.totalDebits} format={exactRupees} />} />
+              <StatTile i={1} label="Total credits" tone="green" value={<CountUp value={trialBalance.totalCredits} format={exactRupees} />}
+                caption={trialBalance.totalDebits === trialBalance.totalCredits ? 'Balanced' : 'Debits and credits do not match'} />
             </div>
 
             <div className="border border-[var(--color-neutral-200)] rounded-lg overflow-hidden">
               <table className="w-full text-left border-collapse">
-                <thead className="bg-[var(--color-neutral-50)]">
-                  <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
-                    <th className="px-4 py-3 font-medium">Account Name</th>
+                <thead className="border-b border-[var(--color-neutral-200)]">
+                  <tr className="border-b border-[var(--color-neutral-200)] text-[var(--color-neutral-500)] font-mono text-[11px] uppercase tracking-wider">
+                    <th className="px-4 py-3 font-medium">Account</th>
                     <th className="px-4 py-3 font-medium text-right">Balance (INR)</th>
                   </tr>
                 </thead>
                 <tbody className="text-sm">
                   {Object.entries(trialBalance.accountBalancesPaise).map(([account, balance]: any) => (
-                    <tr key={account} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)]">
-                      <td className="px-4 py-3 font-medium text-[var(--color-neutral-900)]">{account}</td>
-                      <td className={`px-4 py-3 text-right font-medium ${balance >= 0 ? 'text-red-600' : 'text-green-600'}`}>
-                        {balance >= 0 ? '+' : '-'} ₹{Math.abs(balance / 100).toFixed(2)}
+                    <tr key={account} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-page)]/60">
+                      <td className="px-4 py-3 font-medium text-[var(--color-neutral-900)]">{accountLabel(account)}</td>
+                      <td className={`px-4 py-3 text-right font-medium tnum ${balance >= 0 ? 'text-[var(--color-text)]' : 'text-[var(--color-action)]'}`}>
+                        {balance >= 0 ? '+' : '-'} {exactRupees(balance)}
                       </td>
                     </tr>
                   ))}
@@ -83,6 +85,7 @@ export const SocietyLedger: React.FC = () => {
           </div>
         ) : null}
       </div>
+    </div>
     </div>
   );
 };

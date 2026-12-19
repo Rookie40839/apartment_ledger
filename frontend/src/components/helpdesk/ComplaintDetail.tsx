@@ -31,7 +31,11 @@ interface TimelineEntry {
   note?: string | null;
 }
 
-export const StatusPill: React.FC<{ status: string }> = ({ status }) => <Pill tone={statusTone(status)}>{status.replace('_', ' ')}</Pill>;
+const complaintTone = (s: string) => (s === 'OPEN' ? 'yellow' : s === 'IN_PROGRESS' ? 'blue' : s === 'RESOLVED' ? 'green' : statusTone(s));
+
+export const StatusPill: React.FC<{ status: string }> = ({ status }) => (
+  <Pill tone={complaintTone(status)}>{(status.charAt(0) + status.slice(1).toLowerCase()).replace(/_/g, ' ')}</Pill>
+);
 
 const describe = (t: TimelineEntry) => {
   const who = t.actorType === 'RESIDENT' ? 'Resident' : t.actorType ? 'Committee' : 'System';
@@ -92,7 +96,7 @@ export const ComplaintDetail: React.FC<{
             {complaint.ticketId ?? complaint.id.slice(0, 8)}
             {complaint.aptCode ? ` · Flat ${complaint.aptCode}` : ''} · {new Date(complaint.createdAt).toLocaleString('en-IN')}
           </p>
-          <h3 className="text-xl font-semibold text-[var(--color-neutral-900)]">{complaint.title}</h3>
+          <h3 className="text-[16px] font-bold text-[var(--color-text)]">{complaint.title}</h3>
         </div>
         <StatusPill status={complaint.status} />
       </div>

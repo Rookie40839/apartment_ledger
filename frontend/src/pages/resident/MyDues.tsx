@@ -2,33 +2,40 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { PaySeveralBills } from '../../components/PaySeveralBills';
 import { Button } from '../../components/ui/Button';
-import { Alert } from '../../components/ui/Kit';
+import { Alert, Empty, Pill, Table, Td, Th } from '../../components/ui/Kit';
+import { Chips, HeroCard, PageHeader, Segmented, Surface, FootNote } from '../../components/ui/Design';
+import { CountUp } from '../../components/ui/motion';
+import { methodLabel, wholeRupees } from '../../services/format';
+import { useMe } from '../../hooks/useMe';
 import { committeeConfirmed, dues, monthLabel, rupees, saveBlob, type Bill, type LedgerEntry, type Payment } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { billsToPay, billSubmission, isPayable, outstandingPaise } from '../../services/utrPayment';
 
 type Tab = 'bills' | 'payments' | 'statement';
 
-const statusClass = (status: string) =>
+const statusTone = (status: string): 'green' | 'yellow' | 'red' | 'grey' =>
   status === 'PAID' || status === 'CONFIRMED' || status === 'CREDITED'
-    ? 'bg-green-100 text-green-700'
+    ? 'green'
     : status === 'PENDING' || status === 'PARTIALLY_PAID' || status === 'SUBMITTED'
-      ? 'bg-yellow-100 text-yellow-700'
-      : status === 'VOID' || status === 'CANCELLED'
-        ? 'bg-[var(--color-neutral-100)] text-[var(--color-neutral-600)]'
-        : 'bg-red-100 text-red-700';
+      ? 'yellow'
+      : status === 'VOID' || status === 'CANCELLED' || status === 'WRITTEN_OFF'
+        ? 'grey'
+        : 'red';
 
 const statusLabel = (status: string) =>
   status === 'SUBMITTED' ? 'Waiting for confirmation'
-    : status === 'FAILED' ? 'REJECTED'
+    : status === 'FAILED' ? 'Rejected'
       : status === 'CREDITED' ? 'Kept as credit' // L2: the bill was paid meanwhile; this part went to the flat's credit
-        : status.replace('_', ' ');
+        : (status.charAt(0) + status.slice(1).toLowerCase()).replace(/_/g, ' ');
 
-export const StatusPill: React.FC<{ status: string }> = ({ status }) => (
-  <span className={`px-2 py-1 text-xs font-medium rounded-full ${statusClass(status)}`}>{statusLabel(status)}</span>
-);
+export const StatusPill: React.FC<{ status: string }> = ({ status }) => <Pill tone={statusTone(status)}>{statusLabel(status)}</Pill>;
 
-const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN') : '-');
+type BillFilter = 'ALL' | 'PAID' | 'PENDING' | 'OVERDUE';
+const FILTERS: ReadonlyArray<readonly [BillFilter, string]> = [['ALL', 'All'], ['PAID', 'Paid'], ['PENDING', 'Pending'], ['OVERDUE', 'Overdue']];
+const matches = (b: Bill, f: BillFilter) =>
+  f === 'ALL' ? true : f === 'PAID' ? b.status === 'PAID' : f === 'OVERDUE' ? b.status === 'OVERDUE' : b.status === 'PENDING' || b.status === 'PARTIALLY_PAID';
+
+const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
 
 export const MyDues: React.FC = () => {
   const [tab, setTab] = useState<Tab>('bills');
@@ -41,6 +48,8 @@ export const MyDues: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [payingSeveral, setPayingSeveral] = useState(false);
   const [justSubmitted, setJustSubmitted] = useState(false);
+  const [filter, setFilter] = useState<BillFilter>('ALL');
+  const me = useMe();
 
   const load = useCallback(async () => {
     setError('');
@@ -88,188 +97,170 @@ export const MyDues: React.FC = () => {
 
   const totalDue = bills.filter(isPayable).reduce((sum, b) => sum + outstandingPaise(b), 0);
 
-  const tabClass = (t: Tab) =>
-    `px-4 py-2 text-sm font-medium rounded-md transition-all ${
-      tab === t ? 'bg-white text-[var(--color-primary-600)] shadow-sm' : 'text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)]'
-    }`;
+  const aptCode = me?.aptCode;
+  const shown = bills.filter((b) => matches(b, filter));
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] bg-[var(--color-neutral-50)]">
-        <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">My Dues</h2>
+    <div className="space-y-5">
+      <PageHeader eyebrow="Dues · Resident" title="My dues" subtitle="Every bill for your flat, with its late fees and status." />
+
+      {error && <Alert>{error}</Alert>}
+
+      <div className="grid gap-4 lg:grid-cols-[1.5fr_1fr]">
+        <HeroCard
+          eyebrow={`Outstanding${aptCode ? ` · ${aptCode}` : ''}`}
+          amount={<CountUp value={totalDue} format={(n) => wholeRupees(n)} />}
+          sub={totalDue > 0 ? 'Open a bill to pay it, or pay several at once.' : "You're all paid up."}
+          i={1}
+        >
+          <div className="mt-4 flex flex-wrap items-center gap-4">
+            {toPay.length > 1 ? (
+              <button
+                type="button"
+                onClick={() => { setTab('bills'); setJustSubmitted(false); setPayingSeveral(true); }}
+                className="h-11 px-5 rounded-[var(--radius-button)] bg-white text-[var(--color-forest)] text-[15px] font-semibold hover:bg-white/90"
+              >
+                Pay all due
+              </button>
+            ) : toPay.length === 1 ? (
+              <Link to={`/resident/dues/${toPay[0].id}`} className="inline-flex items-center h-11 px-5 rounded-[var(--radius-button)] bg-white text-[var(--color-forest)] text-[15px] font-semibold hover:bg-white/90">
+                Pay now
+              </Link>
+            ) : null}
+            <button type="button" onClick={() => setTab('statement')} className="text-[14px] font-semibold text-[var(--color-warning)] hover:underline">
+              Ledger →
+            </button>
+          </div>
+        </HeroCard>
+        <Surface i={2} className="h-full flex flex-col justify-center">
+          <p className="text-[13px] text-[var(--color-text-muted)]">Credit with the society</p>
+          <p className="mt-1 text-[28px] font-bold text-[var(--color-action)]"><CountUp value={credit} format={(n) => wholeRupees(n)} /></p>
+          <p className="mt-1 text-xs text-[var(--color-text-muted)]">Used automatically on your next bills.</p>
+        </Surface>
       </div>
 
-      <div className="p-6 space-y-6">
-        {error && <div className="p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">{error}</div>}
+      <Segmented
+        value={tab}
+        onChange={setTab}
+        options={[['bills', 'Bills'], ['payments', 'Payments'], ['statement', 'Statement']]}
+        className="w-full sm:w-fit sm:min-w-[380px]"
+      />
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <div className="bg-blue-50 border border-blue-200 p-5 rounded-xl">
-            <h3 className="text-blue-800 font-medium mb-1">Total outstanding</h3>
-            <p className="text-3xl font-bold text-blue-900">{rupees(totalDue)}</p>
-            <p className="text-sm text-blue-700 mt-1">Open a bill to pay it.</p>
-          </div>
-          <div className="bg-green-50 border border-green-200 p-5 rounded-xl">
-            <h3 className="text-green-800 font-medium mb-1">Credit with the society</h3>
-            <p className="text-3xl font-bold text-green-900">{rupees(credit)}</p>
-            <p className="text-sm text-green-700 mt-1">Used automatically on your next bills.</p>
-          </div>
-        </div>
+      {tab === 'bills' && justSubmitted && <Alert kind="success">Submitted. Your committee will confirm it.</Alert>}
+      {tab === 'bills' && payingSeveral && (
+        <PaySeveralBills bills={toPay} onSubmitted={submittedSeveral} onCancel={() => setPayingSeveral(false)} />
+      )}
 
-        <div className="flex p-1 bg-[var(--color-neutral-100)] rounded-lg w-fit">
-          <button className={tabClass('bills')} onClick={() => setTab('bills')}>Bills</button>
-          <button className={tabClass('payments')} onClick={() => setTab('payments')}>Payments</button>
-          <button className={tabClass('statement')} onClick={() => setTab('statement')}>Statement</button>
-        </div>
-
-        {tab === 'bills' && justSubmitted && <Alert kind="success">Submitted. Your committee will confirm it.</Alert>}
-        {tab === 'bills' && !payingSeveral && toPay.length > 1 && (
-          <Button size="sm" variant="secondary" onClick={() => { setJustSubmitted(false); setPayingSeveral(true); }}>
-            Pay several bills
-          </Button>
-        )}
-        {tab === 'bills' && payingSeveral && (
-          <PaySeveralBills bills={toPay} onSubmitted={submittedSeveral} onCancel={() => setPayingSeveral(false)} />
-        )}
-
-        {tab === 'bills' &&
-          (loading ? (
-            <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
-          ) : bills.length === 0 ? (
-            <div className="text-center text-[var(--color-neutral-500)] py-8">No bills yet.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
-                    <th className="pb-3 font-medium">Month</th>
-                    <th className="pb-3 font-medium">Total</th>
-                    <th className="pb-3 font-medium">Outstanding</th>
-                    <th className="pb-3 font-medium">Status</th>
-                    <th className="pb-3 font-medium">Due date</th>
-                    <th className="pb-3 font-medium"></th>
-                  </tr>
-                </thead>
-                <tbody className="text-sm">
-                  {bills.map((bill) => {
+      {tab === 'bills' && (
+        <>
+          {aptCode && <p className="text-[13px] text-[var(--color-text-muted)]">Bills for {aptCode}{me?.flatLabel ? ` · Flat ${me.flatLabel}` : ''}</p>}
+          <Chips value={filter} onChange={setFilter} options={FILTERS} />
+          <Surface padded={false} i={3}>
+            {loading ? (
+              <Empty>Loading bills...</Empty>
+            ) : shown.length === 0 ? (
+              <Empty>{bills.length === 0 ? 'No bills yet.' : 'No bills match this filter.'}</Empty>
+            ) : (
+              <div className="px-4">
+                <Table head={<><Th>Month</Th><Th right>Bill</Th><Th right>Late fee</Th><Th right>Total</Th><Th>Status</Th><Th>Due</Th><Th /></>}>
+                  {shown.map((bill) => {
                     const submission = isPayable(bill) ? billSubmission(bill.id, payments ?? []) : null;
+                    const late = (bill.lateFeePaise ?? 0) > 0;
                     return (
-                    <tr key={bill.id} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)]">
-                      <td className="py-3 font-medium text-[var(--color-neutral-900)]">{monthLabel(bill.billingMonth)}</td>
-                      <td className="py-3">{rupees(bill.totalPaise)}</td>
-                      <td className="py-3">{isPayable(bill) ? rupees(outstandingPaise(bill)) : '-'}</td>
-                      <td className="py-3">
-                        <StatusPill status={bill.status} />
-                        {submission?.kind === 'submitted' && <p className="text-xs text-[#6B5A1E] mt-1">Payment submitted</p>}
-                        {submission?.kind === 'rejected' && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {submission.note}</p>}
-                      </td>
-                      <td className="py-3 text-[var(--color-neutral-600)]">{fmtDate(bill.dueDate)}</td>
-                      <td className="py-3 text-right">
-                        <Link to={`/resident/dues/${bill.id}`} className="font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
-                          {submission?.kind === 'rejected' ? 'Submit again' : submission?.kind === 'submitted' || !isPayable(bill) ? 'View' : 'View and pay'}
-                        </Link>
-                      </td>
-                    </tr>
+                      <tr key={bill.id} className="hover:bg-[var(--color-page)]/60 transition-colors">
+                        <Td className="font-semibold whitespace-nowrap">{monthLabel(bill.billingMonth)}</Td>
+                        <Td right className="tnum">{wholeRupees(bill.baseAmountPaise)}</Td>
+                        <Td right className={`tnum ${late ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-hint)]'}`}>{late ? wholeRupees(bill.lateFeePaise ?? 0) : '–'}</Td>
+                        <Td right className={`tnum font-semibold ${late ? 'text-[var(--color-danger)]' : ''}`}>{wholeRupees(bill.totalPaise)}</Td>
+                        <Td>
+                          <StatusPill status={bill.status} />
+                          {isPayable(bill) && outstandingPaise(bill) !== bill.totalPaise && (
+                            <p className="text-xs text-[var(--color-text-muted)] mt-1">{rupees(outstandingPaise(bill))} left</p>
+                          )}
+                          {submission?.kind === 'submitted' && <p className="text-xs text-[#6B5A1E] mt-1">Payment submitted</p>}
+                          {submission?.kind === 'rejected' && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {submission.note}</p>}
+                        </Td>
+                        <Td className="text-[var(--color-text-muted)] whitespace-nowrap">{fmtDate(bill.dueDate)}</Td>
+                        <Td right>
+                          <Link to={`/resident/dues/${bill.id}`} className="font-semibold text-[var(--color-action)] hover:underline whitespace-nowrap">
+                            {submission?.kind === 'rejected' ? 'Submit again' : submission?.kind === 'submitted' || !isPayable(bill) ? 'View' : 'View and pay'}
+                          </Link>
+                        </Td>
+                      </tr>
                     );
                   })}
-                </tbody>
-              </table>
-            </div>
-          ))}
-
-        {tab === 'payments' &&
-          (payments === null ? (
-            <div className="text-center text-[var(--color-neutral-500)] py-8">Loading payments...</div>
-          ) : payments.length === 0 ? (
-            <div className="text-center text-[var(--color-neutral-500)] py-8">No payments yet.</div>
-          ) : (
-            <div className="overflow-x-auto">
-              <table className="w-full text-left border-collapse">
-                <thead>
-                  <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
-                    <th className="pb-3 font-medium">Date</th>
-                    <th className="pb-3 font-medium">Amount</th>
-                    <th className="pb-3 font-medium">Method</th>
-                    <th className="pb-3 font-medium">Reference</th>
-                    <th className="pb-3 font-medium">Status</th>
-                    <th className="pb-3 font-medium"></th>
-                  </tr>
-                </thead>
-                <tbody className="text-sm">
-                  {payments.map((p) => (
-                    <tr key={p.id} className="border-b border-[var(--color-neutral-100)]">
-                      <td className="py-3">{fmtDate(p.paymentDate)}</td>
-                      <td className="py-3 font-medium">{rupees(p.amountPaise)}</td>
-                      <td className="py-3 text-[var(--color-neutral-600)]">{p.paymentMethod ?? '-'}</td>
-                      <td className="py-3 text-[var(--color-neutral-600)] font-mono text-xs">{p.referenceId ?? '-'}</td>
-                      <td className="py-3">
-                        <StatusPill status={p.status} />
-                        {p.status === 'FAILED' && p.reviewNote && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {p.reviewNote}</p>}
-                        {committeeConfirmed(p) && <p className="text-xs text-[var(--color-neutral-600)] mt-1">{committeeConfirmed(p)}</p>}
-                      </td>
-                      <td className="py-3 text-right">
-                        {p.status === 'CONFIRMED' && (
-                          <Button
-                            size="sm"
-                            variant="secondary"
-                            isLoading={busy === p.id}
-                            onClick={() => download(p.id, () => dues.receiptPdf(p.id), `receipt-${p.id}.pdf`)}
-                          >
-                            Receipt PDF
-                          </Button>
-                        )}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          ))}
-
-        {tab === 'statement' && (
-          <div className="space-y-4">
-            <div className="flex justify-end">
-              <Button
-                size="sm"
-                variant="secondary"
-                isLoading={busy === 'ledger'}
-                onClick={() => download('ledger', dues.ledgerPdf, 'statement.pdf')}
-              >
-                Download statement PDF
-              </Button>
-            </div>
-            {ledger === null ? (
-              <div className="text-center text-[var(--color-neutral-500)] py-8">Loading statement...</div>
-            ) : ledger.length === 0 ? (
-              <div className="text-center text-[var(--color-neutral-500)] py-8">No entries yet.</div>
-            ) : (
-              <div className="overflow-x-auto">
-                <table className="w-full text-left border-collapse">
-                  <thead>
-                    <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
-                      <th className="pb-3 font-medium">Date</th>
-                      <th className="pb-3 font-medium">Description</th>
-                      <th className="pb-3 font-medium text-right">Charged</th>
-                      <th className="pb-3 font-medium text-right">Paid</th>
-                      <th className="pb-3 font-medium text-right">Balance</th>
-                    </tr>
-                  </thead>
-                  <tbody className="text-sm">
-                    {ledger.map((e, i) => (
-                      <tr key={i} className="border-b border-[var(--color-neutral-100)]">
-                        <td className="py-3">{fmtDate(e.date)}</td>
-                        <td className="py-3">{e.description}</td>
-                        <td className="py-3 text-right">{e.debitPaise ? rupees(e.debitPaise) : ''}</td>
-                        <td className="py-3 text-right">{e.creditPaise ? rupees(e.creditPaise) : ''}</td>
-                        <td className="py-3 text-right font-medium">{rupees(e.runningBalancePaise)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                </Table>
               </div>
             )}
+          </Surface>
+          <FootNote>Payments go straight to your society. A bill shows as paid once your committee has checked the UTR and confirmed it.</FootNote>
+        </>
+      )}
+
+      {tab === 'payments' && (
+        <Surface padded={false} i={1}>
+          {payments === null ? (
+            <Empty>Loading payments...</Empty>
+          ) : payments.length === 0 ? (
+            <Empty>No payments yet.</Empty>
+          ) : (
+            <div className="px-4">
+              <Table head={<><Th>Date</Th><Th right>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Status</Th><Th /></>}>
+                {payments.map((p) => (
+                  <tr key={p.id}>
+                    <Td className="whitespace-nowrap">{fmtDate(p.paymentDate)}</Td>
+                    <Td right className="font-semibold tnum">{rupees(p.amountPaise)}</Td>
+                    <Td className="text-[var(--color-text-muted)]">{methodLabel(p.paymentMethod) || '-'}</Td>
+                    <Td mono className="text-[var(--color-text-muted)]">{p.referenceId ?? '-'}</Td>
+                    <Td>
+                      <StatusPill status={p.status} />
+                      {p.status === 'FAILED' && p.reviewNote && <p className="text-xs text-[var(--color-danger)] mt-1">Rejected: {p.reviewNote}</p>}
+                      {committeeConfirmed(p) && <p className="text-xs text-[var(--color-text-muted)] mt-1">{committeeConfirmed(p)}</p>}
+                    </Td>
+                    <Td right>
+                      {p.status === 'CONFIRMED' && (
+                        <Button size="sm" variant="secondary" isLoading={busy === p.id} onClick={() => download(p.id, () => dues.receiptPdf(p.id), `receipt-${p.id}.pdf`)}>
+                          Receipt PDF
+                        </Button>
+                      )}
+                    </Td>
+                  </tr>
+                ))}
+              </Table>
+            </div>
+          )}
+        </Surface>
+      )}
+
+      {tab === 'statement' && (
+        <Surface padded={false} i={1}>
+          <div className="flex items-center justify-between gap-3 px-4 pt-4">
+            <h2 className="text-[16px] font-bold">Statement</h2>
+            <Button size="sm" variant="secondary" isLoading={busy === 'ledger'} onClick={() => download('ledger', dues.ledgerPdf, 'statement.pdf')}>
+              Download statement PDF
+            </Button>
           </div>
-        )}
-      </div>
+          {ledger === null ? (
+            <Empty>Loading statement...</Empty>
+          ) : ledger.length === 0 ? (
+            <Empty>No entries yet.</Empty>
+          ) : (
+            <div className="px-4">
+              <Table head={<><Th>Date</Th><Th>Description</Th><Th right>Charged</Th><Th right>Paid</Th><Th right>Balance</Th></>}>
+                {ledger.map((e, i) => (
+                  <tr key={i}>
+                    <Td className="whitespace-nowrap">{fmtDate(e.date)}</Td>
+                    <Td>{e.description}</Td>
+                    <Td right className="tnum">{e.debitPaise ? rupees(e.debitPaise) : ''}</Td>
+                    <Td right className="tnum text-[var(--color-action)]">{e.creditPaise ? rupees(e.creditPaise) : ''}</Td>
+                    <Td right className="tnum font-semibold">{rupees(e.runningBalancePaise)}</Td>
+                  </tr>
+                ))}
+              </Table>
+            </div>
+          )}
+        </Surface>
+      )}
     </div>
   );
 };

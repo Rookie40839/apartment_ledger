@@ -11,10 +11,10 @@ import {
 
 const Detail: React.FC<{ label: string; value?: string | null; copy?: boolean }> = ({ label, value, copy }) =>
   value ? (
-    <div className="flex items-center justify-between gap-3 py-2 border-b border-[var(--color-neutral-100)] text-sm">
-      <span className="text-[var(--color-neutral-600)]">{label}</span>
+    <div className="flex items-center justify-between gap-3 py-2 text-[14px]">
+      <span className="text-[var(--color-text-muted)] shrink-0">{label}</span>
       <span className="flex items-center gap-2 min-w-0">
-        <span className="font-medium text-[var(--color-neutral-900)] break-all text-right">{value}</span>
+        <span className="font-medium text-[var(--color-text)] break-all text-right">{value}</span>
         {copy && <CopyButton value={value} label={label} />}
       </span>
     </div>
@@ -92,8 +92,11 @@ export const PayToSociety: React.FC<{ bills: BillToPay[]; details: SocietyPaymen
   return (
     <section className="space-y-5" aria-label="Pay to society">
       <div>
-        <h3 className="text-base font-semibold text-[var(--color-neutral-900)]">Pay to society</h3>
-        <p className="text-sm text-[var(--color-neutral-600)] mt-1">
+        <div className="flex items-center justify-between gap-3">
+          <h3 className="eyebrow">Payment method</h3>
+          <span className="h-6 px-2.5 rounded-full bg-[var(--color-action-soft)] text-[var(--color-forest)] text-xs font-medium grid place-items-center">UPI or bank transfer</span>
+        </div>
+        <p className="text-[14px] text-[var(--color-text)] mt-2">
           Pay {rupees(payablePaise)} to your society {several ? 'in one transfer ' : ''}from any UPI or bank app, then enter the UTR below.
         </p>
       </div>
@@ -122,7 +125,7 @@ export const PayToSociety: React.FC<{ bills: BillToPay[]; details: SocietyPaymen
       )}
 
       <form onSubmit={submit} className="space-y-4 border-t border-[var(--color-border)] pt-5" noValidate>
-        <h4 className="text-sm font-semibold text-[var(--color-neutral-900)]">Already paid? Enter the details</h4>
+        <h4 className="text-[15px] font-semibold text-[var(--color-text)]">Already paid? Enter the UTR</h4>
         {error && <Alert>{error}</Alert>}
         <div className="grid gap-4 sm:grid-cols-2">
           {bills.map(amountField)}
@@ -141,7 +144,7 @@ export const PayToSociety: React.FC<{ bills: BillToPay[]; details: SocietyPaymen
           <input className={inputCls} inputMode="decimal" value={form.extra ?? ''} onChange={set('extra')} placeholder="0" />,
           'Only if you sent more than your bills. The committee confirms it.')}
         {field('note', 'Note (optional)', <textarea className={inputCls} rows={2} value={form.note} onChange={set('note')} />)}
-        <Button type="submit" className="w-full" isLoading={busy}>Submit payment</Button>
+        <Button type="submit" className="w-full" isLoading={busy}>I have paid: submit UTR</Button>
       </form>
     </section>
   );

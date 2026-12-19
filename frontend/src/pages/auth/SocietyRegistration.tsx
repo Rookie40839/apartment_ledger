@@ -85,7 +85,7 @@ export const SocietyRegistration: React.FC = () => {
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Register Society</h2>
+          <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Register a society</h2>
           <p className="text-[var(--color-neutral-500)]">Step {step} of 2</p>
         </div>
         <div className="flex gap-1">
@@ -95,26 +95,26 @@ export const SocietyRegistration: React.FC = () => {
       </div>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
+        <div className="mb-4 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
           {error}
         </div>
       )}
 
       {step === 1 && (
         <form onSubmit={handleNext} className="space-y-4">
-          <Input label="Society Name" placeholder="e.g. Green Valley Apartments" value={name} onChange={e => setName(e.target.value)} required />
-          <Input label="Street Address" value={street} onChange={e => setStreet(e.target.value)} required />
+          <Input label="Society name" placeholder="e.g. Green Valley Apartments" value={name} onChange={e => setName(e.target.value)} required />
+          <Input label="Street address" value={street} onChange={e => setStreet(e.target.value)} required />
           <div className="grid grid-cols-2 gap-4">
             <Input label="City" value={city} onChange={e => setCity(e.target.value)} required />
             <Input label="State" value={state} onChange={e => setState(e.target.value)} required />
           </div>
           <div className="grid grid-cols-2 gap-4">
-            <Input label="PIN Code" maxLength={6} value={pin} onChange={e => setPin(e.target.value)} required />
-            <Input label="Approx. Flat Count" type="number" min="1" value={flatCount} onChange={e => setFlatCount(e.target.value)} required />
+            <Input label="PIN code" maxLength={6} value={pin} onChange={e => setPin(e.target.value)} required />
+            <Input label="Number of flats (approximate)" type="number" min="1" value={flatCount} onChange={e => setFlatCount(e.target.value)} required />
           </div>
           
           <div className="pt-2">
-            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Society Location GPS</label>
+            <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Society Location GPS</label>
             {gps ? (
               <div className="p-4 bg-[var(--color-accent-50)] border border-[var(--color-accent-200)] rounded-lg flex items-center justify-between">
                 <span className="text-[var(--color-accent-800)] text-sm font-medium flex items-center">
@@ -131,7 +131,7 @@ export const SocietyRegistration: React.FC = () => {
           </div>
 
           <div className="pt-4 flex justify-between items-center">
-            <Link to="/login" className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">Back to login</Link>
+            <Link to="/login" className="text-sm font-medium text-[var(--color-action)] hover:underline">Back to login</Link>
             <Button type="submit">Continue to Step 2</Button>
           </div>
         </form>
@@ -139,12 +139,12 @@ export const SocietyRegistration: React.FC = () => {
 
       {step === 2 && (
         <form onSubmit={handleRegister} className="space-y-4">
-          <Input label="Super Admin Full Name" value={adminName} onChange={e => setAdminName(e.target.value)} required />
+          <Input label="Your full name (super admin)" value={adminName} onChange={e => setAdminName(e.target.value)} required />
           <div>
-            <Input label="Email Address" type="email" autoComplete="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} required />
+            <Input label="Email" type="email" autoComplete="email" value={adminEmail} onChange={e => setAdminEmail(e.target.value)} required />
             <EmailVerifyBox email={adminEmail} onChange={setEmailProof} />
           </div>
-          <Input label="Mobile Number" value={adminMobile} onChange={e => setAdminMobile(e.target.value)} required />
+          <Input label="Mobile number" value={adminMobile} onChange={e => setAdminMobile(e.target.value)} required />
           <PasswordInput label="Password" value={adminPassword} onChange={e => setAdminPassword(e.target.value)} required minLength={8} />
 
           <div className="pt-4 flex justify-between items-center">

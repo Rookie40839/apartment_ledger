@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { KeyRound, Smartphone } from 'lucide-react';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
@@ -96,91 +97,103 @@ export const Login: React.FC = () => {
     setOtpSent(false);
   };
 
-  const tabClass = (m: LoginMode) =>
-    `flex-1 py-2 text-sm font-medium rounded-md transition-all ${
-      mode === m ? 'bg-white text-[var(--color-primary-600)] shadow-sm' : 'text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)]'
-    }`;
+  const errorBox = error && <div className="mb-4 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]" role="alert">{error}</div>;
 
   return (
-    <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Welcome back</h2>
-      <p className="text-[var(--color-neutral-500)] mb-6">Enter your details to access your account.</p>
-
-      <div className="flex p-1 bg-[var(--color-neutral-100)] rounded-lg mb-6">
-        <button type="button" className={tabClass('password')} onClick={() => switchMode('password')}>Password</button>
-        <button type="button" className={tabClass('otp')} onClick={() => switchMode('otp')}>Email code</button>
+    <div>
+      <div className="flex p-1 bg-[#DFE6E1] rounded-[14px] mb-6" role="tablist" aria-label="Log in or register">
+        <span role="tab" aria-selected="true" className="flex-1 py-2.5 text-center text-sm font-semibold rounded-[11px] bg-white text-[var(--color-text)] shadow-sm">Log in</span>
+        <Link role="tab" aria-selected="false" to="/register" className="flex-1 py-2.5 text-center text-sm font-medium rounded-[11px] text-[var(--color-neutral-600)] hover:text-[var(--color-text)]">Register</Link>
       </div>
 
-      {successMsg && (
-        <div className="mb-4 p-3 bg-green-50 text-green-700 text-sm rounded-lg border border-green-200" role="status">{successMsg}</div>
-      )}
-      {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200" role="alert">{error}</div>}
+      <h2 className="text-[30px] leading-tight font-bold tracking-tight text-[var(--color-text)] al-enter">Welcome back</h2>
+      <p className="mt-1 mb-4 text-[15px] text-[var(--color-neutral-600)] al-enter" style={{ '--al-i': 1 } as React.CSSProperties}>
+        {mode === 'password' ? "Log in to see your flat's dues, ledger and society updates." : 'We will email you a 6-digit code to log in.'}
+      </p>
 
-      {mode === 'password' && (
-        <form onSubmit={handlePasswordLogin} className="space-y-4">
-          <Input
-            label="Email Address"
-            type="email"
-            autoComplete="username"
-            placeholder="admin@society.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            required
-          />
-          <div className="space-y-1">
-            <PasswordInput
-              label="Password"
-              autoComplete="current-password"
-              placeholder="••••••••"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
+      {successMsg && (
+        <div className="mb-4 p-3 text-sm bg-[var(--color-action-soft)] text-[var(--color-forest)] border border-[#B3D4C2] rounded-[var(--radius-input)]" role="status">{successMsg}</div>
+      )}
+      {errorBox}
+
+      <div className="card p-5 al-enter" style={{ '--al-i': 2 } as React.CSSProperties}>
+        {mode === 'password' && (
+          <form onSubmit={handlePasswordLogin} className="space-y-4">
+            <Input
+              label="Email"
+              type="email"
+              autoComplete="username"
+              placeholder="priya.rao@example.com"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
               required
             />
-            <div className="flex justify-end">
-              <Link to="/forgot-password" state={{ email }} className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
-                Forgot password?
-              </Link>
-            </div>
-          </div>
-          <Button type="submit" className="w-full mt-2" isLoading={loading}>Sign In</Button>
-        </form>
-      )}
-
-      {mode === 'otp' && (
-        <div className="space-y-4">
-          {!otpSent ? (
-            <form onSubmit={handleSendOtp} className="space-y-4">
-              <Input
-                label="Email Address"
-                type="email"
-                autoComplete="username"
-                placeholder="Your registered email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
+            <div className="space-y-2">
+              <PasswordInput
+                label="Password"
+                autoComplete="current-password"
+                placeholder="Your password"
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
                 required
               />
-              <Button type="submit" className="w-full mt-2" isLoading={loading}>Email me a code</Button>
-            </form>
-          ) : (
-            <>
-              <p className="text-sm text-[var(--color-neutral-600)] mb-4">
-                If <span className="font-semibold">{email}</span> has an account, we sent it a 6-digit code. Enter it below.
-              </p>
-              <div className="flex justify-center mb-6">
-                <OTPInput key={otpKey} length={6} onComplete={handleOtpLogin} isLoading={loading} />
+              <div className="flex justify-end">
+                <Link to="/forgot-password" state={{ email }} className="text-sm font-semibold text-[var(--color-action)] hover:underline">
+                  Forgot password?
+                </Link>
               </div>
-              <div className="flex justify-between text-sm font-medium">
-                <button type="button" onClick={() => setOtpSent(false)} className="text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
-                  Use a different email
-                </button>
-                <button type="button" onClick={() => handleSendOtp()} disabled={loading} className="text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
-                  Send a new code
-                </button>
-              </div>
-            </>
-          )}
-        </div>
-      )}
+            </div>
+            <Button type="submit" className="w-full !bg-[var(--color-action)] hover:!bg-[var(--color-forest)]" isLoading={loading}>Log in</Button>
+          </form>
+        )}
+
+        {mode === 'otp' && (
+          <div className="space-y-4">
+            {!otpSent ? (
+              <form onSubmit={handleSendOtp} className="space-y-4">
+                <Input
+                  label="Email"
+                  type="email"
+                  autoComplete="username"
+                  placeholder="Your registered email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+                <Button type="submit" className="w-full !bg-[var(--color-action)] hover:!bg-[var(--color-forest)]" isLoading={loading}>Email me a code</Button>
+              </form>
+            ) : (
+              <>
+                <p className="text-sm text-[var(--color-neutral-600)]">
+                  If <span className="font-semibold">{email}</span> has an account, we sent it a 6-digit code. Enter it below.
+                </p>
+                <div className="flex justify-center">
+                  <OTPInput key={otpKey} length={6} onComplete={handleOtpLogin} isLoading={loading} />
+                </div>
+                <div className="flex justify-between text-sm font-semibold">
+                  <button type="button" onClick={() => setOtpSent(false)} className="text-[var(--color-action)] hover:underline">
+                    Use a different email
+                  </button>
+                  <button type="button" onClick={() => handleSendOtp()} disabled={loading} className="text-[var(--color-action)] hover:underline">
+                    Send a new code
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+
+      <div className="flex items-center gap-3 my-4 text-[11px] font-mono tracking-wider text-[var(--color-neutral-500)]" aria-hidden="true">
+        <span className="h-px flex-1 bg-[var(--color-border)]" />OR<span className="h-px flex-1 bg-[var(--color-border)]" />
+      </div>
+      <button
+        type="button"
+        onClick={() => switchMode(mode === 'password' ? 'otp' : 'password')}
+        className="card w-full py-3 flex items-center justify-center gap-2 text-sm font-semibold text-[var(--color-text)] card-hover transition-transform active:scale-[0.99]"
+      >
+        {mode === 'password' ? <><Smartphone size={16} aria-hidden="true" /> Email OTP instead</> : <><KeyRound size={16} aria-hidden="true" /> Use password instead</>}
+      </button>
     </div>
   );
 };

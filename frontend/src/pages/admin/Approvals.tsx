@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Loading, Panel, Pill, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
@@ -54,6 +55,8 @@ export const Approvals: React.FC = () => {
   };
 
   return (
+    <div className="space-y-5">
+      <PageHeader eyebrow="People · Admin" title="Approvals" subtitle="New registrations that need a check before they can sign in." />
     <Panel title="Waiting for approval">
       <p className="text-sm text-[var(--color-neutral-600)]">
         These people registered from far from the society, or their phone sent no location. Check you know them before approving.
@@ -95,5 +98,6 @@ export const Approvals: React.FC = () => {
         }}
       />
     </Panel>
+    </div>
   );
 };

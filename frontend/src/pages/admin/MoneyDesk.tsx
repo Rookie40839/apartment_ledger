@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { useSearchParams } from 'react-router-dom';
 import { ConfirmedBy, EnteredBy } from '../../components/PaymentActors';
 import { PaymentReview } from '../../components/PaymentReview';
@@ -363,7 +364,9 @@ export const MoneyDesk: React.FC = () => {
   const tab = chosen ?? (submitted.data && !count ? 'flagged' : 'submitted');
 
   return (
-    <Panel title="Payments & adjustments" actions={!write && <Pill tone="blue">Read only</Pill>}>
+    <div className="space-y-5">
+      <PageHeader eyebrow="Accounts · Admin" title="Payments & adjustments" subtitle="Confirm UTRs, check flagged payments, credits, journals and late-fee waivers." actions={!write && <Pill tone="blue">Read only</Pill>} />
+    <Panel title="Payments">
       <Tabs value={tab} onChange={setTab} tabs={tabs} />
       {tab === 'submitted' && <ToConfirm list={submitted} write={write} onAction={() => setTab('submitted')} />}
       {tab === 'flagged' && <Flagged write={write} />}
@@ -373,5 +376,6 @@ export const MoneyDesk: React.FC = () => {
       {tab === 'special' && write && <SpecialCharge />}
       {tab === 'waivers' && <Waivers />}
     </Panel>
+    </div>
   );
 };

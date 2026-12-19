@@ -12,7 +12,7 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
     return (
       <div className="w-full">
         {label && (
-          <label htmlFor={inputId} className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">
+          <label htmlFor={inputId} className="block text-[12.5px] leading-[18px] font-medium text-[var(--color-text-muted)] mb-1.5">
             {label}
           </label>
         )}

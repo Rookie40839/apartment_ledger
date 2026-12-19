@@ -95,7 +95,7 @@ export const ResidentRegistration: React.FC = () => {
   if (!token || inviteError) {
     return (
       <div className="text-center">
-        <h2 className="text-xl font-bold text-red-600 mb-2">Invalid Link</h2>
+        <h2 className="text-xl font-bold text-[var(--color-danger)] mb-2">Invalid link</h2>
         <p className="text-[var(--color-neutral-600)] mb-4">{inviteError || 'You need a valid invitation link to register.'}</p>
         <Button onClick={() => navigate('/login')}>Go to Login</Button>
       </div>
@@ -106,7 +106,7 @@ export const ResidentRegistration: React.FC = () => {
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Resident Registration</h2>
+          <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Join your society</h2>
           <p className="text-[var(--color-neutral-500)]">Step {step} of 3</p>
         </div>
         <div className="flex gap-1">
@@ -117,26 +117,26 @@ export const ResidentRegistration: React.FC = () => {
       </div>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
+        <div className="mb-4 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
           {error}
         </div>
       )}
 
       {step === 1 && (
         <form onSubmit={handleNext} className="space-y-4">
-          <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
+          <Input label="Full name" value={fullName} onChange={e => setFullName(e.target.value)} required />
           <div>
-            <Input label="Email Address" value={email} readOnly className="opacity-70" />
+            <Input label="Email" value={email} readOnly className="opacity-70" />
             <p className="mt-1 text-xs text-[var(--color-neutral-600)]">The invite was sent to this address, so only it can register.</p>
             {invite && <EmailVerifyBox email={email} inviteToken={token} onChange={setEmailProof} />}
           </div>
           <div>
-            <Input label="Mobile Number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />
+            <Input label="Mobile number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />
             {smsRequired && <PhoneVerifyBox mobile={mobile} onChange={setMobileProof} />}
           </div>
           
           <div>
-            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">Ownership Type</label>
+            <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Ownership Type</label>
             <select 
               className="w-full rounded-lg border border-[var(--color-neutral-300)] px-4 py-2 text-[var(--color-neutral-900)] bg-white focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent outline-none"
               value={ownershipType}
@@ -148,8 +148,8 @@ export const ResidentRegistration: React.FC = () => {
             </select>
           </div>
 
-          <Input label="Move-in Date" type="date" value={moveInDate} onChange={e => setMoveInDate(e.target.value)} required />
-          <PasswordInput label="Create Password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
+          <Input label="Move-in date" type="date" value={moveInDate} onChange={e => setMoveInDate(e.target.value)} required />
+          <PasswordInput label="Create password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />
 
           <div className="pt-4 flex justify-end">
             <Button type="submit">Continue to Location</Button>
@@ -184,45 +184,45 @@ export const ResidentRegistration: React.FC = () => {
       {step === 3 && (
         <div className="text-center animate-in fade-in slide-in-from-bottom-4 duration-500 space-y-6">
           {pending && (
-            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
-              <h3 className="text-xl font-bold text-yellow-800 mb-2">Waiting for approval</h3>
-              <p className="text-yellow-700">Your account is waiting for approval because the location check did not pass. We will email you when it is approved; you can sign in after that.</p>
+            <div className="bg-[#FBF3DC] border border-[#EADBA8] rounded-[var(--radius-card)] p-6">
+              <h3 className="text-xl font-bold text-[#8A6D1E] mb-2">Waiting for approval</h3>
+              <p className="text-[#8A6D1E]">Your account is waiting for approval because the location check did not pass. We will email you when it is approved; you can sign in after that.</p>
             </div>
           )}
 
           {!pending && locationMatch === 'GREEN' && (
-            <div className="bg-green-50 border border-green-200 rounded-xl p-6">
-              <div className="bg-green-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-green-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <div className="bg-[var(--color-action-soft)] border border-[#CFE3D7] rounded-[var(--radius-card)] p-6">
+              <div className="bg-[#CFE3D7] p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-[var(--color-action)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                 </svg>
               </div>
-              <h3 className="text-xl font-bold text-green-800 mb-2">Location Verified</h3>
-              <p className="text-green-700">Your captured location perfectly matches the society's registered address.</p>
+              <h3 className="text-xl font-bold text-[var(--color-forest)] mb-2">Location verified</h3>
+              <p className="text-[var(--color-forest)]">Your captured location perfectly matches the society's registered address.</p>
             </div>
           )}
 
           {!pending && locationMatch === 'YELLOW' && (
-            <div className="bg-yellow-50 border border-yellow-200 rounded-xl p-6">
-              <div className="bg-yellow-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-yellow-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <div className="bg-[#FBF3DC] border border-[#EADBA8] rounded-[var(--radius-card)] p-6">
+              <div className="bg-[#F3E6BC] p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-[#8A6D1E]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-bold text-yellow-800 mb-2">Location Warning</h3>
-              <p className="text-yellow-700">Your captured location was a little away from the society's address (within about 1 km). Your admin can see this.</p>
+              <h3 className="text-xl font-bold text-[#8A6D1E] mb-2">Location warning</h3>
+              <p className="text-[#8A6D1E]">Your captured location was a little away from the society's address (within about 1 km). Your admin can see this.</p>
             </div>
           )}
 
           {!pending && locationMatch === 'RED' && (
-            <div className="bg-red-50 border border-red-200 rounded-xl p-6">
-              <div className="bg-red-100 p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
-                <svg className="w-8 h-8 text-red-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <div className="bg-[var(--color-danger-soft)] border border-[#F2C9C4] rounded-[var(--radius-card)] p-6">
+              <div className="bg-[var(--color-danger-soft)] p-3 rounded-full w-16 h-16 flex items-center justify-center mx-auto mb-4">
+                <svg className="w-8 h-8 text-[var(--color-danger)]" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-bold text-red-800 mb-2">Location Alert</h3>
-              <p className="text-red-700">Your captured location was more than about 1 km from the society's address. Your admin can see this and may check with you.</p>
+              <h3 className="text-xl font-bold text-[var(--color-overdue)] mb-2">Location alert</h3>
+              <p className="text-[var(--color-danger)]">Your captured location was more than about 1 km from the society's address. Your admin can see this and may check with you.</p>
             </div>
           )}
 

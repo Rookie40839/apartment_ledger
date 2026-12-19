@@ -2,17 +2,21 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { PayToSociety } from '../../components/PayToSociety';
 import { Alert } from '../../components/ui/Kit';
-import { committeeConfirmed, dues, monthLabel, rupees, type Bill, type Payment, type SocietyPaymentDetails } from '../../services/dues';
+import { committeeConfirmed, dues, rupees, type Bill, type Payment, type SocietyPaymentDetails } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { billSubmission, isPayable, MAX_PENDING_PER_BILL, outstandingPaise } from '../../services/utrPayment';
 import { StatusPill } from './MyDues';
+import { PageHeader, Surface } from '../../components/ui/Design';
+import { useMe } from '../../hooks/useMe';
 
 const Row: React.FC<{ label: string; value: React.ReactNode; strong?: boolean }> = ({ label, value, strong }) => (
-  <div className="flex justify-between py-2 border-b border-[var(--color-neutral-100)] text-sm">
-    <span className="text-[var(--color-neutral-600)]">{label}</span>
-    <span className={strong ? 'font-bold text-[var(--color-neutral-900)]' : 'text-[var(--color-neutral-900)]'}>{value}</span>
+  <div className={`flex justify-between gap-4 py-2 text-[14px] ${strong ? 'border-t border-[var(--color-border)] mt-2 pt-4' : ''}`}>
+    <span className={strong ? 'font-semibold text-[var(--color-text)]' : 'text-[var(--color-text-muted)]'}>{label}</span>
+    <span className={`text-right tnum ${strong ? 'text-[24px] font-bold text-[var(--color-text)]' : 'font-medium text-[var(--color-text)]'}`}>{value}</span>
   </div>
 );
+
+const longDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
 
 export const BillDetail: React.FC = () => {
   const { billId = '' } = useParams();
@@ -22,6 +26,7 @@ export const BillDetail: React.FC = () => {
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [justSubmitted, setJustSubmitted] = useState(false);
+  const me = useMe();
 
   const load = useCallback(async () => {
     try {
@@ -50,82 +55,92 @@ export const BillDetail: React.FC = () => {
     await load();
   };
 
-  if (loading) return <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bill...</div>;
+  if (loading) return <div className="text-center text-[var(--color-text-muted)] py-10">Loading bill...</div>;
 
   const submission = billSubmission(billId, payments);
   const waiting = payments.filter((p) => p.status === 'SUBMITTED').length;
   const payable = details?.payablePaise ?? 0;
 
   return (
-    <div className="max-w-xl space-y-4">
-      <Link to="/resident/dues" className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
-        &larr; Back to My Dues
+    <div className="space-y-5">
+      <Link to="/resident/dues" className="inline-flex items-center gap-1 text-sm font-semibold text-[var(--color-action)] hover:underline">
+        &larr; Back to My dues
       </Link>
+      <PageHeader
+        eyebrow="Dues · Resident"
+        title={bill && isPayable(bill) ? 'Make payment' : 'Bill details'}
+        subtitle={bill && isPayable(bill) ? 'Pay your society directly, then enter the UTR. Your bill updates once the committee confirms it.' : undefined}
+      />
 
       {error && <Alert>{error}</Alert>}
       {justSubmitted && <Alert kind="success">Submitted. Your committee will confirm it.</Alert>}
 
       {bill && (
-        <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] p-6 space-y-6">
-          <div className="flex justify-between items-center">
-            <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Bill for {monthLabel(bill.billingMonth)}</h2>
-            <StatusPill status={bill.status} />
-          </div>
+        <div className="grid gap-5 lg:grid-cols-2 items-start">
+          <div className="space-y-5">
+            <Surface i={1}>
+              <div className="flex justify-between items-center mb-2">
+                <p className="eyebrow">Bill details</p>
+                <StatusPill status={bill.status} />
+              </div>
+              {me?.flatLabel && <Row label="Flat" value={me.flatLabel} />}
+              {me?.aptCode && <Row label="Apartment code" value={<span className="mono">{me.aptCode}</span>} />}
+              <Row label="Period" value={`${new Date(bill.billingMonth).toLocaleDateString('en-IN', { month: 'long', year: 'numeric' })}${bill.description ? ` ${bill.description.toLowerCase()}` : ''}`} />
+              <Row label="Base" value={rupees(bill.baseAmountPaise)} />
+              {!!bill.lateFeePaise && <Row label="Late fee" value={rupees(bill.lateFeePaise)} />}
+              <Row label="Total" value={rupees(bill.totalPaise)} />
+              <Row label="Paid so far" value={rupees(bill.amountPaidPaise)} />
+              {!!bill.writtenOffPaise && <Row label="Written off" value={rupees(bill.writtenOffPaise)} />}
+              <Row label="Due date" value={longDate(bill.dueDate)} />
+              <Row label={isPayable(bill) ? 'Total payable' : 'Outstanding'} value={rupees(Math.max(0, outstandingPaise(bill)))} strong />
+            </Surface>
 
-          <div>
-            {bill.description && <Row label="Description" value={bill.description} />}
-            <Row label="Maintenance" value={rupees(bill.baseAmountPaise)} />
-            {!!bill.lateFeePaise && <Row label="Late fee" value={rupees(bill.lateFeePaise)} />}
-            <Row label="Total" value={rupees(bill.totalPaise)} />
-            <Row label="Paid so far" value={rupees(bill.amountPaidPaise)} />
-            {!!bill.writtenOffPaise && <Row label="Written off" value={rupees(bill.writtenOffPaise)} />}
-            <Row label="Outstanding" value={rupees(Math.max(0, outstandingPaise(bill)))} strong />
-            <Row label="Due date" value={bill.dueDate ? new Date(bill.dueDate).toLocaleDateString('en-IN') : '-'} />
+            {payments.length > 0 && (
+              <Surface i={2}>
+                <p className="eyebrow mb-2">Payments for this bill</p>
+                <ul className="divide-y divide-[var(--color-border)]">
+                  {payments.map((p) => (
+                    <li key={p.id} className="py-3 text-sm space-y-1">
+                      <div className="flex items-center justify-between gap-3">
+                        <span className="font-semibold tnum">{rupees(p.amountPaise)}</span>
+                        <StatusPill status={p.status} />
+                      </div>
+                      <p className="text-[var(--color-text-muted)]">
+                        {longDate(p.paymentDate)}
+                        {p.referenceId && <> · <span className="mono text-xs">{p.referenceId}</span></>}
+                      </p>
+                      {p.status === 'FAILED' && p.reviewNote && <p className="text-[var(--color-danger)]">Rejected: {p.reviewNote}</p>}
+                      {committeeConfirmed(p) && <p className="text-[var(--color-text-muted)]">{committeeConfirmed(p)}</p>}
+                    </li>
+                  ))}
+                </ul>
+              </Surface>
+            )}
           </div>
-
-          {payments.length > 0 && (
-            <div>
-              <h3 className="text-base font-semibold text-[var(--color-neutral-900)] mb-2">Payments for this bill</h3>
-              <ul className="divide-y divide-[var(--color-neutral-100)]">
-                {payments.map((p) => (
-                  <li key={p.id} className="py-3 text-sm space-y-1">
-                    <div className="flex items-center justify-between gap-3">
-                      <span className="font-medium">{rupees(p.amountPaise)}</span>
-                      <StatusPill status={p.status} />
-                    </div>
-                    <p className="text-[var(--color-neutral-600)]">
-                      {p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-IN') : '-'}
-                      {p.referenceId && <> · <span className="font-mono text-xs">{p.referenceId}</span></>}
-                    </p>
-                    {p.status === 'FAILED' && p.reviewNote && <p className="text-[var(--color-danger)]">Rejected: {p.reviewNote}</p>}
-                    {committeeConfirmed(p) && <p className="text-[var(--color-neutral-600)]">{committeeConfirmed(p)}</p>}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
 
           {isPayable(bill) && details && (
-            waiting >= MAX_PENDING_PER_BILL ? (
-              <Alert kind="info">
-                {waiting} payments for this bill are waiting for confirmation. You can submit another once your committee has checked them.
-              </Alert>
-            ) : details.configured && payable === 0 ? (
-              <Alert kind="info">The full amount is waiting for your committee to confirm.</Alert>
-            ) : (
-              <>
-                {submission?.kind === 'rejected' && (
-                  <Alert kind="warning">Rejected: {submission.note}. Check the details and submit again.</Alert>
-                )}
-                {/* The key starts a fresh form, with the new amount, after each submission. */}
-                <PayToSociety
-                  key={payments.length}
-                  bills={[{ id: bill.id, billingMonth: bill.billingMonth, payablePaise: payable }]}
-                  details={details}
-                  onSubmitted={submitted}
-                />
-              </>
-            )
+            <Surface i={2}>
+              {waiting >= MAX_PENDING_PER_BILL ? (
+                <Alert kind="info">
+                  {waiting} payments for this bill are waiting for confirmation. You can submit another once your committee has checked them.
+                </Alert>
+              ) : details.configured && payable === 0 ? (
+                <Alert kind="info">The full amount is waiting for your committee to confirm.</Alert>
+              ) : (
+                <div className="space-y-4">
+                  {submission?.kind === 'rejected' && (
+                    <Alert kind="warning">Rejected: {submission.note}. Check the details and submit again.</Alert>
+                  )}
+                  {/* The key starts a fresh form, with the new amount, after each submission. */}
+                  <PayToSociety
+                    key={payments.length}
+                    bills={[{ id: bill.id, billingMonth: bill.billingMonth, payablePaise: payable }]}
+                    details={details}
+                    onSubmitted={submitted}
+                  />
+                </div>
+              )}
+            </Surface>
           )}
         </div>
       )}

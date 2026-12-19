@@ -1,4 +1,5 @@
 import React, { useMemo, useState } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Panel, Table, Tabs, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
@@ -265,10 +266,13 @@ export const AccountingReports: React.FC = () => {
   };
 
   return (
-    <Panel title="Reports">
+    <div className="space-y-5">
+      <PageHeader eyebrow="Accounts · Admin" title="Reports" subtitle="Financial and operational reports. Apt code on every resident line." />
+    <Panel title="Report">
       <Tabs value={tab} onChange={(t) => { setTab(t); setError(''); }} tabs={tabs} />
       {error && <Alert>{error}</Alert>}
       {body()}
     </Panel>
+    </div>
   );
 };
