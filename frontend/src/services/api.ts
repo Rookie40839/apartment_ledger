@@ -40,12 +40,23 @@ api.interceptors.request.use((config) => {
 // One refresh at a time: requests that fail together share it.
 let refreshing: Promise<TokenResponse> | null = null;
 
+/**
+ * Every tab shares one refresh cookie, and the server revokes a refresh token the moment it is used.
+ * Two tabs refreshing at once (a browser reopening several restored tabs) would send the same token
+ * twice and the second tab would be signed out. A cross-tab lock makes them take turns, so the second
+ * request carries the cookie the first one just received. Browsers without Web Locks just go ahead.
+ */
+const withRefreshLock = <T,>(fn: () => Promise<T>): Promise<T> =>
+  typeof navigator !== 'undefined' && navigator.locks ? navigator.locks.request('al-refresh', fn) : fn();
+
 /** Trades the refresh cookie for a new access token (the cookie is rotated by the server). */
 export const refreshSession = (): Promise<TokenResponse> => {
   if (!refreshing) {
-    refreshing = axios
-      // An empty JSON body: the token comes from the cookie. (A null body would go out as a form.)
-      .post<TokenResponse>('/api/v1/auth/refresh', {}, { headers: { 'X-Client': 'web' } })
+    refreshing = withRefreshLock(() =>
+      axios
+        // An empty JSON body: the token comes from the cookie. (A null body would go out as a form.)
+        .post<TokenResponse>('/api/v1/auth/refresh', {}, { headers: { 'X-Client': 'web' } }),
+    )
       .then((res) => {
         setAccessToken(res.data.accessToken);
         return res.data;

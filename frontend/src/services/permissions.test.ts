@@ -2,6 +2,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
   canApproveRegistrations,
+  homePath,
   canEditPaymentDetails,
   canManageCommunity,
   canReopen,
@@ -69,4 +70,10 @@ test('reopen only within 7 days of resolution', () => {
   assert.equal(canReopen('CLOSED', '2026-12-07T11:59:00Z', now), false);
   assert.equal(canReopen('OPEN', '2026-12-13T12:00:00Z', now), false);
   assert.equal(canReopen('RESOLVED', null, now), false);
+});
+
+test('homePath sends residents to their dashboard and every staff role to the admin one', () => {
+  assert.equal(homePath('RESIDENT'), '/dashboard');
+  assert.equal(homePath('ROLE_RESIDENT'), '/dashboard');
+  for (const r of ['ADMIN', 'ACCOUNTANT', 'AUDITOR', 'SUPER_ADMIN']) assert.equal(homePath(r), '/admin/dashboard');
 });
