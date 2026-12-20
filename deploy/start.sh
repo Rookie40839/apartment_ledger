@@ -24,7 +24,8 @@ REGION="${AWS_REGION:-ap-south-1}"
 BASE=/opt/apartmentledger
 ENV_DIR=/run/apartmentledger
 IMAGE_FILE="$BASE/backend-image"
-HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# The real release folder, not the "current" symlink: see the note at "start" below.
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd -P)"
 
 [ "$(id -u)" -eq 0 ] || { echo "run as root" >&2; exit 1; }
 
@@ -102,7 +103,14 @@ rm -f "$RAW"
 PROFILE=()
 [ "$ENV_NAME" = "staging" ] && PROFILE=(--profile staging-db)
 
-export BACKEND_IMAGE AL_ENV_DIR="$ENV_DIR" AL_RELEASE_DIR="$BASE/current"
+# Docker resolves a bind mount's symlinks once, when it creates the container, and `compose up`
+# only recreates a container whose settings changed. Mounting ".../current/web" therefore kept
+# Caddy on the first release's web app and site forever. Mounting the real release folder changes
+# the mount on every deploy, so Compose recreates Caddy and it serves the new files (and Caddyfile).
+# The project name stays "deploy" (the folder name it has always had), so volumes and
+# certificates carry over.
+RELEASE_DIR="$(readlink -f "$BASE/current")"
+export BACKEND_IMAGE AL_ENV_DIR="$ENV_DIR" AL_RELEASE_DIR="$RELEASE_DIR" COMPOSE_PROJECT_NAME=deploy
 cd "$HERE"
 docker compose -f docker-compose.yml "${PROFILE[@]}" pull --quiet
 docker compose -f docker-compose.yml "${PROFILE[@]}" up -d --remove-orphans
