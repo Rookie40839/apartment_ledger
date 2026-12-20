@@ -18,7 +18,6 @@ desktop.ini
 backend/target/
 backend/*.jar
 backend/*.war
-backend/.mvn/wrapper/maven-wrapper.jar
 
 # ===== Node / React =====
 frontend/node_modules/
