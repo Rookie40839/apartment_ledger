@@ -7,51 +7,89 @@
   <meta name="description" content="Maintenance bills, payment tracking, expenses, complaints and notices for apartment societies.">
   <meta name="theme-color" content="#1F473A">
   <link rel="icon" type="image/svg+xml" href="/assets/favicon.svg">
-  <link rel="apple-touch-icon" href="/assets/apple-touch-icon-180.png">
+  <link rel="preload" href="/assets/fonts/DMSans-Bold.ttf" as="font" type="font/ttf" crossorigin>
   <link rel="stylesheet" href="/assets/site.css">
   <script src="/assets/site.js" defer></script>
 </head>
 <body>
   <header class="top"><div class="wrap">
     <a class="brand" href="index.html"><span class="mark" aria-hidden="true">AL</span>ApartmentLedger</a>
-    <nav class="main" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="features.html">Features</a><a href="contact.html">Contact</a><a data-app="" href="/">Sign in</a></nav>
+    <nav class="main" aria-label="Site"><a href="index.html" aria-current="page">Home</a><a href="features.html">Features</a><a href="contact.html">Contact</a><a class="cta" data-app="" href="/">Sign in</a></nav>
   </div></header>
+
   <section class="hero" aria-labelledby="hero-title">
-    <div class="cards" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="cards a" aria-hidden="true"><span></span><span></span><span></span></div>
+    <div class="cards b" aria-hidden="true"><span></span><span></span><span></span></div>
     <div class="wrap">
-      <span class="eyebrow">For apartment societies</span>
-      <h1 id="hero-title">Society accounts, dues and community, in one ledger.</h1>
-      <p>Maintenance bills, payment tracking, expenses, complaints and notices for your committee and residents, on Android, iPhone and the web.</p>
-      <div class="actions">
-        <a class="btn primary" data-app="" href="/">Open the web app</a>
-        <a class="btn ghost" href="features.html">See what it does</a>
+      <div>
+        <span class="eyebrow reveal">For apartment societies · Android, iPhone and web</span>
+        <h1 id="hero-title" class="reveal d1">Society accounts, dues and community, in one ledger.</h1>
+        <p class="lead reveal d2">Maintenance bills, payment tracking, expenses, complaints and notices for your committee and residents, with an apartment code on every record.</p>
+        <div class="actions reveal d3">
+          <a class="btn light" data-app="register" href="/">Register your society <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <a class="btn ghost" data-app="" href="/">Open the web app</a>
+        </div>
+        <p class="small reveal d4">Residents join with the invite their society sends them.</p>
+      </div>
+      <div class="phone reveal d2" role="img" aria-label="Preview of the resident home screen, with sample numbers">
+        <div class="row">
+          <div><div class="k">Home · Resident</div><div class="hi">Welcome back, Priya</div></div>
+          <span class="avatar">PR</span>
+        </div>
+        <div class="due">
+          <div class="k">Amount due · GRE000042</div>
+          <div class="amt" data-count="3500" data-format="rupees">&#8377;3,500</div>
+          <div class="sub">December maintenance · due 10 Jan</div>
+          <div class="bar"><i></i></div>
+          <span class="pill">Pay now <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></span>
+        </div>
+        <div class="mini">
+          <div class="tile"><small>Open complaints</small><b data-count="1">1</b></div>
+          <div class="tile"><small>New notices</small><b data-count="3">3</b></div>
+        </div>
+        <div class="tile meet"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 7.5V6a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h3.5"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h5"/><path d="M17.5 17.5 16 16.3V14"/><circle cx="16" cy="16" r="6"/></svg></span><div><b>Annual general meeting</b><small>Sun 11 Jan · Clubhouse</small></div></div>
       </div>
     </div>
   </section>
+
   <main><div class="wrap">
-    <section aria-labelledby="who">
-      <h2 id="who">Built around the society's books</h2>
+    <section class="block" aria-labelledby="who">
+      <span class="eyebrow">Who it is for</span>
+      <h2 id="who">Built around the society's books.</h2>
       <div class="grid">
-        <div class="card"><span class="eyebrow">Residents</span><h3>See and pay your dues</h3><p>Your flat's bills, late fees and credit in one place. Pay your society directly, enter the UTR, and get a receipt once it is confirmed.</p></div>
-        <div class="card"><span class="eyebrow">Committee</span><h3>Run the accounts</h3><p>Generate monthly bills, record cash and cheque payments, track expenses against budgets, and see who is behind.</p></div>
-        <div class="card"><span class="eyebrow">Accountant and auditor</span><h3>Check every entry</h3><p>Double-entry ledger, trial balance, P&amp;L and balance sheet, with an audit log of every change. Auditors get read-only access.</p></div>
+        <div class="card reveal"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/><path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/></svg></span><span class="eyebrow">Residents</span><h3>See and pay your dues</h3><p>Your flat's bills, late fees and credit in one place. Pay your society directly, enter the UTR, and get a receipt once it is confirmed.</p></div>
+        <div class="card reveal d1"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 2v20l2-1 2 1 2-1 2 1 2-1 2 1 2-1 2 1V2l-2 1-2-1-2 1-2-1-2 1-2-1-2 1Z"/><path d="M16 8h-6a2 2 0 1 0 0 4h4a2 2 0 1 1 0 4H8"/><path d="M12 17.5v-11"/></svg></span><span class="eyebrow">Committee</span><h3>Run the accounts</h3><p>Generate monthly bills, record cash and cheque payments, track expenses against budgets, and see who is behind.</p></div>
+        <div class="card reveal d2"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 7v14"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/></svg></span><span class="eyebrow">Accountant and auditor</span><h3>Check every entry</h3><p>Double-entry ledger, trial balance, P&amp;L and balance sheet, with an audit log of every change. Auditors get read-only access.</p></div>
       </div>
-    </section>
-    <section aria-labelledby="how">
-      <h2 id="how">How a society starts</h2>
-      <div class="grid">
-        <div class="card"><span class="eyebrow">Step 1</span><h3>Register the society</h3><p>A committee member registers the society and its flats. New societies are checked before they go live.</p></div>
-        <div class="card"><span class="eyebrow">Step 2</span><h3>Invite people</h3><p>Admins invite other committee members and residents with single-use links, one per flat.</p></div>
-        <div class="card"><span class="eyebrow">Step 3</span><h3>Bill and collect</h3><p>Set the maintenance amount and due day, and generate bills. Residents pay the society's own UPI ID or bank account and enter the UTR; an admin confirms it and the bill updates.</p></div>
-      </div>
-    </section>
-    <section aria-labelledby="where">
-      <h2 id="where">Where it works</h2>
-      <p>An Android app, and this website for iPhone and computers. On iPhone, open the web app in Safari and choose <strong>Share</strong>, then <strong>Add to Home Screen</strong> to use it like an app with notifications (iOS 16.4 or later).</p>
     </section>
   </div></main>
+
+  <section class="band" aria-labelledby="how"><div class="wrap">
+    <span class="eyebrow">How a society starts</span>
+    <h2 id="how">Up and running in three steps.</h2>
+    <div class="grid">
+      <div class="card reveal"><div class="step"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></svg></span><span class="n">01</span></div><h3>Register the society</h3><p>A committee member registers the society and its flats. New societies are checked before they go live.</p></div>
+      <div class="card reveal d1"><div class="step"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><line x1="19" x2="19" y1="8" y2="14"/><line x1="22" x2="16" y1="11" y2="11"/></svg></span><span class="n">02</span></div><h3>Invite people</h3><p>Admins invite other committee members and residents with single-use links, one per flat.</p></div>
+      <div class="card reveal d2"><div class="step"><span class="icon"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.536 21.686a.5.5 0 0 0 .937-.024l6.5-19a.496.496 0 0 0-.635-.635l-19 6.5a.5.5 0 0 0-.024.937l7.93 3.18a2 2 0 0 1 1.112 1.11z"/><path d="m21.854 2.147-10.94 10.939"/></svg></span><span class="n">03</span></div><h3>Bill and collect</h3><p>Set the maintenance amount and due day, and generate bills. Residents pay the society's own UPI ID or bank account and enter the UTR; an admin confirms it and the bill updates.</p></div>
+    </div>
+  </div></section>
+
+  <div class="after"><div class="wrap">
+    <section class="block" aria-labelledby="where">
+      <div class="closing reveal">
+        <div class="cards" aria-hidden="true"><span></span><span></span><span></span></div>
+        <h2 id="where">Android app, and this website for iPhone and computers.</h2>
+        <p>On iPhone, open the web app in Safari and choose Share, then Add to Home Screen to use it like an app with notifications (iOS 16.4 or later).</p>
+        <div class="actions">
+          <a class="btn light" data-app="" href="/">Open the web app <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg></a>
+          <a class="btn ghost" href="features.html">See every feature</a>
+        </div>
+      </div>
+    </section>
+  </div></div>
+
   <footer><div class="wrap">
-    <span>ApartmentLedger</span>
+    <span class="brand"><span class="mark" aria-hidden="true">AL</span>ApartmentLedger</span>
     <a href="privacy.html">Privacy policy</a>
     <a href="terms.html">Terms of use</a>
     <a href="refund-policy.html">Refund policy</a>
