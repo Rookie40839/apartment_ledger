@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { ShieldAlert } from 'lucide-react';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Panel, Pill, Table, Td, Th } from '../../components/ui/Kit';
@@ -84,7 +85,9 @@ export const AdminAuditLog: React.FC = () => {
   const filtered = filter.module || filter.action || filter.from || filter.to;
 
   return (
-    <Panel title={<span className="flex items-center gap-2"><ShieldAlert className="text-[var(--color-primary-600)]" size={22} /> Audit log</span>} actions={<Pill tone="blue">Read only</Pill>}>
+    <div className="space-y-5">
+      <PageHeader eyebrow="Audit · Admin" title="Audit log" subtitle="Every change, who made it, and the value before and after." actions={<Pill tone="blue">Read only</Pill>} />
+    <Panel title={<span className="flex items-center gap-2"><ShieldAlert className="text-[var(--color-action)]" size={18} /> Filters</span>}>
       <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
         <Field label="Module">
           <select className={inputCls} value={draft.module} onChange={(e) => setDraft({ ...draft, module: e.target.value })}>
@@ -118,7 +121,7 @@ export const AdminAuditLog: React.FC = () => {
                 {log.isEnhanced || log.enhanced ? (
                   <span className="text-xs block">
                     {log.newValue && <span className="text-green-700 block truncate">New: {log.newValue}</span>}
-                    {log.oldValue && <span className="text-red-600 block truncate">Old: {log.oldValue}</span>}
+                    {log.oldValue && <span className="text-[var(--color-danger)] block truncate">Old: {log.oldValue}</span>}
                   </span>
                 ) : (
                   <span className="text-xs">{log.recordType ?? ''}{log.aptCode ? ` · ${log.aptCode}` : ''}</span>
@@ -138,5 +141,6 @@ export const AdminAuditLog: React.FC = () => {
         </div>
       </div>
     </Panel>
+    </div>
   );
 };

@@ -19,7 +19,7 @@ export const Landing: React.FC = () => {
               <Link to="/login" className="text-[var(--color-neutral-600)] hover:text-[var(--color-neutral-900)] font-medium transition-colors">
                 Log In
               </Link>
-              <Link to="/register" className="bg-[var(--color-primary-600)] text-white px-5 py-2 rounded-lg font-medium hover:bg-[var(--color-primary-700)] transition-colors">
+              <Link to="/register" className="h-11 bg-[var(--color-forest)] text-white px-5 rounded-[var(--radius-button)] font-semibold hover:bg-[var(--color-ink)] transition-colors">
                 Register Society
               </Link>
             </div>

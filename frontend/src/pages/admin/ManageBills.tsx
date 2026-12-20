@@ -1,6 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { Button } from '../../components/ui/Button';
-import { Field, ReasonDialog } from '../../components/ui/Kit';
+import { Alert, Empty, Field, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
+import { Link } from 'react-router-dom';
+import { FilePlus2 } from 'lucide-react';
+import { AptTag, Chips, PageHeader, SearchField, StatTile, Surface, FootNote } from '../../components/ui/Design';
+import { CountUp } from '../../components/ui/motion';
+import { compactRupees, wholeRupees } from '../../services/format';
+import { StatusPill } from '../resident/MyDues';
+
+type Filter = 'ALL' | 'PAID' | 'PENDING' | 'OVERDUE' | 'PARTIALLY_PAID';
+const FILTERS: ReadonlyArray<readonly [Filter, string]> = [['ALL', 'All'], ['PAID', 'Paid'], ['PENDING', 'Pending'], ['OVERDUE', 'Overdue'], ['PARTIALLY_PAID', 'Partial']];
 import { inputCls } from '../../components/ui/styles';
 import { useAuth } from '../../contexts/AuthContext';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
@@ -32,6 +41,9 @@ export const ManageBills: React.FC = () => {
   const [bills, setBills] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [filter, setFilter] = useState<Filter>('ALL');
+  const [query, setQuery] = useState('');
+  const [month, setMonth] = useState('');
 
   const fetchBills = async () => {
     try {
@@ -52,93 +64,101 @@ export const ManageBills: React.FC = () => {
     }
   }, [societyId]);
 
+  const live = bills.filter((b) => b.status !== 'VOID');
+  const sum = (f: (b: any) => number) => live.reduce((t: number, b: any) => t + f(b), 0);
+  const billed = sum((b) => b.totalPaise ?? 0);
+  const paid = sum((b) => b.amountPaidPaise ?? 0);
+  const overdue = sum((b) => (b.status === 'OVERDUE' ? outstandingPaise(b) : 0));
+  const pending = sum((b) => (isPayable(b) && b.status !== 'OVERDUE' ? outstandingPaise(b) : 0));
+  const months = [...new Set(bills.map((b) => String(b.billingMonth).slice(0, 7)))].sort().reverse();
+  const q = query.trim().toLowerCase();
+  const shown = bills.filter((b) =>
+    (filter === 'ALL' || b.status === filter) && (!month || String(b.billingMonth).startsWith(month)) && (!q || String(b.aptCode ?? '').toLowerCase().includes(q)));
+
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
-        <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Manage Bills</h2>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow="Billing · Admin"
+        title="Bill management"
+        subtitle="Every bill for the society. Void, waive, or write off. Apartment code is the primary key for every bill."
+        actions={write ? (
+          <Link to="/admin/billing/generate" className="inline-flex items-center gap-2 h-11 px-4 rounded-[var(--radius-button)] bg-[var(--color-forest)] text-white text-sm font-semibold hover:bg-[var(--color-ink)]">
+            <FilePlus2 size={17} /> Generate bills
+          </Link>
+        ) : undefined}
+      />
+      {error && <Alert>{error}</Alert>}
+      {notice && <Alert kind="success">{notice}</Alert>}
+      <ReasonDialog
+        open={!!action}
+        title={action ? `${ACTIONS[action.kind].title} ${action.bill.aptCode}` : ''}
+        confirmText={action ? ACTIONS[action.kind].button : ''}
+        danger={!!action && ACTIONS[action.kind].danger}
+        onClose={() => setAction(null)}
+        onConfirm={async (reason) => {
+          const { kind, bill } = action!;
+          const url = `/admin/accounting/bills/${bill.id}/${ACTIONS[kind].path}`;
+          if (kind === 'writeOff') {
+            const amountPaise = toPaise(amount);
+            if (!amountPaise || amountPaise > outstandingPaise(bill)) {
+              throw new Error(`Enter an amount up to ${rupees(outstandingPaise(bill))}.`);
+            }
+            await orThrowMessage(api.post(url, { amountPaise, reason }));
+          } else if (kind === 'reverse') {
+            await orThrowMessage(api.post(url, { reason }));
+          } else {
+            await orThrowMessage(api.post(url, null, { params: { reason } }));
+          }
+          setNotice(ACTIONS[kind].done);
+          await Promise.all([fetchBills(), writeOffs.reload()]);
+        }}
+      >
+        {action?.kind === 'writeOff' && (
+          <>
+            <p className="text-sm text-[var(--color-neutral-600)]">
+              The flat no longer owes this amount, and it counts as an expense of the society. Residents see the amount, not the reason.
+            </p>
+            <Field label="Amount (₹)" hint={`The bill still owes ${rupees(outstandingPaise(action.bill))}`}>
+              <input className={inputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
+            </Field>
+          </>
+        )}
+      </ReasonDialog>
+
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <StatTile i={1} label="Total billed" value={<CountUp value={billed} format={(n) => compactRupees(n)} />} />
+        <StatTile i={2} label="Collected" tone="green" value={<CountUp value={paid} format={(n) => compactRupees(n)} />} progress={billed ? paid / billed : 0} />
+        <StatTile i={3} label="Pending" tone="amber" value={<CountUp value={pending} format={(n) => compactRupees(n)} />} />
+        <StatTile i={4} label="Overdue" tone="red" value={<CountUp value={overdue} format={(n) => compactRupees(n)} />} />
       </div>
 
-      <div className="p-6">
-        {error && (
-          <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
-            {error}
-          </div>
-        )}
+      <div className="flex flex-col sm:flex-row gap-3">
+        <SearchField className="flex-1" placeholder="Search apt code" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search apartment code" />
+        <select className={`${inputCls} sm:w-48 h-12`} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+          <option value="">All months</option>
+          {months.map((m) => <option key={m} value={m}>{new Date(`${m}-01`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</option>)}
+        </select>
+      </div>
+      <Chips value={filter} onChange={setFilter} options={FILTERS} />
 
-        {notice && (
-          <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg" role="status">{notice}</div>
-        )}
-        <ReasonDialog
-          open={!!action}
-          title={action ? `${ACTIONS[action.kind].title} ${action.bill.aptCode}` : ''}
-          confirmText={action ? ACTIONS[action.kind].button : ''}
-          danger={!!action && ACTIONS[action.kind].danger}
-          onClose={() => setAction(null)}
-          onConfirm={async (reason) => {
-            const { kind, bill } = action!;
-            const url = `/admin/accounting/bills/${bill.id}/${ACTIONS[kind].path}`;
-            if (kind === 'writeOff') {
-              const amountPaise = toPaise(amount);
-              if (!amountPaise || amountPaise > outstandingPaise(bill)) {
-                throw new Error(`Enter an amount up to ${rupees(outstandingPaise(bill))}.`);
-              }
-              await orThrowMessage(api.post(url, { amountPaise, reason }));
-            } else if (kind === 'reverse') {
-              await orThrowMessage(api.post(url, { reason }));
-            } else {
-              await orThrowMessage(api.post(url, null, { params: { reason } }));
-            }
-            setNotice(ACTIONS[kind].done);
-            await Promise.all([fetchBills(), writeOffs.reload()]);
-          }}
-        >
-          {action?.kind === 'writeOff' && (
-            <>
-              <p className="text-sm text-[var(--color-neutral-600)]">
-                The flat no longer owes this amount, and it counts as an expense of the society. Residents see the amount, not the reason.
-              </p>
-              <Field label="Amount (₹)" hint={`The bill still owes ${rupees(outstandingPaise(action.bill))}`}>
-                <input className={inputCls} inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} />
-              </Field>
-            </>
-          )}
-        </ReasonDialog>
-
+      <Surface padded={false} i={5}>
         {loading ? (
-          <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
-        ) : bills.length === 0 ? (
-          <div className="text-center text-[var(--color-neutral-500)] py-8">No bills found.</div>
+          <Empty>Loading bills...</Empty>
+        ) : shown.length === 0 ? (
+          <Empty>{bills.length === 0 ? 'No bills found.' : 'No bills match.'}</Empty>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="border-b border-[var(--color-neutral-200)] text-sm text-[var(--color-neutral-500)]">
-                  <th className="pb-3 font-medium">Apt Code</th>
-                  <th className="pb-3 font-medium">Billing Month</th>
-                  <th className="pb-3 font-medium">Total</th>
-                  <th className="pb-3 font-medium">Paid</th>
-                  <th className="pb-3 font-medium">Status</th>
-                  {write && <th className="pb-3 font-medium" />}
-                </tr>
-              </thead>
-              <tbody className="text-sm">
-                {bills.map((bill) => (
-                  <tr key={bill.id} className="border-b border-[var(--color-neutral-100)] hover:bg-[var(--color-neutral-50)]">
-                    <td className="py-3 font-medium text-[var(--color-neutral-900)]">{bill.aptCode}</td>
-                    <td className="py-3 text-[var(--color-neutral-600)]">{new Date(bill.billingMonth).toLocaleDateString(undefined, { year: 'numeric', month: 'short' })}</td>
-                    <td className="py-3 text-[var(--color-neutral-900)]">₹{(bill.totalPaise / 100).toFixed(2)}</td>
-                    <td className="py-3 text-[var(--color-neutral-600)]">₹{(bill.amountPaidPaise / 100).toFixed(2)}</td>
-                    <td className="py-3">
-                      <span className={`px-2 py-1 text-xs font-medium rounded-full ${
-                        bill.status === 'PAID' ? 'bg-green-100 text-green-700' :
-                        bill.status === 'PENDING' ? 'bg-yellow-100 text-yellow-700' :
-                        bill.status === 'WRITTEN_OFF' ? 'bg-gray-100 text-gray-700' :
-                        'bg-red-100 text-red-700'
-                      }`}>
-                        {bill.status.replace('_', ' ')}
-                      </span>
+          <div className="px-4">
+            <Table head={<><Th>Apt code</Th><Th>Period</Th><Th right>Total</Th><Th right>Paid</Th><Th>Status</Th>{write && <Th />}</>}>
+              {shown.map((bill) => (
+                  <tr key={bill.id} className="hover:bg-[var(--color-page)]/60">
+                    <Td><AptTag code={bill.aptCode} /></Td>
+                    <Td className="text-[var(--color-text-muted)] whitespace-nowrap">{new Date(bill.billingMonth).toLocaleDateString('en-IN', { year: 'numeric', month: 'short' })}{bill.billType === 'SPECIAL_CHARGE' ? ' · special' : ''}</Td>
+                    <Td right className="tnum font-semibold">{wholeRupees(bill.totalPaise)}</Td>
+                    <Td right className="tnum text-[var(--color-text-muted)]">{wholeRupees(bill.amountPaidPaise)}</Td>
+                    <td className="py-3.5 pr-3">
+                      <StatusPill status={bill.status} />
                       {(bill.writtenOffPaise ?? 0) > 0 && (
-                        <div className="mt-1 text-xs text-[var(--color-neutral-600)]">
+                        <div className="mt-1 text-xs text-[var(--color-text-muted)]">
                           <p>Written off {rupees(bill.writtenOffPaise)}</p>
                           {(writeOffs.data ?? []).filter((w) => w.billId === bill.id && !w.reversedAt).map((w) => (
                             <p key={w.id}>{rupees(w.amountPaise)} by {w.writtenOffBy}: {w.reason}</p>
@@ -147,7 +167,7 @@ export const ManageBills: React.FC = () => {
                       )}
                     </td>
                     {write && (
-                      <td className="py-3 text-right whitespace-nowrap space-x-2">
+                      <td className="py-3.5 text-right whitespace-nowrap space-x-2">
                         {writeOff && isPayable(bill) && (
                           <Button size="sm" variant="secondary" onClick={() => {
                             setAmount(paiseToInput(outstandingPaise(bill)));
@@ -166,12 +186,12 @@ export const ManageBills: React.FC = () => {
                       </td>
                     )}
                   </tr>
-                ))}
-              </tbody>
-            </table>
+              ))}
+            </Table>
           </div>
         )}
-      </div>
+      </Surface>
+      <FootNote>Apartment code is the primary key for every bill. Residents see amounts, not the reasons you enter.</FootNote>
     </div>
   );
 };

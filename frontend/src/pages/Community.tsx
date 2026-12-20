@@ -1,6 +1,10 @@
 import React, { useState } from 'react';
 import { Button } from '../components/ui/Button';
-import { Alert, Empty, Field, Loading, Panel, Pill, Tabs } from '../components/ui/Kit';
+import { Alert, Empty, Field, Loading, Pill } from '../components/ui/Kit';
+import { Clock, MapPin, MessageSquare, Pin } from 'lucide-react';
+import { PageHeader, Segmented, Surface } from '../components/ui/Design';
+import { AnimatedBar } from '../components/ui/motion';
+import { initialsOf } from '../services/format';
 import { inputCls } from '../components/ui/styles';
 import { useAuth } from '../contexts/AuthContext';
 import { useLoad } from '../hooks/useLoad';
@@ -21,11 +25,28 @@ interface Notice { id: string; title: string; body: string; urgent?: boolean; is
 interface Meeting { id: string; title: string; scheduledAt: string; venue?: string | null; agenda?: string | null; hasMinutes?: boolean }
 interface PollOption { id: string; text: string; votes?: number | null }
 interface Poll { id: string; title: string; description?: string | null; open: boolean; hasVoted: boolean; expiresAt?: string | null; totalVotes?: number | null; options: PollOption[] }
-interface Discussion { id: string; title: string; body: string; pinned?: boolean; isPinned?: boolean; closed?: boolean; isClosed?: boolean; authorType?: string; createdAt?: string }
+interface Discussion { id: string; title: string; body: string; pinned?: boolean; isPinned?: boolean; closed?: boolean; isClosed?: boolean; authorType?: string; authorName?: string | null; replyCount?: number | null; createdAt?: string }
 interface Reply { id: string; body: string; authorType?: string; createdAt?: string }
 
 const when = (s?: string | null) => (s ? new Date(s).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' }) : '');
-const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="p-4 border border-[var(--color-neutral-200)] rounded-lg space-y-2">{children}</div>;
+const Card: React.FC<{ children: React.ReactNode }> = ({ children }) => <div className="card al-enter p-4 sm:p-5 space-y-2">{children}</div>;
+const FormCard: React.FC<{ children: React.ReactNode; onSubmit: (e: React.FormEvent) => void; title: string }> = ({ children, onSubmit, title }) => (
+  <Surface>
+    <form onSubmit={onSubmit} className="space-y-3">
+      <h3 className="text-[16px] font-bold">{title}</h3>
+      {children}
+    </form>
+  </Surface>
+);
+/** "Fri 18 Dec · 7:00 pm" */
+const meetingWhen = (s: string) => {
+  const d = new Date(s);
+  return `${d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })} · ${d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit' })}`;
+};
+const countdown = (s: string, now: number) => {
+  const m = Math.floor((new Date(s).getTime() - now) / 60000);
+  return m <= 0 ? null : `${Math.floor(m / 1440)}d ${Math.floor((m % 1440) / 60)}h ${m % 60}m`;
+};
 
 const Notices: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resident }) => {
   const list = useLoad(async () => (await api.get<Notice[]>(`${base}/notices`)).data);
@@ -71,8 +92,7 @@ const Notices: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, res
     <div className="space-y-4">
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {manage && (
-        <form onSubmit={create} className="space-y-3 border-b border-[var(--color-neutral-200)] pb-4">
-          <h3 className="font-semibold">Post a notice</h3>
+        <FormCard onSubmit={create} title="Post a notice">
           <Field label="Title"><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <Field label="Notice"><textarea className={inputCls} rows={3} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
           <div className="flex flex-wrap gap-4 items-end">
@@ -84,19 +104,27 @@ const Notices: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, res
             </label>
           </div>
           <Button type="submit" isLoading={busy === 'create'}>Post notice</Button>
-        </form>
+        </FormCard>
       )}
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !list.data?.length ? <Empty>No notices right now.</Empty> : list.data.map((n) => (
         <Card key={n.id}>
           <div className="flex flex-wrap justify-between gap-2">
-            <h3 className="font-semibold text-lg flex items-center gap-2">{n.title}{(n.urgent ?? n.isUrgent) && <Pill tone="red">Urgent</Pill>}</h3>
+            <div className="min-w-0">
+              <div className="flex items-center gap-2 mb-1.5">
+                {(n.urgent ?? n.isUrgent) ? <Pill tone="red">Urgent</Pill> : <Pill tone="grey">Notice</Pill>}
+                {n.createdAt && Date.now() - new Date(n.createdAt).getTime() < 3 * 864e5 && (
+                  <span className="h-6 px-2 rounded-md bg-[var(--color-ink)] text-white text-[11px] font-semibold grid place-items-center">New</span>
+                )}
+              </div>
+              <h3 className="text-[16px] font-semibold text-[var(--color-text)]">{n.title}</h3>
+            </div>
             <div className="flex gap-2">
               {resident && (acked.has(n.id) ? <Pill tone="green">Seen</Pill> : <Button size="sm" variant="secondary" isLoading={busy === n.id} onClick={() => act(n.id, 'ack')}>Mark as seen</Button>)}
               {manage && <Button size="sm" variant="ghost" isLoading={busy === n.id} onClick={() => act(n.id, 'archive')}>Take down</Button>}
             </div>
           </div>
-          <p className="text-xs text-[var(--color-neutral-500)]">{when(n.createdAt)}{n.expiryDate ? ` · until ${new Date(n.expiryDate).toLocaleDateString('en-IN')}` : ''}</p>
-          <p className="whitespace-pre-wrap text-[var(--color-neutral-700)]">{n.body}</p>
+          <p className="whitespace-pre-wrap text-[14px] text-[var(--color-text)]">{n.body}</p>
+          <p className="text-xs text-[var(--color-text-muted)]">{when(n.createdAt)}{n.expiryDate ? ` · Expires ${new Date(n.expiryDate).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}` : ''}</p>
         </Card>
       ))}
     </div>
@@ -162,8 +190,7 @@ const Meetings: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, re
     <div className="space-y-4">
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {manage && (
-        <form onSubmit={schedule} className="space-y-3 border-b border-[var(--color-neutral-200)] pb-4">
-          <h3 className="font-semibold">Schedule a meeting</h3>
+        <FormCard onSubmit={schedule} title="Schedule a meeting">
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Title"><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
             <Field label="Date and time"><input type="datetime-local" className={inputCls} value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} /></Field>
@@ -171,30 +198,37 @@ const Meetings: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, re
           </div>
           <Field label="Agenda"><textarea className={inputCls} rows={2} value={form.agenda} onChange={(e) => setForm({ ...form, agenda: e.target.value })} /></Field>
           <Button type="submit" isLoading={busy === 'create'}>Schedule</Button>
-        </form>
+        </FormCard>
       )}
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !list.data?.length ? <Empty>No meetings yet.</Empty> : list.data.map((m) => {
         const upcoming = new Date(m.scheduledAt).getTime() > now;
         return (
           <Card key={m.id}>
-            <div className="flex flex-wrap justify-between gap-2">
-              <h3 className="font-semibold text-lg">{m.title}</h3>
-              <Pill tone={upcoming ? 'blue' : 'grey'}>{upcoming ? 'Upcoming' : 'Held'}</Pill>
+            <div className="flex flex-wrap justify-between items-center gap-2">
+              <p className="eyebrow">{meetingWhen(m.scheduledAt)}</p>
+              {upcoming && countdown(m.scheduledAt, now) ? (
+                <span className="inline-flex items-center gap-1 h-6 px-2.5 rounded-full bg-[var(--color-ink)] text-[var(--color-warning)] mono text-[11px]">
+                  <Clock size={12} aria-hidden="true" /> {countdown(m.scheduledAt, now)}
+                </span>
+              ) : (
+                <Pill tone="grey">Held</Pill>
+              )}
             </div>
-            <p className="text-sm text-[var(--color-neutral-500)]">{when(m.scheduledAt)}{m.venue ? ` · ${m.venue}` : ''}</p>
-            {m.agenda && <p className="whitespace-pre-wrap text-[var(--color-neutral-700)]">{m.agenda}</p>}
-            <div className="flex flex-wrap gap-2 items-center">
+            <h3 className="text-[17px] font-semibold text-[var(--color-text)]">{m.title}</h3>
+            {m.venue && <p className="flex items-center gap-1.5 text-sm text-[var(--color-text-muted)]"><MapPin size={14} aria-hidden="true" />{m.venue}</p>}
+            {m.agenda && <p className="whitespace-pre-wrap text-[13.5px] text-[var(--color-text-muted)]">Agenda: {m.agenda}</p>}
+            <div className="flex flex-wrap gap-2 items-center pt-2 border-t border-[var(--color-border)]">
               {m.hasMinutes && <Button size="sm" variant="secondary" isLoading={busy === `v${m.id}`} onClick={() => viewMinutes(m)}>View minutes</Button>}
               {manage && !upcoming && (
-                <label className="text-sm text-[var(--color-primary-600)] cursor-pointer">
+                <label className="text-sm font-semibold text-[var(--color-action)] cursor-pointer">
                   {busy === m.id ? 'Uploading...' : m.hasMinutes ? 'Replace minutes (PDF)' : 'Upload minutes (PDF)'}
                   <input type="file" accept="application/pdf" className="hidden" disabled={busy === m.id} onChange={(e) => { uploadMinutes(m, e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               )}
               {resident && upcoming && (['ATTENDING', 'NOT_ATTENDING', 'MAYBE'] as const).map((r) => (
-                <Button key={r} size="sm" variant={rsvp[m.id] === r ? 'primary' : 'secondary'} isLoading={busy === `r${m.id}${r}`}
+                <Button key={r} size="sm" className="rounded-full" variant={rsvp[m.id] === r ? 'primary' : 'secondary'} isLoading={busy === `r${m.id}${r}`}
                   onClick={() => run(`r${m.id}${r}`, async () => { await api.post(`${base}/resident/meetings/${m.id}/rsvp`, { response: r }); setRsvp({ ...rsvp, [m.id]: r }); }, 'Could not save your reply.')}>
-                  {r === 'ATTENDING' ? 'Attending' : r === 'NOT_ATTENDING' ? 'Not attending' : 'Maybe'}
+                  {r === 'ATTENDING' ? 'Attending' : r === 'NOT_ATTENDING' ? 'Not going' : 'Maybe'}
                 </Button>
               ))}
             </div>
@@ -245,10 +279,8 @@ const Polls: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resid
   return (
     <div className="space-y-4">
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
-      {resident && <p className="text-sm text-[var(--color-neutral-600)]">One vote per flat. If someone in your flat already voted, the vote counts for the flat.</p>}
       {manage && (
-        <form onSubmit={create} className="space-y-3 border-b border-[var(--color-neutral-200)] pb-4">
-          <h3 className="font-semibold">Create a poll</h3>
+        <FormCard onSubmit={create} title="Create a poll">
           <Field label="Question"><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <Field label="Details (optional)"><textarea className={inputCls} rows={2} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
           {form.options.map((o, i) => (
@@ -261,7 +293,7 @@ const Polls: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resid
             <Field label="Closes at (optional)"><input type="datetime-local" className={inputCls} value={form.expiresAt} onChange={(e) => setForm({ ...form, expiresAt: e.target.value })} /></Field>
           </div>
           <Button type="submit" isLoading={busy === 'create'}>Create poll</Button>
-        </form>
+        </FormCard>
       )}
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !list.data?.length ? <Empty>No polls yet.</Empty> : list.data.map((p) => {
         const results = p.totalVotes != null;
@@ -269,7 +301,7 @@ const Polls: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resid
         return (
           <Card key={p.id}>
             <div className="flex flex-wrap justify-between gap-2">
-              <h3 className="font-semibold text-lg">{p.title}</h3>
+              <h3 className="text-[17px] font-semibold">{p.title}</h3>
               <div className="flex gap-2 items-center">
                 {p.hasVoted && <Pill tone="green">Your flat voted</Pill>}
                 <Pill tone={p.open ? 'blue' : 'grey'}>{p.open ? (p.expiresAt ? `Open until ${when(p.expiresAt)}` : 'Open') : 'Closed'}</Pill>
@@ -281,13 +313,13 @@ const Polls: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resid
               {p.options.map((o) => {
                 const pct = results && p.totalVotes ? Math.round(((o.votes ?? 0) * 100) / p.totalVotes) : 0;
                 return canVote ? (
-                  <label key={o.id} className="flex items-center gap-2 text-sm">
+                  <label key={o.id} className={`flex items-center gap-2.5 h-11 px-3.5 rounded-[var(--radius-button)] border text-sm cursor-pointer transition-colors ${choice[p.id] === o.id ? 'border-[var(--color-action)] bg-[var(--color-action-soft)]' : 'border-[var(--color-border)] hover:bg-[var(--color-page)]'}`}>
                     <input type="radio" name={`poll-${p.id}`} checked={choice[p.id] === o.id} onChange={() => setChoice({ ...choice, [p.id]: o.id })} /> {o.text}
                   </label>
                 ) : (
                   <div key={o.id} className="text-sm">
-                    <div className="flex justify-between"><span>{o.text}</span>{results && <span>{o.votes ?? 0} ({pct}%)</span>}</div>
-                    {results && <div className="h-2 bg-[var(--color-neutral-100)] rounded"><div className="h-2 bg-[var(--color-primary-500)] rounded" style={{ width: `${pct}%` }} /></div>}
+                    <div className="flex justify-between mb-1"><span className="font-medium">{o.text}</span>{results && <span className="tnum text-[var(--color-text-muted)]">{o.votes ?? 0} ({pct}%)</span>}</div>
+                    {results && <AnimatedBar value={pct / 100} height={7} />}
                   </div>
                 );
               })}
@@ -331,9 +363,9 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
   return (
     <div className="space-y-4">
       {msg && <Alert>{msg}</Alert>}
-      {canPost && !starting && <Button size="sm" variant="secondary" onClick={() => setStarting(true)}>Start a discussion</Button>}
+      {canPost && !starting && <Button size="sm" className="rounded-full" onClick={() => setStarting(true)}>+ New thread</Button>}
       {starting && (
-        <form className="space-y-3 border-b border-[var(--color-neutral-200)] pb-4" onSubmit={(e) => {
+        <Surface><form className="space-y-3" onSubmit={(e) => {
           e.preventDefault();
           if (!form.title.trim() || !form.body.trim()) return setMsg('Add a title and some text.');
           run('create', async () => { await api.post(`${base}/discussions`, { title: form.title.trim(), body: form.body.trim() }); setForm({ title: '', body: '' }); setStarting(false); await list.reload(); });
@@ -341,7 +373,7 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
           <Field label="Title"><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
           <Field label="What do you want to discuss?"><textarea className={inputCls} rows={3} value={form.body} onChange={(e) => setForm({ ...form, body: e.target.value })} /></Field>
           <div className="flex gap-2"><Button type="submit" isLoading={busy === 'create'}>Post</Button><Button type="button" variant="ghost" onClick={() => setStarting(false)}>Cancel</Button></div>
-        </form>
+        </form></Surface>
       )}
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !list.data?.length ? <Empty>No discussions yet.</Empty> : list.data.map((d) => {
         const pinned = d.pinned ?? d.isPinned;
@@ -349,7 +381,14 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
         return (
           <Card key={d.id}>
             <div className="flex flex-wrap justify-between gap-2">
-              <h3 className="font-semibold text-lg flex items-center gap-2">{d.title}{pinned && <Pill tone="blue">Pinned</Pill>}{closed && <Pill>Closed</Pill>}</h3>
+              <div className="flex items-center gap-3 min-w-0">
+                <span className={`w-10 h-10 shrink-0 rounded-full grid place-items-center text-xs font-bold ${d.authorType === 'ADMIN' ? 'bg-[var(--color-ink)] text-white' : 'bg-[var(--color-action-soft)] text-[var(--color-forest)]'}`} aria-hidden="true">
+                  {initialsOf(d.authorName ?? (d.authorType === 'ADMIN' ? 'Committee' : 'Resident'))}
+                </span>
+                <p className="text-xs text-[var(--color-text-muted)] truncate">
+                  {[d.authorName, d.authorType === 'ADMIN' ? 'Committee' : 'Resident', when(d.createdAt)].filter(Boolean).join(' · ')}
+                </p>
+              </div>
               {manage && (
                 <div className="flex gap-2">
                   <Button size="sm" variant="ghost" isLoading={busy === `p${d.id}`} onClick={() => run(`p${d.id}`, async () => { await api.post(`${base}/admin/discussions/${d.id}/pin`); await list.reload(); })}>{pinned ? 'Unpin' : 'Pin'}</Button>
@@ -357,11 +396,20 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
                 </div>
               )}
             </div>
-            <p className="text-xs text-[var(--color-neutral-500)]">{d.authorType === 'ADMIN' ? 'Committee' : 'Resident'} · {when(d.createdAt)}</p>
-            <p className="whitespace-pre-wrap text-[var(--color-neutral-700)]">{d.body}</p>
-            <button className="text-sm text-[var(--color-primary-600)]" onClick={() => { setOpen(open === d.id ? null : d.id); setReplyText(''); }}>{open === d.id ? 'Hide replies' : 'Show replies'}</button>
+            <h3 className="text-[16px] font-semibold text-[var(--color-text)]">{d.title}</h3>
+            <p className="whitespace-pre-wrap text-[14px] text-[var(--color-text-muted)]">{d.body}</p>
+            <div className="flex items-center justify-between gap-3 pt-1">
+              <span className="flex items-center gap-2">
+                {pinned && <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-text-muted)]"><Pin size={13} aria-hidden="true" /> Pinned</span>}
+                {closed && <Pill>Closed</Pill>}
+              </span>
+              <button className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-action)] hover:underline" onClick={() => { setOpen(open === d.id ? null : d.id); setReplyText(''); }}>
+                <MessageSquare size={14} aria-hidden="true" />
+                {open === d.id ? 'Hide replies' : d.replyCount != null ? `${d.replyCount} repl${d.replyCount === 1 ? 'y' : 'ies'}` : 'Show replies'}
+              </button>
+            </div>
             {open === d.id && (
-              <div className="pl-4 border-l border-[var(--color-neutral-200)] space-y-2">
+              <div className="pl-4 border-l-2 border-[var(--color-action-soft)] space-y-3">
                 {replies.loading ? <Loading /> : !replies.data?.length ? <p className="text-sm text-[var(--color-neutral-500)]">No replies yet.</p> : replies.data.map((r) => (
                   <div key={r.id} className="text-sm"><p className="whitespace-pre-wrap">{r.body}</p><p className="text-xs text-[var(--color-neutral-500)]">{r.authorType === 'ADMIN' ? 'Committee' : 'Resident'} · {when(r.createdAt)}</p></div>
                 ))}
@@ -384,19 +432,33 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
   );
 };
 
+const SUBTITLES: Record<Tab, string> = {
+  notices: 'Society-wide notices, newest first.',
+  meetings: 'Upcoming meetings, RSVPs and past minutes.',
+  polls: 'One vote per flat: if someone in your flat already voted, it counts for the flat.',
+  discussions: 'Threads from residents and the committee.',
+};
+
 export const Community: React.FC = () => {
   const { role, userType } = useAuth();
   const resident = userType === 'RESIDENT' || role === 'RESIDENT';
   const manage = canManageCommunity(role);
   const [tab, setTab] = useState<Tab>('notices');
   return (
-    <Panel title="Community" actions={!resident && !manage ? <Pill tone="blue">Read only</Pill> : undefined}>
-      <Tabs value={tab} onChange={setTab} tabs={[['notices', 'Notices'], ['meetings', 'Meetings'], ['polls', 'Polls'], ['discussions', 'Discussions']]} />
-      {tab === 'notices' && <Notices manage={manage} resident={resident} />}
-      {tab === 'meetings' && <Meetings manage={manage} resident={resident} />}
-      {tab === 'polls' && <Polls manage={manage} resident={resident} />}
-      {tab === 'discussions' && <Discussions manage={manage} canPost={resident || (canWrite(role) && manage)} />}
-    </Panel>
+    <div className="space-y-5">
+      <PageHeader
+        eyebrow={`Community · ${resident ? 'Resident' : 'Admin'}`}
+        title={{ notices: 'Notice board', meetings: 'Meetings', polls: 'Polls', discussions: 'Discussions' }[tab]}
+        subtitle={SUBTITLES[tab]}
+        actions={!resident && !manage ? <Pill tone="blue">Read only</Pill> : undefined}
+      />
+      <Segmented value={tab} onChange={setTab} options={[['notices', 'Notices'], ['meetings', 'Meetings'], ['polls', 'Polls'], ['discussions', 'Discussions']]} className="w-full sm:w-fit sm:min-w-[480px] overflow-x-auto" />
+      <div key={tab} className="al-page grid gap-4">
+        {tab === 'notices' && <Notices manage={manage} resident={resident} />}
+        {tab === 'meetings' && <Meetings manage={manage} resident={resident} />}
+        {tab === 'polls' && <Polls manage={manage} resident={resident} />}
+        {tab === 'discussions' && <Discussions manage={manage} canPost={resident || (canWrite(role) && manage)} />}
+      </div>
+    </div>
   );
 };
-

@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { PageHeader } from '../../components/ui/Design';
 import { Link } from 'react-router-dom';
 import { Alert } from '../../components/ui/Kit';
 import { useAuth } from '../../contexts/AuthContext';
@@ -50,12 +51,11 @@ export const GenerateBills: React.FC = () => {
   };
 
   return (
-    <div className="bg-white rounded-xl shadow-sm border border-[var(--color-neutral-200)] overflow-hidden">
-      <div className="px-6 py-4 border-b border-[var(--color-neutral-200)] flex justify-between items-center bg-[var(--color-neutral-50)]">
-        <h2 className="text-lg font-semibold text-[var(--color-neutral-900)]">Generate Maintenance Bills</h2>
-      </div>
-
-      <div className="p-6">
+    <div className="space-y-5">
+      <PageHeader eyebrow="Billing · Admin" title="Generate bills" subtitle="Bulk maintenance bills for every flat, addressed by apartment code. Amounts and late fees come from your settings." />
+    <div className="card al-enter overflow-hidden">
+      <div className="p-5 sm:p-6">
+        <p className="eyebrow mb-4">Select month</p>
         {blocked && (
           <div className="mb-6">
             <Alert kind="warning">
@@ -67,12 +67,12 @@ export const GenerateBills: React.FC = () => {
           </div>
         )}
         {message && (
-          <div className="mb-6 p-4 bg-green-50 text-green-800 border border-green-200 rounded-lg">
+          <div className="mb-6 p-3 text-sm bg-[var(--color-action-soft)] text-[var(--color-forest)] border border-[#B3D4C2] rounded-[var(--radius-input)]">
             {message}
           </div>
         )}
         {error && (
-          <div className="mb-6 p-4 bg-red-50 text-red-800 border border-red-200 rounded-lg">
+          <div className="mb-6 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
             {error}
           </div>
         )}
@@ -91,8 +91,8 @@ export const GenerateBills: React.FC = () => {
 
         <form onSubmit={(e) => { e.preventDefault(); void generate(false); }} className="max-w-md space-y-4">
           <div>
-            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">
-              Billing Month (YYYY-MM)
+            <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">
+              Billing month
             </label>
             <input
               type="month"
@@ -101,11 +101,11 @@ export const GenerateBills: React.FC = () => {
               max={max}
               value={billingMonth}
               onChange={(e) => { setBillingMonth(e.target.value); setPastDue(''); }}
-              className="w-full px-4 py-2 bg-[var(--color-neutral-50)] border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent outline-none transition-all"
+              className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
             />
           </div>
           <div>
-            <label className="block text-sm font-medium text-[var(--color-neutral-700)] mb-1">
+            <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">
               Description
             </label>
             <input
@@ -113,19 +113,20 @@ export const GenerateBills: React.FC = () => {
               required
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              className="w-full px-4 py-2 bg-[var(--color-neutral-50)] border border-[var(--color-neutral-300)] rounded-lg focus:ring-2 focus:ring-[var(--color-primary-500)] focus:border-transparent outline-none transition-all"
+              className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
             />
           </div>
           
           <button
             type="submit"
             disabled={loading || blocked}
-            className="w-full bg-[var(--color-primary-600)] hover:bg-[var(--color-primary-700)] text-white font-medium py-2 px-4 rounded-lg transition-colors focus:ring-4 focus:ring-[var(--color-primary-100)] disabled:opacity-50"
+            className="w-full h-12 bg-[var(--color-forest)] hover:bg-[var(--color-ink)] text-white font-semibold px-4 rounded-[var(--radius-button)] shadow-[0_4px_12px_rgb(20_56_44/0.22)] transition-colors disabled:opacity-50"
           >
-            {loading ? 'Generating...' : 'Generate Bills'}
+            {loading ? 'Generating...' : 'Generate bills'}
           </button>
         </form>
       </div>
+    </div>
     </div>
   );
 };

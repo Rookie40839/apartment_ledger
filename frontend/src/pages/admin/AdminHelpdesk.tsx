@@ -1,4 +1,6 @@
 import React, { useState } from 'react';
+import { PageHeader, StatTile } from '../../components/ui/Design';
+import { CountUp } from '../../components/ui/motion';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ComplaintDetail, StatusPill, type Complaint } from '../../components/helpdesk/ComplaintDetail';
 import { Button } from '../../components/ui/Button';
@@ -29,13 +31,6 @@ interface Analytics {
 }
 
 const resolutionLabel = (h?: number | null) => (h == null ? '-' : h >= 24 ? `${(h / 24).toFixed(1)} days` : `${Math.round(h)} hours`);
-
-const Stat: React.FC<{ label: string; value: React.ReactNode }> = ({ label, value }) => (
-  <div className="rounded-lg border border-[var(--color-neutral-200)] p-3">
-    <p className="text-xs text-[var(--color-neutral-500)]">{label}</p>
-    <p className="text-xl font-semibold text-[var(--color-neutral-900)]">{value}</p>
-  </div>
-);
 
 const Detail: React.FC<{ complaint: Complaint; admin: boolean; assignees: Assignee[]; onChanged: () => Promise<void> }> = ({ complaint, admin, assignees, onChanged }) => {
   const [move, setMove] = useState<{ status: string; label: string } | null>(null);
@@ -153,16 +148,18 @@ export const AdminHelpdesk: React.FC = () => {
 
   const a = analytics.data;
   return (
-    <Panel title="Helpdesk">
+    <div className="space-y-5">
+      <PageHeader eyebrow="Helpdesk · Admin" title="Helpdesk" subtitle="Every society complaint. Apt code on every ticket." />
       {a && (
         <div className="grid gap-3 grid-cols-2 md:grid-cols-5">
-          <Stat label="Total" value={a.totalComplaints} />
-          <Stat label="Open" value={a.openComplaints} />
-          <Stat label="Resolved" value={a.resolvedComplaints} />
-          <Stat label="Closed" value={a.closedComplaints} />
-          <Stat label="Average time to resolve" value={resolutionLabel(a.averageResolutionTimeHours)} />
+          <StatTile i={0} label="Total" value={<CountUp value={a.totalComplaints} />} />
+          <StatTile i={1} label="Open" tone={a.openComplaints > 0 ? 'amber' : 'default'} value={<CountUp value={a.openComplaints} />} />
+          <StatTile i={2} label="Resolved" tone="green" value={<CountUp value={a.resolvedComplaints} />} />
+          <StatTile i={3} label="Closed" value={<CountUp value={a.closedComplaints} />} />
+          <StatTile i={4} label="Average time to resolve" value={resolutionLabel(a.averageResolutionTimeHours)} />
         </div>
       )}
+    <Panel title="Tickets">
       <div className="max-w-xs">
         <Field label="Show">
           <select className={inputCls} value={filter} onChange={(e) => setFilter(e.target.value)}>
@@ -176,7 +173,7 @@ export const AdminHelpdesk: React.FC = () => {
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !shown.length ? <Empty>No complaints here.</Empty> : (
         <Table head={<><Th>Ticket</Th><Th>Flat</Th><Th>Title</Th><Th>Status</Th><Th>Assigned to</Th><Th>Raised</Th></>}>
           {shown.map((c) => (
-            <tr key={c.id} className="cursor-pointer hover:bg-[var(--color-neutral-50)]" onClick={() => navigate(`/admin/helpdesk/${c.id}`)}>
+            <tr key={c.id} className="cursor-pointer hover:bg-[var(--color-page)]/60" onClick={() => navigate(`/admin/helpdesk/${c.id}`)}>
               <Td mono>{c.ticketId ?? c.id.slice(0, 8)}</Td>
               <Td>{c.aptCode ?? '-'}</Td>
               <Td><Link to={`/admin/helpdesk/${c.id}`} className="text-[var(--color-primary-600)] hover:underline" onClick={(e) => e.stopPropagation()}>{c.title}</Link></Td>
@@ -188,5 +185,6 @@ export const AdminHelpdesk: React.FC = () => {
         </Table>
       )}
     </Panel>
+    </div>
   );
 };

@@ -2,44 +2,29 @@ import React, { useState } from 'react';
 import { Button } from './Button';
 import { Modal } from './Modal';
 import { inputCls } from './styles';
+import { Segmented } from './Design';
 
 /** WB3: the small pieces every admin and community page repeats. */
 
 export const Panel: React.FC<{ title: React.ReactNode; actions?: React.ReactNode; children: React.ReactNode }> = ({ title, actions, children }) => (
-  <section className="bg-[var(--color-surface)] rounded-[var(--radius-card)] border border-[var(--color-border)] overflow-hidden">
-    <div className="px-4 sm:px-6 py-4 border-b border-[var(--color-border)] flex flex-wrap gap-3 justify-between items-center">
-      <h2 className="text-lg font-bold text-[var(--color-text)]">{title}</h2>
+  <section className="card al-enter overflow-hidden">
+    <div className="px-4 sm:px-5 pt-4 pb-3 flex flex-wrap gap-3 justify-between items-center">
+      <h2 className="text-[16px] font-bold text-[var(--color-text)]">{title}</h2>
       {actions && <div className="flex flex-wrap gap-2">{actions}</div>}
     </div>
-    <div className="p-4 sm:p-6 space-y-4">{children}</div>
+    <div className="px-4 sm:px-5 pb-5 space-y-4">{children}</div>
   </section>
 );
 
 export function Tabs<T extends string>({ value, onChange, tabs }: { value: T; onChange: (t: T) => void; tabs: ReadonlyArray<readonly [T, string]> }) {
-  return (
-    <div className="flex flex-wrap p-1 bg-[var(--color-page)] border border-[var(--color-border)] rounded-[var(--radius-button)] w-fit gap-1" role="tablist">
-      {tabs.map(([key, label]) => (
-        <button
-          key={key}
-          role="tab"
-          aria-selected={value === key}
-          onClick={() => onChange(key)}
-          className={`px-4 py-2 text-sm font-medium rounded-md transition-all ${
-            value === key ? 'bg-[var(--color-surface)] text-[var(--color-forest)] font-semibold shadow-sm' : 'text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)]'
-          }`}
-        >
-          {label}
-        </button>
-      ))}
-    </div>
-  );
+  return <Segmented value={value} onChange={onChange} options={tabs} className="w-full sm:w-fit sm:min-w-[360px] overflow-x-auto" />;
 }
 
 export const Alert: React.FC<{ kind?: 'error' | 'success' | 'info' | 'warning'; children: React.ReactNode }> = ({ kind = 'error', children }) => {
   const cls = {
     error: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)] border-[#F2C9C4]',
     success: 'bg-[var(--color-action-soft)] text-[var(--color-forest)] border-[#B3D4C2]',
-    info: 'bg-blue-50 text-blue-800 border-blue-200',
+    info: 'bg-[#E6EEF8] text-[#2D5B8C] border-[#C9D9EC]',
     warning: 'bg-[var(--color-warning-soft)] text-[#6B5A1E] border-[var(--color-warning)]',
   }[kind];
   return (
@@ -50,16 +35,16 @@ export const Alert: React.FC<{ kind?: 'error' | 'success' | 'info' | 'warning'; 
 };
 
 export const Empty: React.FC<{ children: React.ReactNode }> = ({ children }) => (
-  <div className="text-center text-[var(--color-neutral-500)] py-8">{children}</div>
+  <div className="text-center text-[14px] text-[var(--color-text-muted)] py-10">{children}</div>
 );
 
 export const Loading: React.FC = () => <Empty>Loading...</Empty>;
 
 export const Th: React.FC<{ children?: React.ReactNode; right?: boolean }> = ({ children, right }) => (
-  <th className={`pb-3 pr-3 font-mono text-[11px] font-medium uppercase tracking-wider ${right ? 'text-right' : ''}`}>{children}</th>
+  <th className={`py-3 pr-3 first:pl-1 font-mono text-[11px] font-medium uppercase tracking-wider ${right ? 'text-right' : ''}`}>{children}</th>
 );
 export const Td: React.FC<{ children?: React.ReactNode; right?: boolean; mono?: boolean; className?: string }> = ({ children, right, mono, className = '' }) => (
-  <td className={`py-3 pr-3 ${right ? 'text-right' : ''} ${mono ? 'font-mono text-xs' : ''} ${className}`}>{children}</td>
+  <td className={`py-3.5 pr-3 first:pl-1 ${right ? 'text-right' : ''} ${mono ? 'font-mono text-xs' : ''} ${className}`}>{children}</td>
 );
 
 export const Table: React.FC<{ head: React.ReactNode; children: React.ReactNode }> = ({ head, children }) => (
@@ -75,18 +60,23 @@ export const Table: React.FC<{ head: React.ReactNode; children: React.ReactNode 
 
 export const Pill: React.FC<{ children: React.ReactNode; tone?: 'green' | 'yellow' | 'red' | 'grey' | 'blue' }> = ({ children, tone = 'grey' }) => {
   const cls = {
-    green: 'bg-[var(--color-action-soft)] text-[var(--color-forest)]',
+    green: 'bg-[var(--color-action-soft)] text-[var(--color-action)]',
     yellow: 'bg-[var(--color-warning-soft)] text-[#6B5A1E]',
     red: 'bg-[var(--color-danger-soft)] text-[var(--color-danger)]',
     grey: 'bg-[var(--color-neutral-100)] text-[var(--color-neutral-600)]',
-    blue: 'bg-blue-100 text-blue-700',
+    blue: 'bg-[#E6EEF8] text-[#2D5B8C]',
   }[tone];
-  return <span className={`px-2 py-0.5 text-xs font-medium rounded-full whitespace-nowrap ${cls}`}>{children}</span>;
+  return (
+    <span className={`inline-flex items-center gap-1.5 h-6 px-2.5 text-xs font-medium rounded-full whitespace-nowrap ${cls}`}>
+      <span className="w-1.5 h-1.5 rounded-full bg-current" aria-hidden="true" />
+      {children}
+    </span>
+  );
 };
 
 export const Field: React.FC<{ label: string; children: React.ReactNode; hint?: string }> = ({ label, children, hint }) => (
   <label className="block text-sm">
-    <span className="block font-medium text-[var(--color-neutral-700)] mb-1">{label}</span>
+    <span className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">{label}</span>
     {children}
     {hint && <span className="block text-xs text-[var(--color-neutral-500)] mt-1">{hint}</span>}
   </label>

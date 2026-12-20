@@ -59,7 +59,7 @@ export const GPSCapture: React.FC<GPSCaptureProps> = ({ onCapture, error }) => {
             <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 10.5c0 7.142-7.5 11.25-7.5 11.25S4.5 17.642 4.5 10.5a7.5 7.5 0 1115 0z" />
           </svg>
         </div>
-        <h3 className="text-lg font-medium text-[var(--color-neutral-900)] mb-2">Verify Your Location</h3>
+        <h3 className="text-lg font-medium text-[var(--color-neutral-900)] mb-2">Verify your location</h3>
         <p className="text-sm text-[var(--color-neutral-500)] mb-6 max-w-sm">
           We need to verify that you are currently at the society premises to complete registration.
         </p>
@@ -70,12 +70,12 @@ export const GPSCapture: React.FC<GPSCaptureProps> = ({ onCapture, error }) => {
           isLoading={loading}
           className="w-full max-w-xs"
         >
-          Capture Location
+          Use my location
         </Button>
       </div>
       
       {(error || localError) && (
-        <p className="mt-2 text-sm text-red-600 text-center">{localError || error}</p>
+        <p className="mt-2 text-sm text-[var(--color-danger)] text-center">{localError || error}</p>
       )}
     </div>
   );

@@ -1,11 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import api from '../services/api';
 import { AdStrip } from './AdStrip';
 import { NotificationBell } from './NotificationBell';
 import { PwaBanners } from './PwaBanners';
 import { disableWebPush } from '../services/webPush';
+import { initialsOf } from '../services/format';
+import { useMe } from '../hooks/useMe';
 
 export interface ShellNavItem {
   to: string;
@@ -21,26 +22,27 @@ const Icon: React.FC<{ paths: string[]; className?: string }> = ({ paths, classN
   </svg>
 );
 
-const initials = (name?: string | null) =>
-  (name ?? '')
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((w) => w[0]!.toUpperCase())
-    .join('') || '?';
+const initials = initialsOf;
 
-/** The signed-in person's name and apartment code, for the top bar only. */
-const useMe = () => {
-  const { token } = useAuth();
-  const [me, setMe] = useState<{ fullName?: string; aptCode?: string } | null>(null);
+/** How far the page is scrolled (0..1), for the thin progress line under the top bar. */
+const useScrollProgress = () => {
+  const [p, setP] = useState(0);
   useEffect(() => {
-    if (!token) return;
-    let live = true;
-    api.get('/auth/me').then((r) => { if (live) setMe(r.data); }).catch(() => {});
-    return () => { live = false; };
-  }, [token]);
-  return me;
+    const on = () => {
+      const max = document.documentElement.scrollHeight - window.innerHeight;
+      setP(max > 0 ? Math.min(1, window.scrollY / max) : 0);
+    };
+    on();
+    window.addEventListener('scroll', on, { passive: true });
+    window.addEventListener('resize', on);
+    return () => {
+      window.removeEventListener('scroll', on);
+      window.removeEventListener('resize', on);
+    };
+  }, []);
+  return p;
 };
+
 
 const LOGOUT_ICON = ['M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1'];
 const MENU_ICON = ['M4 6h16M4 12h16M4 18h16'];
@@ -54,7 +56,7 @@ export const AppShell: React.FC<{
   nav: ShellNavItem[];
   tabs: ShellNavItem[];
   /** The pill next to the title: the role for staff, the apartment code for residents. */
-  pill: (me: { aptCode?: string } | null) => React.ReactNode;
+  pill: (me: { aptCode?: string | null } | null) => React.ReactNode;
   subtitle?: string;
 }> = ({ nav, tabs, pill, subtitle }) => {
   const { logout } = useAuth();
@@ -62,6 +64,7 @@ export const AppShell: React.FC<{
   const { pathname } = useLocation();
   const me = useMe();
   const [menuOpen, setMenuOpen] = useState(false);
+  const progress = useScrollProgress();
 
   // Close the phone menu whenever the page changes.
   useEffect(() => setMenuOpen(false), [pathname]);
@@ -74,10 +77,10 @@ export const AppShell: React.FC<{
   };
 
   const sideLink = ({ isActive }: { isActive: boolean }) =>
-    `flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-input)] text-sm transition-colors ${
+    `flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-input)] text-sm transition-colors duration-150 ${
       isActive
-        ? 'bg-[var(--color-action-soft)] text-[var(--color-forest)] font-semibold'
-        : 'text-[var(--color-text-muted)] hover:bg-[var(--color-page)] hover:text-[var(--color-forest)]'
+        ? 'bg-[var(--color-ink)] text-white font-semibold shadow-[0_4px_10px_rgb(16_36_29/0.18)]'
+        : 'text-[var(--color-text-muted)] hover:bg-[var(--color-page)] hover:text-[var(--color-text)]'
     }`;
 
   const navList = (
@@ -104,7 +107,7 @@ export const AppShell: React.FC<{
 
   const brand = (
     <div className="flex items-center gap-2.5 min-w-0">
-      <span className="w-9 h-9 shrink-0 rounded-[10px] bg-[var(--color-forest)] text-white grid place-items-center text-sm font-bold" aria-hidden="true">AL</span>
+      <span className="w-9 h-9 shrink-0 rounded-[10px] bg-[var(--color-forest)] text-white grid place-items-center text-sm font-bold shadow-[0_3px_8px_rgb(20_56_44/0.3)]" aria-hidden="true">AL</span>
       <span className="min-w-0">
         <span className="block font-bold text-[17px] leading-tight text-[var(--color-text)] truncate">ApartmentLedger</span>
         {subtitle && <span className="block eyebrow text-[10px] truncate">{subtitle}</span>}
@@ -115,8 +118,8 @@ export const AppShell: React.FC<{
   return (
     <div className="min-h-screen bg-[var(--color-page)] lg:flex">
       {/* Wide screens: fixed sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-[var(--color-surface)] border-r border-[var(--color-border)] h-screen sticky top-0">
-        <div className="h-16 px-4 flex items-center border-b border-[var(--color-border)]">{brand}</div>
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-[#E4EBE6] border-r border-[var(--color-border)] h-screen sticky top-0">
+        <div className="h-16 px-4 flex items-center">{brand}</div>
         {navList}
       </aside>
 
@@ -137,7 +140,7 @@ export const AppShell: React.FC<{
       )}
 
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="sticky top-0 z-30 bg-[var(--color-surface)]/95 backdrop-blur border-b border-[var(--color-border)] pt-[env(safe-area-inset-top)]">
+        <header className={`sticky top-0 z-30 bg-[var(--color-page)]/90 backdrop-blur pt-[env(safe-area-inset-top)] transition-shadow ${progress > 0 ? 'shadow-[0_1px_0_var(--color-border)]' : ''}`}>
           <div className="h-16 px-3 sm:px-6 flex items-center gap-2">
             <button onClick={() => setMenuOpen(true)} aria-label="Open menu" className="lg:hidden p-2 -ml-1 rounded-lg text-[var(--color-text)] hover:bg-[var(--color-page)]">
               <Icon paths={MENU_ICON} className="h-6 w-6" />
@@ -148,7 +151,7 @@ export const AppShell: React.FC<{
               {pill(me)}
               <NotificationBell />
               <span
-                className="w-9 h-9 rounded-full bg-[var(--color-action-soft)] text-[var(--color-forest)] grid place-items-center text-xs font-bold"
+                className="w-10 h-10 rounded-full bg-[var(--color-action-soft)] text-[var(--color-forest)] grid place-items-center text-xs font-bold"
                 title={me?.fullName ?? undefined}
                 aria-label={me?.fullName ? `Signed in as ${me.fullName}` : 'Signed in'}
               >
@@ -156,12 +159,15 @@ export const AppShell: React.FC<{
               </span>
             </div>
           </div>
+          <div aria-hidden="true" className="absolute left-0 bottom-0 h-[2px] bg-[var(--color-action)] transition-[width] duration-100" style={{ width: `${progress * 100}%` }} />
         </header>
 
-        <main className="flex-1 w-full max-w-6xl mx-auto px-3 sm:px-6 py-5 pb-28 lg:pb-8">
+        <main className="flex-1 w-full max-w-6xl mx-auto px-4 sm:px-8 py-5 pb-28 lg:pb-10">
           <PwaBanners />
           <AdStrip placement="TOP" />
-          <Outlet />
+          <div key={pathname} className="al-page">
+            <Outlet />
+          </div>
           <AdStrip placement="BOTTOM" />
         </main>
 
@@ -178,13 +184,13 @@ export const AppShell: React.FC<{
                   end={t.to === '/dashboard' || t.to === '/admin/dashboard'}
                   className={({ isActive }) =>
                     `flex flex-col items-center justify-center gap-0.5 h-[68px] text-[11px] ${
-                      isActive ? 'text-[var(--color-forest)] font-semibold' : 'text-[var(--color-text-muted)]'
+                      isActive ? 'text-[var(--color-ink)] font-semibold' : 'text-[var(--color-text-muted)]'
                     }`
                   }
                 >
                   {({ isActive }) => (
                     <>
-                      <span className={`px-4 py-1 rounded-full ${isActive ? 'bg-[var(--color-action-soft)]' : ''}`}>
+                      <span className={`px-4 py-1 rounded-full transition-colors duration-200 ${isActive ? 'bg-[var(--color-action-soft)]' : ''}`}>
                         <Icon paths={t.icon} />
                       </span>
                       {t.tab ?? t.label}

@@ -128,7 +128,7 @@ export const EmailVerifyBox: React.FC<{ email: string; inviteToken?: string; onC
           {stage === 'sending' ? 'Sending...' : 'Email me a code'}
         </button>
       )}
-      {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
+      {error && <p className="text-xs text-[var(--color-danger)]" role="alert">{error}</p>}
     </div>
   );
 };
@@ -205,7 +205,7 @@ export const PhoneVerifyBox: React.FC<{ mobile: string; onChange: (v: Verified |
       >
         {stage === 'sending' ? 'Sending...' : 'Send SMS code'}
       </button>
-      {error && <p className="text-xs text-red-600" role="alert">{error}</p>}
+      {error && <p className="text-xs text-[var(--color-danger)]" role="alert">{error}</p>}
     </div>
   );
 };

@@ -74,7 +74,7 @@ export const AdminRegistration: React.FC = () => {
   if (!token || inviteError) {
     return (
       <div className="text-center">
-        <h2 className="text-xl font-bold text-red-600 mb-2">Invalid Link</h2>
+        <h2 className="text-xl font-bold text-[var(--color-danger)] mb-2">Invalid link</h2>
         <p className="text-[var(--color-neutral-600)] mb-4">{inviteError || 'You need a valid invitation link to register as an admin.'}</p>
         <Button onClick={() => navigate('/login')}>Go to Login</Button>
       </div>
@@ -83,24 +83,24 @@ export const AdminRegistration: React.FC = () => {
 
   return (
     <div className="animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Admin Registration</h2>
+      <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Join as admin</h2>
       <p className="text-[var(--color-neutral-500)] mb-6">Complete your account setup.</p>
 
       {error && (
-        <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200">
+        <div className="mb-4 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
           {error}
         </div>
       )}
 
       <form onSubmit={handleRegister} className="space-y-4">
-        <Input label="Full Name" value={fullName} onChange={e => setFullName(e.target.value)} required />
+        <Input label="Full name" value={fullName} onChange={e => setFullName(e.target.value)} required />
         <div>
-          <Input label="Email Address" value={email} readOnly className="opacity-70" />
+          <Input label="Email" value={email} readOnly className="opacity-70" />
           <p className="mt-1 text-xs text-[var(--color-neutral-600)]">The invite was sent to this address, so only it can register.</p>
           {invite && <EmailVerifyBox email={email} inviteToken={token} onChange={setEmailProof} />}
         </div>
         <div>
-          <Input label="Mobile Number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />
+          <Input label="Mobile number" type="tel" autoComplete="tel" value={mobile} onChange={e => setMobile(e.target.value)} required />
           {smsRequired && <PhoneVerifyBox mobile={mobile} onChange={setMobileProof} />}
         </div>
         <PasswordInput label="Password" value={password} onChange={e => setPassword(e.target.value)} required minLength={8} />

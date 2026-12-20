@@ -61,12 +61,12 @@ export const ForgotPassword: React.FC = () => {
       <h2 className="text-2xl font-bold text-[var(--color-neutral-900)] mb-1">Reset your password</h2>
       <p className="text-[var(--color-neutral-500)] mb-6">We will email you a code to set a new password.</p>
 
-      {info && !error && <div className="mb-4 p-3 bg-green-50 text-green-700 text-sm rounded-lg border border-green-200" role="status">{info}</div>}
-      {error && <div className="mb-4 p-3 bg-red-50 text-red-700 text-sm rounded-lg border border-red-200" role="alert">{error}</div>}
+      {info && !error && <div className="mb-4 p-3 text-sm bg-[var(--color-action-soft)] text-[var(--color-forest)] border border-[#B3D4C2] rounded-[var(--radius-input)]" role="status">{info}</div>}
+      {error && <div className="mb-4 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]" role="alert">{error}</div>}
 
       {!codeSent ? (
         <form onSubmit={sendCode} className="space-y-4">
-          <Input label="Email Address" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Input label="Email" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required />
           <Button type="submit" className="w-full" isLoading={loading}>Email me a code</Button>
         </form>
       ) : (
@@ -83,14 +83,14 @@ export const ForgotPassword: React.FC = () => {
           <PasswordInput label="New password" autoComplete="new-password" minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} required />
           <PasswordInput label="Repeat new password" autoComplete="new-password" minLength={8} value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
           <Button type="submit" className="w-full" isLoading={loading}>Set new password</Button>
-          <button type="button" onClick={() => sendCode()} disabled={loading} className="w-full text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">
+          <button type="button" onClick={() => sendCode()} disabled={loading} className="w-full text-sm font-medium text-[var(--color-action)] hover:underline">
             Send a new code
           </button>
         </form>
       )}
 
       <div className="mt-6 text-center">
-        <Link to="/login" className="text-sm font-medium text-[var(--color-primary-600)] hover:text-[var(--color-primary-700)]">Back to sign in</Link>
+        <Link to="/login" className="text-sm font-medium text-[var(--color-action)] hover:underline">Back to sign in</Link>
       </div>
     </div>
   );
