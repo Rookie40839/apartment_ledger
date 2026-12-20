@@ -1,6 +1,6 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
 import { Landing } from './pages/Landing';
-import { ProtectedRoute, RoleGate } from './components/ProtectedRoute';
+import { ProtectedRoute, RoleGate, SignedOutOnly } from './components/ProtectedRoute';
 import { canManageCommunity, canWriteAccounts, isPlatformAdmin } from './services/permissions';
 import { AuthLayout } from './layouts/AuthLayout';
 import { AdminLayout } from './layouts/AdminLayout';
@@ -43,7 +43,7 @@ function App() {
       <Routes>
         {/* Public Auth Routes */}
         <Route element={<AuthLayout />}>
-          <Route path="/login" element={<Login />} />
+          <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
           <Route path="/register" element={<SocietyRegistration />} />
           <Route path="/register/admin" element={<AdminRegistration />} />
           <Route path="/register/resident" element={<ResidentRegistration />} />
@@ -99,7 +99,7 @@ function App() {
         </Route>
 
         {/* Default fallback */}
-        <Route path="/" element={<Landing />} />
+        <Route path="/" element={<SignedOutOnly><Landing /></SignedOutOnly>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Routes>
     </BrowserRouter>

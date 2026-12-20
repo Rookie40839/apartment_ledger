@@ -1,6 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
+import { homePath } from '../services/permissions';
 
 interface ProtectedRouteProps {
   allowedRoles?: string[];
@@ -19,11 +20,7 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
 
   if (allowedRoles && role && !allowedRoles.includes(role)) {
     // If user doesn't have permission, redirect to their default dashboard
-    if (role === 'RESIDENT') {
-      return <Navigate to="/dashboard" replace />;
-    } else {
-      return <Navigate to="/admin/dashboard" replace />;
-    }
+    return <Navigate to={homePath(role)} replace />;
   }
 
   return <Outlet />;
@@ -36,4 +33,20 @@ export const ProtectedRoute: React.FC<ProtectedRouteProps> = ({ allowedRoles }) 
 export const RoleGate: React.FC<{ allow: (role: string | null, roles: string[]) => boolean }> = ({ allow }) => {
   const { role, roles } = useAuth();
   return allow(role, roles) ? <Outlet /> : <Navigate to="/admin/dashboard" replace />;
+};
+
+/**
+ * The landing and sign-in pages for someone who is already signed in: straight to their dashboard.
+ * Reopening the browser lands on "/" (or a bookmarked /login); the session is still there (the
+ * refresh cookie lasts 7 days), so showing the sign-in buttons made people think they were signed out.
+ */
+export const SignedOutOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { isAuthenticated, role, loading } = useAuth();
+  if (loading) {
+    return <div className="flex h-screen items-center justify-center">Loading...</div>;
+  }
+  if (isAuthenticated) {
+    return <Navigate to={homePath(role)} replace />;
+  }
+  return <>{children}</>;
 };

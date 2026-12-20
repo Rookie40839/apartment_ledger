@@ -58,3 +58,6 @@ export const canReopen = (status: string, resolvedAt: string | null | undefined,
   const resolved = new Date(resolvedAt).getTime();
   return !Number.isNaN(resolved) && resolved >= now.getTime() - 7 * 24 * 3600 * 1000;
 };
+
+/** Where a signed-in person starts: residents get their dashboard, every staff role the admin one. */
+export const homePath = (role: string | null | undefined) => (norm(role) === 'RESIDENT' ? '/dashboard' : '/admin/dashboard');
