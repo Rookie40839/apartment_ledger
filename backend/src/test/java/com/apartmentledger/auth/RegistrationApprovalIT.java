@@ -77,6 +77,7 @@ class RegistrationApprovalIT extends PostgresRedisIT {
     @Autowired private JwtService jwtService;
     @Autowired private ObjectMapper objectMapper;
     @Autowired private StringRedisTemplate redis;
+    @Autowired private org.springframework.jdbc.core.JdbcTemplate jdbc;
     @Autowired private FlatRepository flatRepository;
     @Autowired private InviteTokenRepository inviteTokenRepository;
     @Autowired private ResidentRepository residentRepository;
@@ -482,6 +483,13 @@ class RegistrationApprovalIT extends PostgresRedisIT {
         assertEquals("Duplicate of an existing society", society.getRejectionReason());
         assertEquals(platform.admin().getId(), society.getDecidedBy());
         assertCode(login(founder, 403), "ACCOUNT_REJECTED");
+    }
+
+    @Test
+    void aNewSocietyHasDocumentCategories() throws Exception {
+        String society = registerSociety(email("founder"), "20").get("societyId").asText();
+        assertEquals(java.util.List.of("Financial", "Meeting Minutes", "Other", "Policy"), asSystem(() -> jdbc.queryForList(
+                "SELECT name FROM document_categories WHERE society_id = ?::uuid ORDER BY name", String.class, society)));
     }
 
     @Test

@@ -79,6 +79,9 @@ public class DocumentService {
     @Auditable(module = "DOCUMENTS", action = "UPLOAD_DOCUMENT")
     @Transactional
     public SocietyDocument saveDocumentMetadata(SocietyDocument document, UUID adminId) {
+        if (getCategories(document.getSocietyId()).stream().noneMatch(c -> c.getId().equals(document.getCategoryId()))) {
+            throw new BadRequestException("Choose one of your society's document categories");
+        }
         if (document.getMimeType() != null) {
             validateContentType(document.getMimeType());
         }
