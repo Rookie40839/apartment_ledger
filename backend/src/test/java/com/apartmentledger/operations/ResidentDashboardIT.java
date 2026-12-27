@@ -42,6 +42,7 @@ class ResidentDashboardIT extends PostgresRedisIT {
     @Autowired private JwtService jwtService;
     @Autowired private BillRepository billRepository;
     @Autowired private NoticeRepository noticeRepository;
+    @Autowired private com.apartmentledger.operations.repository.NoticeAcknowledgementRepository acknowledgements;
     @Autowired private MeetingRepository meetingRepository;
     @Autowired private MeetingRsvpRepository rsvpRepository;
 
@@ -136,6 +137,20 @@ class ResidentDashboardIT extends PostgresRedisIT {
         dashboard(other).andExpect(jsonPath("$.nextMeeting.title").value("Other meeting"))
                 .andExpect(jsonPath("$.nextMeeting.myRsvp").doesNotExist())
                 .andExpect(jsonPath("$.latestNotices", hasSize(1)));
+    }
+
+    @Test
+    void unreadNoticesAreTheVisibleOnesThisResidentHasNotMarkedAsSeen() throws Exception {
+        Tenant t = fixtures.tenant();
+        Notice seen = notice(t, "seen", 5, null, false, false);
+        notice(t, "new", 4, null, false, false);
+        notice(t, "expired", 3, AppTime.today().minusDays(1), false, false);
+        notice(t, "archived", 2, null, true, false);
+        dashboard(t).andExpect(jsonPath("$.unreadNotices").value(2));
+
+        asSystem(() -> acknowledgements.save(com.apartmentledger.operations.entity.NoticeAcknowledgement.builder()
+                .noticeId(seen.getId()).societyId(t.id()).userId(t.resident().getId()).build()));
+        dashboard(t).andExpect(jsonPath("$.unreadNotices").value(1));
     }
 
     @Test

@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.Flat;
 import com.apartmentledger.auth.repository.FlatRepository;
@@ -32,12 +33,10 @@ public class FlatService {
     /**
      * Create a new flat in the society.
      */
+    @Auditable(module = "PEOPLE", action = "CREATE_FLAT")
     @Transactional
     public FlatResponse createFlat(UUID societyId, CreateFlatRequest request) {
-        // Check for duplicate flat number within the society
-        if (flatRepository.existsBySocietyIdAndFlatNumber(societyId, request.flatNumber())) {
-            throw new ConflictException("Flat '" + request.flatNumber() + "' already exists in this society");
-        }
+        requireFree(societyId, request.block(), request.flatNumber(), null);
 
         Flat flat = Flat.builder()
                 .societyId(societyId)
@@ -51,6 +50,14 @@ public class FlatService {
         log.info("Flat created: {} (society: {})", flat.getFlatNumber(), societyId);
 
         return toResponse(flat);
+    }
+
+    /** Two blocks can each have a flat 101; one block cannot have two. */
+    private void requireFree(UUID societyId, String block, String flatNumber, UUID except) {
+        if (flatRepository.isTaken(societyId, block, flatNumber, except)) {
+            throw new ConflictException("Flat '" + flatNumber + "' already exists in "
+                    + (block == null || block.isBlank() ? "this society" : "block " + block.trim()));
+        }
     }
 
     /**
@@ -87,6 +94,7 @@ public class FlatService {
     /**
      * Update an existing flat.
      */
+    @Auditable(module = "PEOPLE", action = "UPDATE_FLAT")
     @Transactional
     public FlatResponse updateFlat(UUID societyId, UUID flatId, UpdateFlatRequest request) {
         Flat flat = flatRepository.findById(flatId)
@@ -96,6 +104,7 @@ public class FlatService {
             throw new ResourceNotFoundException("Flat not found");
         }
 
+        requireFree(societyId, request.block(), flat.getFlatNumber(), flatId);
         flat.setBlock(request.block());
         flat.setFloor(request.floor());
         flat.setStatus(request.status());
@@ -109,6 +118,7 @@ public class FlatService {
     /**
      * Deactivate a resident in a flat (e.g. on move-out).
      */
+    @Auditable(module = "PEOPLE", action = "DEACTIVATE_RESIDENT")
     @Transactional
     public void deactivateResident(UUID societyId, UUID flatId, UUID residentId) {
         com.apartmentledger.auth.entity.Resident resident = residentRepository.findById(residentId)
@@ -124,6 +134,7 @@ public class FlatService {
         // A moved-out resident must not stay signed in or keep getting the society's pushes.
         refreshTokenRepository.revokeAllByUserId(residentId);
         deviceTokenRepository.deleteAllByUserId(residentId);
+        flatRepository.markVacantIfEmpty(flatId);
 
         log.info("Resident {} deactivated in flat {}", residentId, flatId);
     }

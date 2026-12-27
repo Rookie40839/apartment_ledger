@@ -97,13 +97,14 @@ public class OperationsSecurityIT {
                 new Check("GET", "/api/v1/operations/documents/categories", null),
                 new Check("GET", "/api/v1/operations/documents/" + docId + "/download", null),
                 new Check("GET", "/api/v1/operations/documents/upload-url?fileName=a.pdf&contentType=application/pdf&sizeBytes=100", null),
-                new Check("POST", "/api/v1/operations/documents", "{\"title\":\"T\",\"fileName\":\"a.pdf\"}"),
+                new Check("POST", "/api/v1/operations/documents", "{\"title\":\"T\",\"fileName\":\"a.pdf\",\"categoryId\":\"" + someId
+                        + "\",\"mimeType\":\"application/pdf\",\"sizeBytes\":100}"),
                 new Check("DELETE", "/api/v1/operations/documents/" + docId, null),
                 new Check("POST", "/api/v1/operations/documents/" + docId + "/pin?pin=true", null),
                 new Check("POST", "/api/v1/operations/documents/" + docId + "/archive?archive=true", null),
                 new Check("POST", "/api/v1/community/admin/notices", "{\"title\":\"N\",\"body\":\"B\"}"),
                 new Check("DELETE", "/api/v1/community/admin/notices/" + someId, null),
-                new Check("POST", "/api/v1/community/admin/meetings", "{\"title\":\"M\"}"),
+                new Check("POST", "/api/v1/community/admin/meetings", "{\"title\":\"M\",\"scheduledAt\":\"2030-01-01T10:00:00Z\"}"),
                 new Check("POST", "/api/v1/community/admin/discussions/" + someId + "/pin", null),
                 new Check("POST", "/api/v1/community/admin/discussions/" + someId + "/close", null),
                 new Check("GET", "/api/v1/dashboard/admin", null)

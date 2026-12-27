@@ -35,4 +35,10 @@ public class Flat {
     @CreationTimestamp
     @Column(name = "created_at", nullable = false, updatable = false)
     private Instant createdAt;
+
+    /** "B-101", or just the number without a block or when it already starts with it. Not a getter: never in the JSON. */
+    public String label() {
+        String b = block == null ? "" : block.trim();
+        return b.isEmpty() || flatNumber.toUpperCase().startsWith(b.toUpperCase() + "-") ? flatNumber : b + "-" + flatNumber;
+    }
 }

@@ -102,6 +102,7 @@ class FlaggedPaymentReviewTest {
         b.setTotalPaise(total);
         b.setAmountPaidPaise(paid);
         b.setStatus(status);
+        b.setBillingMonth(java.time.LocalDate.now().withDayOfMonth(1));
         bills.put(b.getId(), b);
         return b;
     }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  billsToPay, billSubmission, checkUtrForm, earliestDateFor, earliestPaymentDate, isPaid, isPayable, normalizeUtr, outstandingPaise, paiseToInput, todayInIndia, type UtrForm,
+  billsToPay, billSubmission, checkUtrForm, earliestDateFor, earliestPaymentDate, isOverdue, isPaid, isPayable, normalizeUtr, outstandingPaise, paiseToInput, shownStatus, todayInIndia, type UtrForm,
 } from './utrPayment.ts';
 
 const today = '2026-05-20';
@@ -100,4 +100,14 @@ test('L2: an extra amount is optional, in paise, and never negative', () => {
   assert.equal(checkUtrForm(form({ extra: '500' }), [bill], today).request?.extraPaise, 50000);
   assert.deepEqual(errorsFor({ extra: '-5' }), ['extra']);
   assert.deepEqual(errorsFor({ extra: 'abc' }), ['extra']);
+});
+
+test('an unpaid bill is overdue from the day after its due date, whatever status is stored', () => {
+  const b = (status: string, amountPaidPaise = 0) => ({ id: 'b', status, totalPaise: 1000, amountPaidPaise, dueDate: '2026-12-10' });
+  assert.equal(shownStatus(b('PENDING'), '2026-12-10'), 'PENDING');
+  assert.equal(shownStatus(b('PENDING'), '2026-12-11'), 'OVERDUE');
+  assert.equal(shownStatus(b('PARTIALLY_PAID', 400), '2026-12-11'), 'OVERDUE');
+  assert.equal(shownStatus(b('PAID', 1000), '2026-12-11'), 'PAID');
+  assert.equal(isOverdue(b('VOID'), '2026-12-11'), false);
+  assert.equal(isOverdue({ ...b('OVERDUE'), dueDate: null }, '2026-12-11'), true);
 });

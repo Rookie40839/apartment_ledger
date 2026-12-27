@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.ExpenseRequest;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
@@ -73,8 +74,32 @@ public class ExpenseService {
         }
     }
 
+    private void validate(ExpenseRequest request) {
+        if (request.getAmountPaise() == null || request.getAmountPaise() <= 0) {
+            throw new BadRequestException("The amount must be more than zero");
+        }
+        if (request.getExpenseDate() == null) {
+            throw new BadRequestException("The expense date is required");
+        }
+        if (request.getExpenseDate().isAfter(com.apartmentledger.common.AppTime.today())) {
+            throw new BadRequestException("The expense date cannot be in the future");
+        }
+        if (request.getDescription() == null || request.getDescription().isBlank()) {
+            throw new BadRequestException("Say what the expense was for");
+        }
+        if (request.getVendor() != null && request.getVendor().length() > 200) {
+            throw new BadRequestException("The vendor name can be at most 200 characters");
+        }
+        if (request.getCategoryId() == null || expenseCategoryRepository.findById(request.getCategoryId())
+                .filter(c -> request.getSocietyId().equals(c.getSocietyId())).isEmpty()) {
+            throw new BadRequestException("Choose one of your society's expense categories");
+        }
+    }
+
+    @Auditable(module = "ACCOUNTING", action = "RECORD_EXPENSE")
     @Transactional
     public Expense recordExpense(ExpenseRequest request, UUID adminId) {
+        validate(request);
         Expense expense = new Expense();
         expense.setSocietyId(request.getSocietyId());
         expense.setCategoryId(request.getCategoryId());
@@ -141,9 +166,10 @@ public class ExpenseService {
     // client-supplied expenseId alone. Previously this method had no ownership check
     // at all — any admin could soft-delete (and inject a reversal ledger entry into)
     // another society's expense just by guessing/enumerating expenseId.
+    @Auditable(module = "ACCOUNTING", action = "DELETE_EXPENSE")
     @Transactional
     public void softDeleteExpense(UUID societyId, UUID expenseId, UUID adminId, String reason) {
-        Expense expense = expenseRepository.findById(expenseId)
+        Expense expense = expenseRepository.findByIdForUpdate(expenseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
 
         if (!expense.getSocietyId().equals(societyId)) {

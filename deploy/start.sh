@@ -122,4 +122,10 @@ fi
 docker compose -f docker-compose.yml "${PROFILE[@]}" pull --quiet
 docker compose -f docker-compose.yml "${PROFILE[@]}" up -d --remove-orphans
 docker image prune -f >/dev/null
+# prune leaves tagged images, and every deploy brings a new tag, so old backends would fill the disk. Keep the running
+# one and the newest other one; older ones can be pulled again. A failure here must not fail a deploy that has started.
+REPO="${BACKEND_IMAGE%%@*}"; REPO="${REPO%:*}"
+docker image ls "$REPO" --format '{{.Repository}}:{{.Tag}}' \
+  | awk -v keep="$BACKEND_IMAGE" '!/<none>/ && $0 != keep && ++n > 1' \
+  | xargs -r docker image rm >/dev/null || echo "some old backend images could not be removed" >&2
 echo "started $ENV_NAME with $BACKEND_IMAGE"

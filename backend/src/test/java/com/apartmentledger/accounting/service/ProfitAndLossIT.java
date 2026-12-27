@@ -104,6 +104,19 @@ class ProfitAndLossIT extends PostgresRedisIT {
         assertEquals(0, pnl(LocalDate.now().withDayOfMonth(1)).totalIncomePaise(), "nothing lands in the month it was typed in");
     }
 
+    /** The balance sheet's surplus counts the MANUAL account, so this report must too or the two disagree. */
+    @Test
+    void theManualAccountCounts_asIncomeWhenInCreditAndAsACostWhenInDebit() {
+        LocalDate today = com.apartmentledger.common.AppTime.today();
+        post("MANUAL", "CREDIT", 900, "JOURNAL", UUID.randomUUID());
+        assertEquals(Map.of("MANUAL", 900L), pnl(today, today).incomeBreakdownPaise());
+        post("MANUAL", "DEBIT", 1_400, "JOURNAL", UUID.randomUUID());
+        assertEquals(Map.of("MANUAL", 500L), pnl(today, today).expenseBreakdownPaise());
+        assertEquals(-500, pnl(today, today).netSurplusPaise());
+        assertEquals(asTenant(t.id(), () -> ledger.getBalanceSheet(t.id())).liabilitiesAndEquityPaise().get("RETAINED_SURPLUS"),
+                pnl(today, today).netSurplusPaise());
+    }
+
     @Test
     void aJournalCountsOnTheIndianDayItWasEntered_andOnlyInItsOwnSociety() {
         UUID journal = UUID.randomUUID();

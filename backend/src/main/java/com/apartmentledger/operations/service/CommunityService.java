@@ -113,6 +113,16 @@ public class CommunityService {
         return getMeetings(societyId, null);
     }
 
+    /** The meetings, each with this resident's own reply, so it still shows after a reload. */
+    public List<Meeting> getMeetingsForResident(UUID societyId, String q, UUID residentId) {
+        List<Meeting> meetings = getMeetings(societyId, q);
+        Map<UUID, String> replies = meetingRsvpRepository
+                .findByResidentIdAndMeetingIdIn(residentId, meetings.stream().map(Meeting::getId).toList()).stream()
+                .collect(java.util.stream.Collectors.toMap(MeetingRsvp::getMeetingId, MeetingRsvp::getResponse));
+        meetings.forEach(m -> m.setMyRsvp(replies.get(m.getId())));
+        return meetings;
+    }
+
     /** MT-004: newest first, optionally only those whose title or agenda contains q (any case). */
     public List<Meeting> getMeetings(UUID societyId, String q) {
         List<Meeting> meetings = meetingRepository.findBySocietyIdOrderByScheduledAtDesc(societyId);
@@ -182,6 +192,7 @@ public class CommunityService {
     @Auditable(module = "COMMUNITY", action = "SCHEDULE_MEETING")
     @Transactional
     public Meeting scheduleMeeting(Meeting meeting, UUID adminId) {
+        requireFuture(meeting.getScheduledAt());
         meeting.setScheduledBy(adminId);
         Meeting saved = meetingRepository.save(meeting);
 
@@ -189,11 +200,67 @@ public class CommunityService {
                 meeting.getSocietyId(),
                 "NEW_MEETING",
                 "Meeting Scheduled: " + meeting.getTitle(),
-                "Scheduled for: " + meeting.getScheduledAt(),
+                "Scheduled for: " + when(meeting),
                 "/community/meetings/" + saved.getId()
         );
 
         return saved;
+    }
+
+    private static final java.time.format.DateTimeFormatter WHEN =
+            java.time.format.DateTimeFormatter.ofPattern("EEE d MMM yyyy, h:mm a", java.util.Locale.ENGLISH);
+
+    /** The meeting's time as people in India read it, never the raw UTC value. */
+    private static String when(Meeting meeting) {
+        return WHEN.format(meeting.getScheduledAt().atZoneSameInstant(com.apartmentledger.common.AppTime.ZONE));
+    }
+
+    private static void requireFuture(java.time.OffsetDateTime at) {
+        if (!at.isAfter(com.apartmentledger.common.AppTime.now().toOffsetDateTime())) {
+            throw new com.apartmentledger.common.exception.BadRequestException("Choose a date and time in the future");
+        }
+    }
+
+    /** Changing or cancelling is only for a meeting that has not happened yet; a past one is the record. */
+    private Meeting upcomingMeeting(UUID societyId, UUID meetingId) {
+        Meeting meeting = meetingOfSociety(societyId, meetingId);
+        if (!meeting.getScheduledAt().isAfter(com.apartmentledger.common.AppTime.now().toOffsetDateTime())) {
+            throw new ConflictException("This meeting has already taken place");
+        }
+        return meeting;
+    }
+
+    @Auditable(module = "COMMUNITY", action = "UPDATE_MEETING")
+    @Transactional
+    public Meeting updateMeeting(UUID societyId, UUID meetingId, Meeting changes) {
+        Meeting meeting = upcomingMeeting(societyId, meetingId);
+        requireFuture(changes.getScheduledAt());
+        boolean moved = !meeting.getScheduledAt().isEqual(changes.getScheduledAt());
+        meeting.setTitle(changes.getTitle());
+        meeting.setScheduledAt(changes.getScheduledAt());
+        meeting.setVenue(changes.getVenue());
+        meeting.setAgenda(changes.getAgenda());
+        Meeting saved = meetingRepository.save(meeting);
+        if (moved) {
+            // A reply was for the old time. Someone who could not come then must still get the reminder.
+            meetingRsvpRepository.deleteAll(meetingRsvpRepository.findByMeetingId(meetingId));
+        }
+        notificationService.notifyActiveResidents(societyId, "MEETING_UPDATED",
+                (moved ? "Meeting moved: " : "Meeting updated: ") + saved.getTitle(),
+                (moved ? "Now on " + when(saved) + ". Please reply again." : when(saved)
+                        + (saved.getVenue() == null || saved.getVenue().isBlank() ? "" : ", at " + saved.getVenue())),
+                "/community/meetings/" + saved.getId());
+        return saved;
+    }
+
+    @Auditable(module = "COMMUNITY", action = "CANCEL_MEETING")
+    @Transactional
+    public void cancelMeeting(UUID societyId, UUID meetingId) {
+        Meeting meeting = upcomingMeeting(societyId, meetingId);
+        meetingRepository.delete(meeting); // its replies go with it (ON DELETE CASCADE)
+        notificationService.notifyActiveResidents(societyId, "MEETING_CANCELLED",
+                "Meeting cancelled: " + meeting.getTitle(),
+                "It was planned for " + when(meeting) + ".", "/community/meetings");
     }
 
     @Transactional
@@ -216,11 +283,16 @@ public class CommunityService {
     @Auditable(module = "COMMUNITY", action = "REMOVE_DISCUSSION")
     @Transactional
     public void removeDiscussion(UUID societyId, UUID discussionId) {
-        Discussion discussion = discussionRepository.findByIdAndSocietyId(discussionId, societyId)
-                .filter(d -> !d.isRemoved())
-                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
+        Discussion discussion = visibleDiscussion(societyId, discussionId);
         discussion.setRemoved(true);
         discussionRepository.save(discussion);
+    }
+
+    /** A removed discussion is gone for everyone: no replies, no pinning, no reopening. */
+    private Discussion visibleDiscussion(UUID societyId, UUID discussionId) {
+        return discussionRepository.findByIdAndSocietyId(discussionId, societyId)
+                .filter(d -> !d.isRemoved())
+                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
     }
 
     public List<Discussion> getDiscussions(UUID societyId) {
@@ -251,8 +323,7 @@ public class CommunityService {
 
     @Transactional
     public DiscussionReply replyToDiscussion(UUID societyId, DiscussionReply reply, UUID authorId, String authorType) {
-        Discussion discussion = discussionRepository.findByIdAndSocietyId(reply.getDiscussionId(), societyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
+        Discussion discussion = visibleDiscussion(societyId, reply.getDiscussionId());
         
         if (discussion.isClosed()) {
             throw new ConflictException("Discussion is closed");
@@ -270,8 +341,7 @@ public class CommunityService {
     @Auditable(module = "COMMUNITY", action = "PIN_DISCUSSION")
     @Transactional
     public void togglePinDiscussion(UUID societyId, UUID discussionId) {
-        Discussion discussion = discussionRepository.findByIdAndSocietyId(discussionId, societyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
+        Discussion discussion = visibleDiscussion(societyId, discussionId);
         discussion.setPinned(!discussion.isPinned());
         discussionRepository.save(discussion);
     }
@@ -279,8 +349,7 @@ public class CommunityService {
     @Auditable(module = "COMMUNITY", action = "CLOSE_DISCUSSION")
     @Transactional
     public void toggleCloseDiscussion(UUID societyId, UUID discussionId) {
-        Discussion discussion = discussionRepository.findByIdAndSocietyId(discussionId, societyId)
-                .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
+        Discussion discussion = visibleDiscussion(societyId, discussionId);
         discussion.setClosed(!discussion.isClosed());
         discussionRepository.save(discussion);
     }

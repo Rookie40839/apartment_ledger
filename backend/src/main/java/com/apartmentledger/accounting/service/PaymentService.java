@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.RecordPaymentRequest;
 import com.apartmentledger.accounting.entity.Bill;
@@ -50,6 +51,7 @@ public class PaymentService {
     /** What can be a duplicate of a new payment. A rejected (FAILED) one cannot: re-entering it is the fix. */
     private static final List<String> DUPLICATE_STATUSES = List.of("CONFIRMED", "FLAGGED", "SUBMITTED");
 
+    @Auditable(module = "ACCOUNTING", action = "RECORD_OFFLINE_PAYMENT")
     @Transactional
     public Payment recordOfflinePayment(RecordPaymentRequest request, UUID adminId) {
         // Row lock: a concurrent payment on the same bill waits here, then sees the updated amount paid.
@@ -69,9 +71,7 @@ public class PaymentService {
             throw new BadRequestException("Payment amount must be > 0 and <= remaining outstanding (" + outstanding + ")");
         }
 
-        if (request.getPaymentDate() == null || request.getPaymentDate().isAfter(com.apartmentledger.common.AppTime.today())) {
-            throw new BadRequestException("Payment date cannot be in the future");
-        }
+        SubmittedPaymentService.checkDate(request.getPaymentDate(), bill);
 
         String utr = SubmittedPaymentService.offlineUtr(request.getPaymentMethod(), request.getReferenceId());
         if (utr != null) {
@@ -132,7 +132,7 @@ public class PaymentService {
 
     ConfirmPreviewDto.PreviewPart previewPart(Bill bill, long amountPaise, LocalDate paymentDate) {
         return new ConfirmPreviewDto.PreviewPart(bill.getId(), bill.getBillingMonth(), amountPaise, bill.outstandingPaise(),
-                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate), amountPaise, 0L);
+                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate), amountPaise, 0L, 0L);
     }
 
     /** What {@link #recordOfflinePayment} would do to the bill's late fees. Nothing is changed. */

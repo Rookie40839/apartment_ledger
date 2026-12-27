@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.GenerateBillsRequest;
 import com.apartmentledger.accounting.dto.GenerateBillsResponse;
 import com.apartmentledger.accounting.entity.Bill;
@@ -47,6 +48,7 @@ public class BillingService {
     private final com.apartmentledger.accounting.repository.PaymentRepository paymentRepository;
     private final org.springframework.context.ApplicationEventPublisher eventPublisher;
 
+    @Auditable(module = "ACCOUNTING", action = "GENERATE_BILLS")
     @Transactional
     public GenerateBillsResponse generateBills(GenerateBillsRequest request, UUID adminId) {
         paymentDetailsService.requireConfigured(request.getSocietyId());
@@ -220,6 +222,7 @@ public class BillingService {
         return saved;
     }
 
+    @Auditable(module = "ACCOUNTING", action = "VOID_BILL")
     @Transactional
     public void voidBill(UUID societyId, UUID billId, String voidReason, UUID adminId) {
         advanceService.lockWithOpenBills(billId); // credit this leaves pays the flat's other bills
@@ -317,6 +320,7 @@ public class BillingService {
         }
     }
 
+    @Auditable(module = "ACCOUNTING", action = "WAIVE_LATE_FEE")
     @Transactional
     public void waiveLateFee(UUID societyId, UUID billId, String waiveReason, UUID adminId) {
         advanceService.lockWithOpenBills(billId); // credit this leaves pays the flat's other bills

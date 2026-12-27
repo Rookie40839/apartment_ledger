@@ -5,13 +5,15 @@ import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
+import { ReasonDialog } from '../../components/ui/Kit';
+import { orThrowMessage } from '../../hooks/useLoad';
 import { canWriteAccounts } from '../../services/permissions';
 import { toPaise } from '../../services/money';
 import { Budgets, OverBudgetBanner, RecurringExpenses, type BudgetCategory } from './ExpensePlanning';
 import { todayInIndia } from '../../services/utrPayment';
-import { apiMessage, apiStatus } from '../../services/errors';
+import { apiStatus } from '../../services/errors';
 import { putPresigned, openSignedUrl } from '../../services/files';
-import { INVOICE_TYPES, invoiceFileProblem, openInvoice, saveExpense } from '../../services/invoices';
+import { INVOICE_TYPES, invoiceFileProblem, invoiceMessage, openInvoice, saveExpense } from '../../services/invoices';
 
 type ExpenseCategory = BudgetCategory;
 
@@ -103,11 +105,13 @@ export const Expenses: React.FC = () => {
       setFormData({ ...formData, amount: '', vendor: '', description: '' });
       setInvoice(null);
     } catch (err) {
-      setFormError(apiMessage(err, 'Could not save the expense.'));
+      setFormError(invoiceMessage(err, 'Could not save the expense.'));
     } finally {
       setSubmitting('');
     }
   };
+
+  const [deleting, setDeleting] = useState<{ id: string; description: string } | null>(null);
 
   const viewInvoice = async (expenseId: string) => {
     setNotice('');
@@ -117,7 +121,7 @@ export const Expenses: React.FC = () => {
         open: openSignedUrl,
       }, expenseId);
     } catch (err) {
-      setNotice(apiStatus(err) === 404 ? 'This expense has no invoice.' : apiMessage(err, 'Could not open the invoice.'));
+      setNotice(apiStatus(err) === 404 ? 'This expense has no invoice.' : invoiceMessage(err, 'Could not open the invoice.'));
     }
   };
 
@@ -158,6 +162,7 @@ export const Expenses: React.FC = () => {
                   <th className="pb-3 font-medium">Description</th>
                   <th className="pb-3 font-medium">Amount</th>
                   <th className="pb-3 font-medium">Invoice</th>
+                  {write && <th />}
                 </tr>
               </thead>
               <tbody className="text-sm">
@@ -172,6 +177,11 @@ export const Expenses: React.FC = () => {
                         <button type="button" className="text-[var(--color-primary-600)] hover:underline" onClick={() => viewInvoice(expense.id)}>View</button>
                       ) : '-'}
                     </td>
+                    {write && (
+                      <td className="py-3 text-right">
+                        <Button size="sm" variant="ghost" onClick={() => setDeleting(expense)}>Delete</Button>
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -179,6 +189,18 @@ export const Expenses: React.FC = () => {
           </div>
         )}
       </div>
+
+      <ReasonDialog
+        open={!!deleting}
+        title={`Delete expense: ${deleting?.description ?? ''}`}
+        confirmText="Delete expense"
+        danger
+        onClose={() => setDeleting(null)}
+        onConfirm={async (reason) => {
+          await orThrowMessage(api.delete(`/admin/accounting/expenses/${deleting!.id}`, { params: { reason } }));
+          await Promise.all([fetchExpenses(), fetchCategories()]);
+        }}
+      />
 
       <Modal isOpen={isModalOpen} onClose={() => setIsModalOpen(false)} title="Add Expense">
         <form onSubmit={handleSubmit} className="space-y-4">

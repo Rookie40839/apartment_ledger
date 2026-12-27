@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.AdvanceBalanceDto;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.LedgerEntry;
@@ -201,6 +202,7 @@ public class AdvanceService {
      * Records a refund the committee has already paid out of the bank:
      * Dr RESIDENT_ADVANCE / Cr BANK, reference REFUND. No money is moved here.
      */
+    @Auditable(module = "ACCOUNTING", action = "RECORD_REFUND")
     @Transactional
     public void recordRefund(UUID societyId, UUID flatId, long amountPaise, String note, UUID adminId) {
         requirePositive(amountPaise);

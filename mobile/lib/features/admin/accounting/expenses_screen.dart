@@ -300,6 +300,23 @@ class _RecurringTab extends ConsumerWidget {
   final List<Widget> header;
   final bool canWrite;
 
+  Future<void> _stop(BuildContext context, WidgetRef ref, RecurringExpense e) async {
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text('Stop "${e.title}"?'),
+        content: const Text('No more expenses will be posted for it. The ones already posted stay.'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: const Text('Cancel')),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: const Text('Stop')),
+        ],
+      ),
+    );
+    if (ok != true || !context.mounted) return;
+    await runWithToast(context, () => ref.read(accountingRepositoryProvider).stopRecurring(e.id));
+    if (context.mounted) ref.invalidate(recurringProvider);
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     return AsyncBody<List<RecurringExpense>>(
@@ -338,6 +355,12 @@ class _RecurringTab extends ConsumerWidget {
                           ]),
                         ),
                         AmountText(list[i].amountPaise, fontSize: 14, fontWeight: FontWeight.w600, alwaysShowPaise: true),
+                        if (canWrite)
+                          IconButton(
+                            tooltip: 'Stop',
+                            icon: const Icon(LucideIcons.circleStop, size: 20, color: AppColors.textMuted),
+                            onPressed: () => _stop(context, ref, list[i]),
+                          ),
                       ]),
                     ),
                 ]),

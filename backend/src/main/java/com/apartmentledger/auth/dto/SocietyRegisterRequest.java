@@ -14,9 +14,9 @@ public record SocietyRegisterRequest(
         Integer locationAccuracyM,
         @Min(1) int flatCountApprox,
         // Founding admin fields
-        @NotBlank String adminName,
-        @NotBlank @Email String adminEmail,
-        @NotBlank String adminMobile,
+        @NotBlank @Size(max = 200) String adminName,
+        @NotBlank @Email @Size(max = 300) String adminEmail,
+        @NotBlank @Size(max = 15) String adminMobile,
         @NotBlank @Size(min = 8) String adminPassword,
         String emailVerificationToken    // from /auth/otp/verify (purpose REGISTRATION) for adminEmail
 ) {

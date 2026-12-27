@@ -55,12 +55,15 @@ public class GlobalExceptionHandler {
         return buildResponse(HttpStatus.CONFLICT, "The request conflicts with the current state. Refresh and try again.");
     }
 
-    /** Two people changed one bill at the same moment (Bill.version); the second change was not saved. */
+    /** Two people changed one row at the same moment (Bill.version, or it was deleted); the second change was not saved. */
     @ExceptionHandler({org.springframework.dao.OptimisticLockingFailureException.class,
             jakarta.persistence.OptimisticLockException.class})
     public ResponseEntity<ErrorResponse> handleStaleWrite(Exception ex) {
         log.warn("Stale write refused: {}", ex.getMessage());
-        return buildResponse(HttpStatus.CONFLICT, "This bill changed while you were working; reload and try again");
+        boolean bill = ex instanceof org.springframework.orm.ObjectOptimisticLockingFailureException o
+                && com.apartmentledger.accounting.entity.Bill.class.getName().equals(o.getPersistentClassName());
+        return buildResponse(HttpStatus.CONFLICT, (bill ? "This bill" : "This")
+                + " changed while you were working; reload and try again");
     }
 
     @ExceptionHandler(UnauthorizedException.class)
@@ -154,6 +157,22 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(MissingServletRequestParameterException.class)
     public ResponseEntity<ErrorResponse> handleMissingParam(MissingServletRequestParameterException ex) {
         return buildResponse(HttpStatus.BAD_REQUEST, "Missing parameter " + ex.getParameterName());
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpRequestMethodNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMethodNotSupported(org.springframework.web.HttpRequestMethodNotSupportedException ex) {
+        return withHeaders(HttpStatus.METHOD_NOT_ALLOWED, ex.getMethod() + " is not supported here", ex.getHeaders());
+    }
+
+    @ExceptionHandler(org.springframework.web.HttpMediaTypeNotSupportedException.class)
+    public ResponseEntity<ErrorResponse> handleMediaType(org.springframework.web.HttpMediaTypeNotSupportedException ex) {
+        return withHeaders(HttpStatus.UNSUPPORTED_MEDIA_TYPE, "Send the request as application/json", ex.getHeaders());
+    }
+
+    /** With the Allow or Accept header that says what would work. */
+    private ResponseEntity<ErrorResponse> withHeaders(HttpStatus status, String message, org.springframework.http.HttpHeaders headers) {
+        return ResponseEntity.status(status).headers(headers)
+                .body(new ErrorResponse(status.value(), message, Instant.now(), null));
     }
 
     /** Anything unexpected: full stack trace in the log under a request id; the client gets only the id. */

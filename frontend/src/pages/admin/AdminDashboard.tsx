@@ -6,7 +6,7 @@ import {
 import type { components } from '../../api/types';
 import api from '../../services/api';
 import { useAuth } from '../../contexts/AuthContext';
-import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
+import { FLAGGED_ROUTE, TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
 import type { PaymentDetails } from '../../services/paymentDetails';
 import { canEditPaymentDetails, canManageCommunity, canWriteAccounts } from '../../services/permissions';
 import { compactRupees, wholeRupees } from '../../services/format';
@@ -168,7 +168,7 @@ export const AdminDashboard: React.FC = () => {
     (data.submittedPayments ?? 0) > 0 && { icon: BadgeCheck, tone: 'green' as const, title: `${data.submittedPayments} payment${data.submittedPayments === 1 ? '' : 's'} to confirm`, sub: 'Residents entered a UTR', to: TO_CONFIRM_ROUTE },
     (data.billsNotGenerated ?? 0) > 0 && { icon: FileText, tone: 'amber' as const, title: `${data.billsNotGenerated} bill${data.billsNotGenerated === 1 ? '' : 's'} not generated`, sub: `Flats without a bill for ${month}`, to: '/admin/billing/generate' },
     (data.unassignedComplaints ?? 0) > 0 && { icon: Wrench, tone: 'red' as const, title: `${data.unassignedComplaints} unassigned complaint${data.unassignedComplaints === 1 ? '' : 's'}`, sub: 'Nobody is working on it yet', to: '/admin/helpdesk' },
-    (data.flaggedPayments ?? 0) > 0 && { icon: AlertTriangle, tone: 'red' as const, title: `${data.flaggedPayments} flagged payment${data.flaggedPayments === 1 ? '' : 's'}`, sub: 'Check before confirming', to: TO_CONFIRM_ROUTE },
+    (data.flaggedPayments ?? 0) > 0 && { icon: AlertTriangle, tone: 'red' as const, title: `${data.flaggedPayments} flagged payment${data.flaggedPayments === 1 ? '' : 's'}`, sub: 'Check before confirming', to: FLAGGED_ROUTE },
     (data.pendingApprovalCount ?? 0) > 0 && { icon: UserCog, tone: 'blue' as const, title: `${data.pendingApprovalCount} registration${data.pendingApprovalCount === 1 ? '' : 's'} to approve`, sub: 'New residents waiting', to: '/admin/approvals' },
   ].filter(Boolean) as { icon: typeof FileText; tone: 'green' | 'amber' | 'red' | 'blue'; title: string; sub: string; to: string }[];
 
@@ -209,7 +209,7 @@ export const AdminDashboard: React.FC = () => {
           link={{ label: 'Open collection report', to: '/admin/accounting/reports' }}
         />
         <div className="grid grid-cols-2 gap-3">
-          <StatTile i={1} label="Outstanding" tone="red" value={<CountUp value={data.totalOverdueAmount ?? 0} format={(n) => compactRupees(n)} />} caption={`${data.flatsBehind ?? 0} flats behind`} to="/admin/billing/manage" />
+          <StatTile i={1} label="Overdue" tone="red" value={<CountUp value={data.totalOverdueAmount ?? 0} format={(n) => compactRupees(n)} />} caption={`${data.flatsBehind ?? 0} flats behind`} to="/admin/billing/manage" />
           <StatTile i={2} label="Open complaints" value={<CountUp value={data.openComplaints ?? 0} />} caption={`${data.unassignedComplaints ?? 0} unassigned`} to="/admin/helpdesk" />
           <StatTile i={3} label="Total residents" value={<CountUp value={data.activeResidents ?? 0} />} caption={`${data.totalFlats ?? 0} flats`} to={canManageCommunity(role) ? '/admin/flats' : undefined} />
           <StatTile

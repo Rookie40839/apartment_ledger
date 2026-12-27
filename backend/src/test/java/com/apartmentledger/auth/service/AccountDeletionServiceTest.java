@@ -37,6 +37,7 @@ class AccountDeletionServiceTest {
     @Mock private PaymentRepository paymentRepository;
     @Mock private PaymentOrderRepository paymentOrderRepository;
     @Mock private PasswordEncoder passwordEncoder;
+    @Mock private com.apartmentledger.auth.repository.FlatRepository flatRepository;
     @InjectMocks private AccountDeletionService service;
 
     private Admin admin(String role, String status) {

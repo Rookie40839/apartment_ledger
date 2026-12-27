@@ -62,7 +62,8 @@ class ExpenseInvoiceTest {
     void recordExpenseRejectsKeyFromAnotherSociety() {
         ExpenseRequest req = request();
         req.setInvoiceS3Key("societies/" + UUID.randomUUID() + "/expenses/x/a.pdf");
-        assertThrows(BadRequestException.class, () -> service.recordExpense(req, UUID.randomUUID()));
+        assertEquals("Invalid invoice reference",
+                assertThrows(BadRequestException.class, () -> service.recordExpense(req, UUID.randomUUID())).getMessage());
         verify(expenseRepository, never()).save(any());
     }
 
@@ -70,7 +71,8 @@ class ExpenseInvoiceTest {
     void recordExpenseRejectsTraversalKey() {
         ExpenseRequest req = request();
         req.setInvoiceS3Key("societies/" + societyId + "/expenses/../other/a.pdf");
-        assertThrows(BadRequestException.class, () -> service.recordExpense(req, UUID.randomUUID()));
+        assertEquals("Invalid invoice reference",
+                assertThrows(BadRequestException.class, () -> service.recordExpense(req, UUID.randomUUID())).getMessage());
     }
 
     @Test
@@ -107,6 +109,9 @@ class ExpenseInvoiceTest {
         ExpenseRequest r = new ExpenseRequest();
         r.setSocietyId(societyId);
         r.setCategoryId(UUID.randomUUID());
+        var category = new com.apartmentledger.accounting.entity.ExpenseCategory();
+        category.setSocietyId(societyId);
+        when(expenseCategoryRepository.findById(r.getCategoryId())).thenReturn(Optional.of(category));
         r.setExpenseDate(LocalDate.now());
         r.setAmountPaise(1000L);
         r.setDescription("d");

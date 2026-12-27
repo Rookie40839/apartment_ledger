@@ -161,23 +161,26 @@ class _DetailState extends ConsumerState<_Detail> {
           ),
         ),
       ),
-      SafeArea(
-        top: false,
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
-          child: Row(children: [
-            Expanded(
-              child: TextField(
-                controller: _comment,
-                minLines: 1,
-                maxLines: 3,
-                decoration: const InputDecoration(hintText: 'Write a message'),
+      if (c.status == 'CLOSED') // the server takes no comments on it, and nobody would look
+        const Padding(padding: EdgeInsets.all(12), child: Text('This complaint is closed.'))
+      else
+        SafeArea(
+          top: false,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+            child: Row(children: [
+              Expanded(
+                child: TextField(
+                  controller: _comment,
+                  minLines: 1,
+                  maxLines: 3,
+                  decoration: const InputDecoration(hintText: 'Write a message'),
+                ),
               ),
-            ),
-            IconButton(onPressed: _busy ? null : _send, icon: const Icon(Icons.send)),
-          ]),
+              IconButton(onPressed: _busy ? null : _send, icon: const Icon(Icons.send)),
+            ]),
+          ),
         ),
-      ),
     ]);
   }
 }

@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
+import { flatLabel } from '../../services/format';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { FlatAmounts } from '../../components/FlatAmounts';
@@ -9,9 +10,8 @@ import { AptTag, PageHeader, SearchField, Segmented, StatTile, Surface } from '.
 import { Alert, Empty, Pill, Table, Td, Th } from '../../components/ui/Kit';
 import { CountUp, Entrance } from '../../components/ui/motion';
 
-/** "A-101": the block is added only when the number does not already start with it. */
-const flatLabel = (f: { block?: string | null; flatNumber: string }) =>
-  f.block && !f.flatNumber.toUpperCase().startsWith(`${f.block.toUpperCase()}-`) ? `${f.block}-${f.flatNumber}` : f.flatNumber;
+/** People who have left stay on the flat's list, but no longer live there. */
+const livingIn = (f: { residents?: { status: string }[] }) => (f.residents ?? []).filter((r) => r.status === 'ACTIVE').length;
 
 const tileTone = (status: string) =>
   status === 'VACANT'
@@ -57,6 +57,7 @@ export const FlatManagement: React.FC = () => {
     try {
       const response = await api.get('/admin/flats');
       setFlats(response.data);
+      setPicked((p) => (p ? response.data.find((f: Flat) => f.id === p.id) ?? null : null));
     } catch (err) {
       setError(apiMessage(err, 'Failed to load flats.'));
     } finally {
@@ -85,6 +86,19 @@ export const FlatManagement: React.FC = () => {
       fetchFlats();
     } catch (err: any) {
       setError(err.response?.data?.message || 'Failed to add flat.');
+    }
+  };
+
+  const deactivate = async (flat: Flat, r: FlatResident) => {
+    if (!window.confirm(`Deactivate ${r.fullName}? They will be signed out and can't sign in again. The flat's bills and payments stay.`)) return;
+    setError('');
+    setSuccess('');
+    try {
+      await api.put(`/admin/flats/${flat.id}/residents/${r.id}/deactivate`);
+      setSuccess(`${r.fullName} was deactivated.`);
+      await fetchFlats();
+    } catch (err) {
+      setError(apiMessage(err, 'Could not deactivate the resident.'));
     }
   };
 
@@ -160,7 +174,7 @@ export const FlatManagement: React.FC = () => {
                         className={`h-14 rounded-[10px] border text-center transition-transform hover:-translate-y-0.5 ${tileTone(f.residents?.length ? f.status : 'VACANT')} ${picked?.id === f.id ? 'ring-2 ring-[var(--color-ink)]' : ''}`}
                       >
                         <span className="block mono text-[12px] font-medium">{flatLabel(f)}</span>
-                        <span className="block text-[10.5px] opacity-80">{f.residents?.length ? `${f.residents.length} res.` : 'Vacant'}</span>
+                        <span className="block text-[10.5px] opacity-80">{livingIn(f) ? `${livingIn(f)} res.` : 'Vacant'}</span>
                       </button>
                     ))}
                   </div>
@@ -188,6 +202,9 @@ export const FlatManagement: React.FC = () => {
                       <AptTag code={r.aptCode} />
                       <span className="text-[var(--color-text-muted)]">{r.ownershipType}</span>
                       <span className="text-[var(--color-text-muted)]">{r.email}</span>
+                      {r.status === 'ACTIVE'
+                        ? <Button size="sm" variant="ghost" className="ml-auto" onClick={() => deactivate(picked, r)}>Deactivate</Button>
+                        : <span className="ml-auto"><Pill tone="grey">{(r.status ?? '').charAt(0) + (r.status ?? '').slice(1).toLowerCase().replace(/_/g, ' ')}</Pill></span>}
                     </li>
                   ))}
                 </ul>

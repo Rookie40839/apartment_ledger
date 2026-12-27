@@ -126,7 +126,7 @@ class AccountFields extends StatelessWidget {
         readOnly: emailLocked,
         decoration: InputDecoration(
           labelText: 'Email',
-          helperText: emailLocked ? 'The invite was sent here, so only this address can register' : 'You will sign in with this',
+          helperText: emailLocked ? 'Your invite is for this address, so only it can register' : 'You will sign in with this',
           helperMaxLines: 2,
           suffixIcon: emailLocked ? const Icon(Icons.lock_outline, size: 18) : null,
         ),

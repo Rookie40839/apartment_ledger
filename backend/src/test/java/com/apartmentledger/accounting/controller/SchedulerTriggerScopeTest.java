@@ -84,6 +84,8 @@ class SchedulerTriggerScopeTest {
             action.accept(null);
             return null;
         }).when(transactionTemplate).executeWithoutResult(any());
+        when(transactionTemplate.execute(any())).thenAnswer(i ->
+                i.<org.springframework.transaction.support.TransactionCallback<?>>getArgument(0).doInTransaction(null));
         when(societyRepository.findAll()).thenReturn(List.of(society(societyA), society(societyB)));
 
         when(billingConfigRepository.findBySocietyId(any())).thenAnswer(i -> {
@@ -123,7 +125,7 @@ class SchedulerTriggerScopeTest {
                         billingConfigRepository, ledgerService, ledgerEntryRepository, lateFeeWaiverRepository),
                 societyRepository, transactionTemplate, alerts);
         RecurringExpenseService recurring = new RecurringExpenseService(templateRepository, expenseRepository,
-                ledgerService, societyRepository, adminRepository, alerts, transactionTemplate);
+                org.mockito.Mockito.mock(com.apartmentledger.accounting.repository.ExpenseCategoryRepository.class), ledgerService, societyRepository, adminRepository, alerts, transactionTemplate);
         ReflectionTestUtils.setField(controller, "accountingScheduler", scheduler);
         ReflectionTestUtils.setField(controller, "recurringExpenseService", recurring);
 

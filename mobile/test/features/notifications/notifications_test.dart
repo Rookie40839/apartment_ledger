@@ -129,6 +129,15 @@ void main() {
       expect(find.text('Load more'), findsNothing);
     });
 
+    testWidgets('the unread count covers pages that are not loaded yet', (tester) async {
+      await open(tester);
+      expect(find.text('2 unread'), findsOneWidget); // one here, one on the next page
+      await tester.tap(find.text('Title a'));
+      await tester.pumpAndSettle();
+      expect(find.text('1 unread'), findsOneWidget);
+      expect(find.text('Mark all read'), findsOneWidget);
+    });
+
     testWidgets('Mark all read calls the server and hides the action', (tester) async {
       final repo = await open(tester);
       await tester.tap(find.text('Mark all read'));

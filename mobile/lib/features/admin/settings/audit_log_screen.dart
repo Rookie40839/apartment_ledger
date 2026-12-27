@@ -35,6 +35,8 @@ const auditModules = [
   ('DOCUMENTS', 'Documents'),
   ('AUTH', 'Sign-in'),
   ('ACCOUNT', 'Account'),
+  ('PEOPLE', 'Flats and invites'),
+  ('SETTINGS', 'Settings'),
   ('PLATFORM', 'Platform'),
 ];
 

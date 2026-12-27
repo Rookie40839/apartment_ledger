@@ -74,36 +74,47 @@ class _MeetingsTabState extends ConsumerState<MeetingsTab> {
       ),
     );
   }
+}
 
-  Future<void> _schedule(BuildContext context, WidgetRef ref) async {
-    final v = await promptFields(context,
-        title: 'Schedule meeting',
-        labels: const ['Title', 'Venue', 'Agenda'],
-        maxLines: const [1, 1, 4],
-        confirm: 'Next');
-    if (v == null || !context.mounted) return;
-    if (v[0].isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('A title is required.')));
-      return;
-    }
-    final now = DateTime.now();
-    final date = await showDatePicker(
-        context: context, initialDate: now.add(const Duration(days: 1)), firstDate: now, lastDate: now.add(const Duration(days: 365)));
-    if (date == null || !context.mounted) return;
-    final time = await showTimePicker(context: context, initialTime: const TimeOfDay(hour: 18, minute: 0));
-    if (time == null || !context.mounted) return;
-    final at = DateTime(date.year, date.month, date.day, time.hour, time.minute);
-    final ok = await runWithToast(
-      context,
-      () => ref.read(communityRepositoryProvider).scheduleMeeting(
-            title: v[0],
-            at: at,
-            venue: v[1].isEmpty ? null : v[1],
-            agenda: v[2].isEmpty ? null : v[2],
-          ),
-    );
-    if (ok) ref.invalidate(meetingsProvider);
+/// Schedules a meeting, or changes [existing].
+Future<void> _schedule(BuildContext context, WidgetRef ref, [Meeting? existing]) async {
+  final v = await promptFields(context,
+      title: existing == null ? 'Schedule meeting' : 'Change meeting',
+      labels: const ['Title', 'Venue', 'Agenda'],
+      maxLines: const [1, 1, 4],
+      initial: existing == null ? const [] : [existing.title, existing.venue ?? '', existing.agenda ?? ''],
+      confirm: 'Next');
+  if (v == null || !context.mounted) return;
+  final messenger = ScaffoldMessenger.of(context);
+  if (v[0].isEmpty) {
+    messenger.showSnackBar(const SnackBar(content: Text('A title is required.')));
+    return;
   }
+  final now = DateTime.now();
+  final before = existing?.scheduledAt.toLocal();
+  final first = before ?? now.add(const Duration(days: 1));
+  final year = now.add(const Duration(days: 365));
+  final date = await showDatePicker(
+      context: context, initialDate: first, firstDate: now, lastDate: first.isAfter(year) ? first : year);
+  if (date == null || !context.mounted) return;
+  final time = await showTimePicker(
+      context: context, initialTime: before == null ? const TimeOfDay(hour: 18, minute: 0) : TimeOfDay.fromDateTime(before));
+  if (time == null || !context.mounted) return;
+  final at = DateTime(date.year, date.month, date.day, time.hour, time.minute);
+  if (!at.isAfter(DateTime.now())) {
+    messenger.showSnackBar(const SnackBar(content: Text('Choose a time in the future.')));
+    return;
+  }
+  final repo = ref.read(communityRepositoryProvider);
+  final venue = v[1].isEmpty ? null : v[1];
+  final agenda = v[2].isEmpty ? null : v[2];
+  final ok = await runWithToast(
+    context,
+    () => existing == null
+        ? repo.scheduleMeeting(title: v[0], at: at, venue: venue, agenda: agenda)
+        : repo.updateMeeting(existing.id, title: v[0], at: at, venue: venue, agenda: agenda),
+  );
+  if (ok) ref.invalidate(meetingsProvider);
 }
 
 class _MeetingCard extends ConsumerWidget {
@@ -160,6 +171,18 @@ class _MeetingCard extends ConsumerWidget {
                 label: const Text('View minutes'),
                 onPressed: () => _openMinutes(context, ref),
               ),
+            if (canManage && upcoming) ...[
+              TextButton.icon(
+                icon: const Icon(LucideIcons.pencil, size: 16),
+                label: const Text('Change'),
+                onPressed: () => _schedule(context, ref, meeting),
+              ),
+              TextButton.icon(
+                icon: const Icon(LucideIcons.x, size: 16),
+                label: const Text('Cancel meeting'),
+                onPressed: () => _cancel(context, ref),
+              ),
+            ],
             if (canManage)
               TextButton.icon(
                 icon: const Icon(LucideIcons.upload, size: 16),
@@ -170,6 +193,17 @@ class _MeetingCard extends ConsumerWidget {
         ],
       ]),
     );
+  }
+
+  Future<void> _cancel(BuildContext context, WidgetRef ref) async {
+    final sure = await confirmAction(context,
+        title: 'Cancel this meeting?',
+        text: 'It is removed from the list and residents are told.',
+        confirm: 'Cancel meeting',
+        keep: 'Keep it');
+    if (!sure || !context.mounted) return;
+    final ok = await runWithToast(context, () => ref.read(communityRepositoryProvider).cancelMeeting(meeting.id));
+    if (ok) ref.invalidate(meetingsProvider);
   }
 
   Future<void> _openMinutes(BuildContext context, WidgetRef ref) async {

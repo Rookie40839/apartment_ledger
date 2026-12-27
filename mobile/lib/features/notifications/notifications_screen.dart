@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -107,7 +108,11 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
   Widget build(BuildContext context) {
     final value = ref.watch(notificationsFirstPageProvider);
     final first = value.valueOrNull;
-    final showMarkAll = first != null && !_allRead && mergePages(first.items, _more).any((n) => !_isRead(n));
+    // The server's count covers every page; what was read here since then comes off it.
+    final readHere = first == null
+        ? 0
+        : mergePages(first.items, _more).where((n) => !n.read && _readIds.contains(n.id)).length;
+    final unread = first == null || _allRead ? 0 : math.max(0, first.unreadCount - readHere);
     return Scaffold(
       body: AsyncBody<NotificationPage>(
         value: value,
@@ -116,7 +121,6 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
           final items = mergePages(first.items, _more);
           final hasMore = (_lastPage ?? first).hasMore;
           final shown = [for (final n in items) if (_kind == null || notificationKind(n.type) == _kind) n];
-          final unread = items.where((n) => !_isRead(n)).length;
           return RefreshIndicator(
             onRefresh: _refresh,
             // DS4 (SYS-01): one card per notification; unread ones carry the green dot.
@@ -142,7 +146,7 @@ class _NotificationsScreenState extends ConsumerState<NotificationsScreen> {
                     child: Text(unread == 0 ? 'All read' : '$unread unread',
                         style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
                   ),
-                  if (showMarkAll)
+                  if (unread > 0)
                     TextButton(onPressed: _markAllRead, child: const Text('Mark all read')),
                 ]),
                 const SizedBox(height: 6),

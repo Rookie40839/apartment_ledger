@@ -9,22 +9,28 @@ import { apiMessage } from '../../services/errors';
 interface Document {
   id: string;
   title: string;
-  category: string;
+  categoryId: string;
   s3Key: string;
   uploadedAt: string;
   sizeBytes: number;
+}
+
+interface Category {
+  id: string;
+  name: string;
 }
 
 export const AdminDocuments = () => {
   const { role } = useAuth();
   const canUpload = canManageCommunity(role);
   const [documents, setDocuments] = useState<Document[]>([]);
+  const [categories, setCategories] = useState<Category[]>([]);
   const [loading, setLoading] = useState(true);
   
   // Upload State
   const [file, setFile] = useState<File | null>(null);
   const [title, setTitle] = useState('');
-  const [category, setCategory] = useState('POLICY');
+  const [category, setCategory] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
 
@@ -39,13 +45,24 @@ export const AdminDocuments = () => {
     }
   };
 
+  const fetchCategories = async () => {
+    try {
+      const { data } = await api.get<Category[]>('/operations/documents/categories');
+      setCategories(data);
+      setCategory(data[0]?.id ?? '');
+    } catch (error) {
+      setUploadError(apiMessage(error, 'Could not load the document categories. Reload the page to try again.'));
+    }
+  };
+
   useEffect(() => {
     fetchDocuments();
+    fetchCategories();
   }, []);
 
   const handleUpload = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !title) return;
+    if (!file || !title || !category) return;
 
     setUploading(true);
     setUploadError('');
@@ -56,7 +73,7 @@ export const AdminDocuments = () => {
       // 2. Save metadata to backend
       await api.post('/operations/documents', {
         title,
-        category,
+        categoryId: category,
         s3Key,
         fileName: file.name,
         mimeType: file.type,
@@ -102,10 +119,7 @@ export const AdminDocuments = () => {
               onChange={e => setCategory(e.target.value)}
               className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
             >
-              <option value="POLICY">Policy</option>
-              <option value="FINANCIAL">Financial</option>
-              <option value="MINUTES">Meeting Minutes</option>
-              <option value="OTHER">Other</option>
+              {categories.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
           </div>
           <div className="flex-1">
@@ -119,7 +133,7 @@ export const AdminDocuments = () => {
           </div>
           <button 
             type="submit" 
-            disabled={uploading || !file || !title}
+            disabled={uploading || !file || !title || !category}
             className="h-11 bg-[var(--color-forest)] text-white px-4 rounded-[var(--radius-button)] font-semibold text-sm hover:bg-[var(--color-ink)] disabled:opacity-50"
           >
             {uploading ? 'Uploading...' : 'Upload'}
@@ -143,7 +157,7 @@ export const AdminDocuments = () => {
               {documents.map((d) => (
                 <tr key={d.id}>
                   <td className="px-5 py-3.5 whitespace-nowrap text-sm font-semibold text-[var(--color-text)]">{d.title}</td>
-                  <td className="px-5 py-3.5 whitespace-nowrap text-sm text-[var(--color-text-muted)]">{d.category}</td>
+                  <td className="px-5 py-3.5 whitespace-nowrap text-sm text-[var(--color-text-muted)]">{categories.find(c => c.id === d.categoryId)?.name ?? '-'}</td>
                   <td className="px-5 py-3.5 whitespace-nowrap text-sm text-[var(--color-text-muted)]">
                     {new Date(d.uploadedAt).toLocaleDateString()}
                   </td>

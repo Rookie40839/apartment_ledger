@@ -38,6 +38,8 @@ const MODULES: ReadonlyArray<readonly [string, string]> = [
   ['DOCUMENTS', 'Documents'],
   ['AUTH', 'Sign-in'],
   ['ACCOUNT', 'Account'],
+  ['PEOPLE', 'Flats and invites'],
+  ['SETTINGS', 'Settings'],
   ['PLATFORM', 'Platform'],
 ];
 
@@ -86,7 +88,7 @@ export const AdminAuditLog: React.FC = () => {
 
   return (
     <div className="space-y-5">
-      <PageHeader eyebrow="Audit · Admin" title="Audit log" subtitle="Every change, who made it, and the value before and after." actions={<Pill tone="blue">Read only</Pill>} />
+      <PageHeader eyebrow="Audit · Admin" title="Audit log" subtitle="Money, people, settings and community actions: who did what, and when." actions={<Pill tone="blue">Read only</Pill>} />
     <Panel title={<span className="flex items-center gap-2"><ShieldAlert className="text-[var(--color-action)]" size={18} /> Filters</span>}>
       <form onSubmit={apply} className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5 items-end">
         <Field label="Module">
@@ -120,7 +122,8 @@ export const AdminAuditLog: React.FC = () => {
               <Td className="max-w-xs">
                 {log.isEnhanced || log.enhanced ? (
                   <span className="text-xs block">
-                    {log.newValue && <span className="text-green-700 block truncate">New: {log.newValue}</span>}
+                    {log.recordType}
+                    {log.newValue && <span className="text-green-700 block break-words">{log.newValue}</span>}
                     {log.oldValue && <span className="text-[var(--color-danger)] block truncate">Old: {log.oldValue}</span>}
                   </span>
                 ) : (

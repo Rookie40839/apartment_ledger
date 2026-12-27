@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.config.rls.SystemScope;
 
 import com.apartmentledger.auth.dto.*;
@@ -39,6 +40,7 @@ public class InviteService {
      * Create an invite token for a target user.
      * For RESIDENT invites, flatId is required and an APT code is pre-assigned.
      */
+    @Auditable(module = "PEOPLE", action = "CREATE_INVITE")
     @Transactional
     public InviteResponse createInvite(UUID societyId, CreateInviteRequest request) {
         // Validate target role
@@ -90,7 +92,7 @@ public class InviteService {
         String flatNumber = null;
         if (request.flatId() != null) {
             flatNumber = flatRepository.findById(request.flatId())
-                    .map(Flat::getFlatNumber)
+                    .map(Flat::label)
                     .orElse(null);
         }
 
@@ -122,7 +124,7 @@ public class InviteService {
             String flatNumber = null;
             if (invite.getFlatId() != null) {
                 flatNumber = flatRepository.findById(invite.getFlatId())
-                        .map(Flat::getFlatNumber)
+                        .map(Flat::label)
                         .orElse(null);
             }
             return new InviteResponse(
@@ -144,6 +146,7 @@ public class InviteService {
     /**
      * Revoke an unused invite.
      */
+    @Auditable(module = "PEOPLE", action = "REVOKE_INVITE")
     @Transactional
     public void revokeInvite(UUID societyId, UUID inviteId) {
         InviteToken invite = inviteTokenRepository.findById(inviteId)
@@ -169,7 +172,7 @@ public class InviteService {
                 .map(Society::getName)
                 .orElse(null);
         String flatNumber = invite.getFlatId() != null
-                ? flatRepository.findById(invite.getFlatId()).map(Flat::getFlatNumber).orElse(null)
+                ? flatRepository.findById(invite.getFlatId()).map(Flat::label).orElse(null)
                 : null;
         return new InviteInfoResponse(societyName, flatNumber, invite.getTargetRole(), Emails.mask(invite.getEmail()));
     }

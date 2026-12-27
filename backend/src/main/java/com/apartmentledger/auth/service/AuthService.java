@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.config.rls.SystemScope;
 
 import com.apartmentledger.auth.dto.*;
@@ -255,6 +256,7 @@ public class AuthService {
      * Changes the caller's password and signs out every other device: all refresh tokens are revoked,
      * then a fresh pair is issued for this device, so the caller stays signed in.
      */
+    @Auditable(module = "ACCOUNT", action = "CHANGE_PASSWORD")
     @Transactional
     public TokenResponse changePassword(UUID userId, String userType, ChangePasswordRequest request) {
         TokenResponse fresh;

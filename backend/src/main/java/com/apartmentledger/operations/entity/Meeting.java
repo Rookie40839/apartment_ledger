@@ -28,7 +28,7 @@ public class Meeting {
     @Column(name = "scheduled_at", nullable = false)
     private OffsetDateTime scheduledAt;
 
-    @Column(name = "venue", nullable = false)
+    @Column(name = "venue")
     private String venue;
 
     @Column(name = "agenda")
@@ -43,6 +43,10 @@ public class Meeting {
     public boolean hasMinutes() {
         return minutesS3Key != null && !minutesS3Key.isBlank();
     }
+
+    /** The caller's own reply, filled in for a resident's list of meetings only. */
+    @Transient
+    private String myRsvp;
 
     @Column(name = "scheduled_by", nullable = false)
     private UUID scheduledBy;

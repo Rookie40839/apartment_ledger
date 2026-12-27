@@ -221,7 +221,8 @@ public class SubmittedPaymentService {
         }
     }
 
-    private static void checkDate(LocalDate date, Bill bill) {
+    /** The same rule for a UTR a resident sends and a payment the committee records. */
+    static void checkDate(LocalDate date, Bill bill) {
         if (date == null) throw new BadRequestException("Payment date is required");
         if (date.isAfter(AppTime.today())) throw new BadRequestException("Payment date cannot be in the future");
         LocalDate earliest = bill.getBillingMonth().withDayOfMonth(1).minusDays(MAX_DAYS_BEFORE_PERIOD);
@@ -323,11 +324,11 @@ public class SubmittedPaymentService {
                 submission.getExtraPaise(), pays);
     }
 
-    /** L2: what confirm does with one part: late fees it removes, what goes to the bill, what becomes credit. */
-    record Split(Bill bill, Payment part, long feesRemoved, long applied, long toCredit) {
+    /** L2: what confirm does with one part: late fees it removes, a held-back one it adds, what goes to the bill, what becomes credit. */
+    record Split(Bill bill, Payment part, long feesRemoved, long feeAdded, long applied, long toCredit) {
         ConfirmPreviewDto.PreviewPart preview() {
             return new ConfirmPreviewDto.PreviewPart(bill.getId(), bill.getBillingMonth(), part.getAmountPaise(),
-                    bill.outstandingPaise(), feesRemoved, applied, toCredit);
+                    bill.outstandingPaise(), feesRemoved, applied, toCredit, feeAdded);
         }
     }
 
@@ -341,7 +342,7 @@ public class SubmittedPaymentService {
             throw new BadRequestException("Bill is written off (" + name(bill) + "). Nothing was confirmed. "
                     + "Reverse the write-off first, or reject this payment.");
         }
-        if (!isPayable(bill)) return new Split(bill, part, 0L, 0L, amount);
+        if (!isPayable(bill)) return new Split(bill, part, 0L, 0L, 0L, amount);
         long fees = lateFeeService.feesRemovedByAtLeast(bill, amount, part.getPaymentDate());
         long owes = Math.max(0L, bill.outstandingPaise() - fees);
         if (amount > owes && bill.getWrittenOffPaise() > 0) {
@@ -350,7 +351,9 @@ public class SubmittedPaymentService {
                     + "Nothing was confirmed. Reverse the write-off first, or reject this payment.");
         }
         long applied = Math.min(amount, owes);
-        return new Split(bill, part, fees, applied, amount - applied);
+        // As confirm does: only a payment that settles the bill decides about a held-back fee.
+        long added = fees == 0 && applied == owes ? lateFeeService.skippedFeeDue(bill, part.getPaymentDate()) : 0L;
+        return new Split(bill, part, fees, added, applied, amount - applied);
     }
 
     private static long credit(PaymentSubmission submission, List<Split> splits) {
@@ -368,7 +371,7 @@ public class SubmittedPaymentService {
             if (split == null && paymentRepository.isWaiting(id)) continue;
             Bill bill = split != null ? split.bill() : billRepository.findById(id).orElse(null);
             if (bill == null) continue;
-            long owes = bill.outstandingPaise() - (split == null ? 0L : split.feesRemoved() + split.applied());
+            long owes = bill.outstandingPaise() - (split == null ? 0L : split.feesRemoved() + split.applied() - split.feeAdded());
             if (owes <= 0) continue;
             available -= Math.min(owes, available);
             months.add(bill.getBillingMonth());
@@ -388,11 +391,12 @@ public class SubmittedPaymentService {
      *
      * @param expectedLateFeeRemovedPaise what the preview showed; needed when late fees would be removed
      * @param expectedCreditPaise what the preview showed; needed when credit would be created
+     * @param expectedLateFeeAddedPaise what the preview showed; null from app versions that cannot show it
      */
     @Auditable(module = "ACCOUNTING", action = "CONFIRM_SUBMITTED_PAYMENT")
     @Transactional
     public void confirm(UUID societyId, UUID submissionId, UUID reviewerId, Long expectedLateFeeRemovedPaise,
-                        Long expectedCreditPaise) {
+                        Long expectedCreditPaise, Long expectedLateFeeAddedPaise) {
         PaymentSubmission submission = lockSubmitted(societyId, submissionId);
         List<Payment> payments = parts(submission);
         Map<UUID, Bill> locked = lockWithOpenBills(submission.getFlatId(), payments);
@@ -400,6 +404,9 @@ public class SubmittedPaymentService {
         LateFeeService.requireSeen(splits.stream().mapToLong(Split::feesRemoved).sum(), expectedLateFeeRemovedPaise);
         long credit = credit(submission, splits);
         requireCreditSeen(credit, expectedCreditPaise);
+        if (expectedLateFeeAddedPaise != null) {
+            LateFeeService.requireSeen(splits.stream().mapToLong(Split::feeAdded).sum(), expectedLateFeeAddedPaise);
+        }
 
         ZonedDateTime now = ZonedDateTime.now();
         review(submission, "CONFIRMED", null, reviewerId, now);
@@ -443,7 +450,7 @@ public class SubmittedPaymentService {
         return locked;
     }
 
-    /** The money did not arrive: FAILED with a note the resident sees. Nothing reaches the ledger. */
+    /** The money did not arrive: FAILED with a note the resident sees. The payment never reaches the ledger. */
     @Auditable(module = "ACCOUNTING", action = "REJECT_SUBMITTED_PAYMENT")
     @Transactional
     public void reject(UUID societyId, UUID submissionId, String note, UUID reviewerId) {
@@ -453,9 +460,10 @@ public class SubmittedPaymentService {
             throw new BadRequestException("The note must be at most " + MAX_NOTE + " characters");
         }
         PaymentSubmission submission = lockSubmitted(societyId, submissionId);
+        List<Payment> payments = parts(submission);
+        lockWithOpenBills(submission.getFlatId(), payments);
         ZonedDateTime now = ZonedDateTime.now();
         review(submission, "FAILED", reason, reviewerId, now);
-        List<Payment> payments = parts(submission);
         for (Payment payment : payments) {
             payment.setStatus("FAILED");
             payment.setReviewNote(reason);
@@ -463,6 +471,8 @@ public class SubmittedPaymentService {
             payment.setReviewedAt(now);
             paymentRepository.save(payment);
         }
+        // Credit skipped these bills while the payment waited.
+        advanceService.applyToOpenBills(societyId, submission.getFlatId(), reviewerId);
         String body = "Your payment of Rs. " + rupees(submission.getTotalPaise()) + " (UTR " + submission.getUtr()
                 + ") was rejected: " + reason;
         String link = payments.size() == 1 ? "/resident/dues/bill/" + payments.get(0).getBillId() : "/resident/dues";

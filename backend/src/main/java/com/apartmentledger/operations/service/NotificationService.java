@@ -40,7 +40,8 @@ public class NotificationService {
      * that goes through here is NORMAL; OTP, invite code and approval mail is CRITICAL and does not come here.
      */
     static final Set<String> BULK_TYPES = Set.of("BILL_DUE_REMINDER", "BILL_OVERDUE_REMINDER", "MEETING_REMINDER",
-            "ADMIN_DIGEST", "BILL_GENERATED", "NEW_NOTICE", "NEW_POLL", "NEW_MEETING");
+            "ADMIN_DIGEST", "BILL_GENERATED", "NEW_NOTICE", "NEW_POLL", "NEW_MEETING",
+            "MEETING_UPDATED", "MEETING_CANCELLED");
 
     static EmailCategory categoryOf(String type) {
         return type != null && BULK_TYPES.contains(type) ? EmailCategory.BULK : EmailCategory.NORMAL;
@@ -57,7 +58,7 @@ public class NotificationService {
                 .userId(userId)
                 .userType(userType)
                 .type(type)
-                .title(title)
+                .title(fit(title))
                 .body(body)
                 .link(link)
                 .isRead(false)
@@ -86,7 +87,7 @@ public class NotificationService {
                 .userId(userId)
                 .userType(userType)
                 .type(type)
-                .title(title)
+                .title(fit(title))
                 .body(body)
                 .link(link)
                 .isRead(false)
@@ -109,6 +110,13 @@ public class NotificationService {
             sendNotification(societyId, resident.getId(), "RESIDENT", type, title, body, link, null);
         }
         return residents.size();
+    }
+
+    /** The column's length. A title that fits its notice can be too long with "New Notice: " in front. */
+    private static final int MAX_TITLE = 200;
+
+    static String fit(String title) {
+        return title == null || title.length() <= MAX_TITLE ? title : title.substring(0, MAX_TITLE - 3) + "...";
     }
 
     /** Push only once the notification row is committed, so a rollback never sends a phantom alert. */

@@ -5,6 +5,11 @@ import com.apartmentledger.config.security.SecurityUtils;
 import com.apartmentledger.operations.entity.DocumentCategory;
 import com.apartmentledger.operations.entity.SocietyDocument;
 import com.apartmentledger.operations.service.DocumentService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -23,6 +28,12 @@ import java.util.UUID;
 public class DocumentController {
 
     private final DocumentService documentService;
+
+    /** Not the entity: saving one that carries an existing id would overwrite that document. */
+    public record DocumentRequest(UUID societyId, @NotNull UUID categoryId, @NotBlank @Size(max = 200) String title,
+                                  String description, String s3Key, @NotBlank @Size(max = 200) String fileName,
+                                  @NotBlank String mimeType, @NotNull Integer sizeBytes,
+                                  @Pattern(regexp = "ALL|ADMIN_ONLY") String visibility) {}
 
     @GetMapping("/categories")
     public ResponseEntity<List<DocumentCategory>> getCategories(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
@@ -53,9 +64,12 @@ public class DocumentController {
 
     @PostMapping
     public ResponseEntity<SocietyDocument> saveDocument(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                        @RequestBody SocietyDocument document) {
-        SecurityUtils.validateSocietyAccess(principal, document.getSocietyId());
-        document.setSocietyId(principal.societyId());
+                                                        @Valid @RequestBody DocumentRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.societyId());
+        SocietyDocument document = SocietyDocument.builder().societyId(principal.societyId())
+                .categoryId(request.categoryId()).title(request.title()).description(request.description())
+                .s3Key(request.s3Key()).fileName(request.fileName()).mimeType(request.mimeType())
+                .sizeBytes(request.sizeBytes()).visibility(request.visibility()).build();
         SocietyDocument saved = documentService.saveDocumentMetadata(document, principal.userId());
         return ResponseEntity.ok(saved);
     }

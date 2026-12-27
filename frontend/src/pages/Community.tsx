@@ -22,7 +22,7 @@ const base = '/community';
 type Tab = 'notices' | 'meetings' | 'polls' | 'discussions';
 
 interface Notice { id: string; title: string; body: string; urgent?: boolean; isUrgent?: boolean; expiryDate?: string | null; createdAt?: string }
-interface Meeting { id: string; title: string; scheduledAt: string; venue?: string | null; agenda?: string | null; hasMinutes?: boolean }
+interface Meeting { id: string; title: string; scheduledAt: string; venue?: string | null; agenda?: string | null; hasMinutes?: boolean; myRsvp?: string | null }
 interface PollOption { id: string; text: string; votes?: number | null }
 interface Poll { id: string; title: string; description?: string | null; open: boolean; hasVoted: boolean; expiresAt?: string | null; totalVotes?: number | null; options: PollOption[] }
 interface Discussion { id: string; title: string; body: string; pinned?: boolean; isPinned?: boolean; closed?: boolean; isClosed?: boolean; authorType?: string; authorName?: string | null; replyCount?: number | null; createdAt?: string }
@@ -131,9 +131,17 @@ const Notices: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, res
   );
 };
 
+const NO_MEETING = { title: '', at: '', venue: '', agenda: '' };
+/** The value a datetime-local field takes, in this computer's time. */
+const localInput = (iso: string) => {
+  const d = new Date(iso);
+  return new Date(d.getTime() - d.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+};
+
 const Meetings: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resident }) => {
   const list = useLoad(async () => (await api.get<Meeting[]>(`${base}/meetings`)).data);
-  const [form, setForm] = useState({ title: '', at: '', venue: '', agenda: '' });
+  const [form, setForm] = useState(NO_MEETING);
+  const [editing, setEditing] = useState<string | null>(null);
   const [msg, setMsg] = useState<{ kind: 'error' | 'success'; text: string } | null>(null);
   const [busy, setBusy] = useState('');
   const [rsvp, setRsvp] = useState<Record<string, string>>({});
@@ -153,17 +161,41 @@ const Meetings: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, re
   const schedule = (e: React.FormEvent) => {
     e.preventDefault();
     if (!form.title.trim() || !form.at) return setMsg({ kind: 'error', text: 'A meeting needs a title and a date and time.' });
+    if (new Date(form.at).getTime() <= Date.now()) return setMsg({ kind: 'error', text: 'Choose a date and time in the future.' });
     run('create', async () => {
-      await api.post(`${base}/admin/meetings`, {
+      const meeting = {
         title: form.title.trim(),
         scheduledAt: new Date(form.at).toISOString(),
         venue: form.venue.trim() || null,
         agenda: form.agenda.trim() || null,
-      });
-      setForm({ title: '', at: '', venue: '', agenda: '' });
-      setMsg({ kind: 'success', text: 'Meeting scheduled.' });
+      };
+      if (editing) await api.put(`${base}/admin/meetings/${editing}`, meeting);
+      else await api.post(`${base}/admin/meetings`, meeting);
+      setForm(NO_MEETING);
+      setEditing(null);
+      setMsg({ kind: 'success', text: editing ? 'Meeting changed. Residents have been told.' : 'Meeting scheduled.' });
       await list.reload();
-    }, 'Could not schedule the meeting.');
+    }, editing ? 'Could not change the meeting.' : 'Could not schedule the meeting.');
+  };
+
+  const edit = (m: Meeting) => {
+    setMsg(null);
+    setEditing(m.id);
+    setForm({ title: m.title, at: localInput(m.scheduledAt), venue: m.venue ?? '', agenda: m.agenda ?? '' });
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  };
+
+  const cancel = (m: Meeting) => {
+    if (!window.confirm(`Cancel "${m.title}"? It is removed from the list and residents are told.`)) return;
+    run(`c${m.id}`, async () => {
+      await api.delete(`${base}/admin/meetings/${m.id}`);
+      if (editing === m.id) {
+        setEditing(null);
+        setForm(NO_MEETING);
+      }
+      setMsg({ kind: 'success', text: 'Meeting cancelled. Residents have been told.' });
+      await list.reload();
+    }, 'Could not cancel the meeting.');
   };
 
   const uploadMinutes = (m: Meeting, file: File | undefined) => {
@@ -190,14 +222,18 @@ const Meetings: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, re
     <div className="space-y-4">
       {msg && <Alert kind={msg.kind}>{msg.text}</Alert>}
       {manage && (
-        <FormCard onSubmit={schedule} title="Schedule a meeting">
+        <FormCard onSubmit={schedule} title={editing ? 'Change the meeting' : 'Schedule a meeting'}>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Title"><input className={inputCls} value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} /></Field>
             <Field label="Date and time"><input type="datetime-local" className={inputCls} value={form.at} onChange={(e) => setForm({ ...form, at: e.target.value })} /></Field>
             <Field label="Venue"><input className={inputCls} value={form.venue} onChange={(e) => setForm({ ...form, venue: e.target.value })} /></Field>
           </div>
           <Field label="Agenda"><textarea className={inputCls} rows={2} value={form.agenda} onChange={(e) => setForm({ ...form, agenda: e.target.value })} /></Field>
-          <Button type="submit" isLoading={busy === 'create'}>Schedule</Button>
+          {editing && <p className="text-xs text-[var(--color-text-muted)]">If you change the date or time, residents are asked to reply again.</p>}
+          <div className="flex gap-2">
+            <Button type="submit" isLoading={busy === 'create'}>{editing ? 'Save changes' : 'Schedule'}</Button>
+            {editing && <Button type="button" variant="ghost" onClick={() => { setEditing(null); setForm(NO_MEETING); }}>Keep as it was</Button>}
+          </div>
         </FormCard>
       )}
       {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !list.data?.length ? <Empty>No meetings yet.</Empty> : list.data.map((m) => {
@@ -225,8 +261,14 @@ const Meetings: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, re
                   <input type="file" accept="application/pdf" className="hidden" disabled={busy === m.id} onChange={(e) => { uploadMinutes(m, e.target.files?.[0]); e.target.value = ''; }} />
                 </label>
               )}
+              {manage && upcoming && (
+                <>
+                  <Button size="sm" variant="secondary" onClick={() => edit(m)}>Change</Button>
+                  <Button size="sm" variant="ghost" isLoading={busy === `c${m.id}`} onClick={() => cancel(m)}>Cancel meeting</Button>
+                </>
+              )}
               {resident && upcoming && (['ATTENDING', 'NOT_ATTENDING', 'MAYBE'] as const).map((r) => (
-                <Button key={r} size="sm" className="rounded-full" variant={rsvp[m.id] === r ? 'primary' : 'secondary'} isLoading={busy === `r${m.id}${r}`}
+                <Button key={r} size="sm" className="rounded-full" variant={(rsvp[m.id] ?? m.myRsvp) === r ? 'primary' : 'secondary'} isLoading={busy === `r${m.id}${r}`}
                   onClick={() => run(`r${m.id}${r}`, async () => { await api.post(`${base}/resident/meetings/${m.id}/rsvp`, { response: r }); setRsvp({ ...rsvp, [m.id]: r }); }, 'Could not save your reply.')}>
                   {r === 'ATTENDING' ? 'Attending' : r === 'NOT_ATTENDING' ? 'Not going' : 'Maybe'}
                 </Button>
@@ -306,6 +348,12 @@ const Polls: React.FC<{ manage: boolean; resident: boolean }> = ({ manage, resid
                 {p.hasVoted && <Pill tone="green">Your flat voted</Pill>}
                 <Pill tone={p.open ? 'blue' : 'grey'}>{p.open ? (p.expiresAt ? `Open until ${when(p.expiresAt)}` : 'Open') : 'Closed'}</Pill>
                 {manage && p.open && <Button size="sm" variant="ghost" isLoading={busy === `c${p.id}`} onClick={() => run(`c${p.id}`, async () => { await api.post(`${base}/admin/polls/${p.id}/close`); await list.reload(); }, 'Could not close the poll.')}>Close poll</Button>}
+                {manage && (
+                  <Button size="sm" variant="ghost" isLoading={busy === `d${p.id}`} onClick={() => {
+                    if (!window.confirm(`Remove "${p.title}"? Residents will no longer see it or its results.`)) return;
+                    run(`d${p.id}`, async () => { await api.delete(`${base}/admin/polls/${p.id}`); await list.reload(); }, 'Could not remove the poll.');
+                  }}>Remove</Button>
+                )}
               </div>
             </div>
             {p.description && <p className="text-[var(--color-neutral-700)]">{p.description}</p>}
@@ -393,6 +441,10 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
                 <div className="flex gap-2">
                   <Button size="sm" variant="ghost" isLoading={busy === `p${d.id}`} onClick={() => run(`p${d.id}`, async () => { await api.post(`${base}/admin/discussions/${d.id}/pin`); await list.reload(); })}>{pinned ? 'Unpin' : 'Pin'}</Button>
                   <Button size="sm" variant="ghost" isLoading={busy === `x${d.id}`} onClick={() => run(`x${d.id}`, async () => { await api.post(`${base}/admin/discussions/${d.id}/close`); await list.reload(); })}>{closed ? 'Reopen' : 'Close'}</Button>
+                  <Button size="sm" variant="ghost" isLoading={busy === `d${d.id}`} onClick={() => {
+                    if (!window.confirm(`Remove "${d.title}" and its replies? Nobody will see it any more.`)) return;
+                    run(`d${d.id}`, async () => { await api.delete(`${base}/admin/discussions/${d.id}`); if (open === d.id) setOpen(null); await list.reload(); });
+                  }}>Remove</Button>
                 </div>
               )}
             </div>

@@ -44,7 +44,7 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
               left join bills b on b.id = e.reference_id and b.society_id = e.society_id and e.account_type <> 'WRITE_OFF'
               left join expenses x on x.id = e.reference_id and x.society_id = e.society_id and e.account_type = 'EXPENSE'
              where e.society_id = :societyId
-               and e.account_type in ('MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'WRITE_OFF')
+               and e.account_type in ('MAINTENANCE_INCOME', 'LATE_FEE', 'SPECIAL_CHARGE', 'EXPENSE', 'WRITE_OFF', 'MANUAL')
                and coalesce(b.billing_month, x.expense_date, cast(e.created_at at time zone 'Asia/Kolkata' as date))
                    between :from and :to
              group by e.account_type

@@ -4,7 +4,7 @@ import { PayToSociety } from '../../components/PayToSociety';
 import { Alert } from '../../components/ui/Kit';
 import { committeeConfirmed, dues, rupees, type Bill, type Payment, type SocietyPaymentDetails } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
-import { billSubmission, isPayable, MAX_PENDING_PER_BILL, outstandingPaise } from '../../services/utrPayment';
+import { billSubmission, isPayable, MAX_PENDING_PER_BILL, outstandingPaise, shownStatus } from '../../services/utrPayment';
 import { StatusPill } from './MyDues';
 import { PageHeader, Surface } from '../../components/ui/Design';
 import { useMe } from '../../hooks/useMe';
@@ -81,7 +81,7 @@ export const BillDetail: React.FC = () => {
             <Surface i={1}>
               <div className="flex justify-between items-center mb-2">
                 <p className="eyebrow">Bill details</p>
-                <StatusPill status={bill.status} />
+                <StatusPill status={shownStatus(bill)} />
               </div>
               {me?.flatLabel && <Row label="Flat" value={me.flatLabel} />}
               {me?.aptCode && <Row label="Apartment code" value={<span className="mono">{me.aptCode}</span>} />}

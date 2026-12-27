@@ -42,6 +42,16 @@ class _DiscussionDetailState extends ConsumerState<DiscussionDetailScreen> {
     if (ok) ref.invalidate(discussionsProvider);
   }
 
+  Future<void> _remove(Discussion d) async {
+    final sure = await confirmAction(context,
+        title: 'Remove this discussion?', text: 'Nobody will see it or its replies any more.', confirm: 'Remove');
+    if (!sure || !mounted) return;
+    final ok = await runWithToast(context, () => ref.read(communityRepositoryProvider).removeDiscussion(d.id));
+    if (!ok || !mounted) return;
+    Navigator.of(context).pop();
+    ref.invalidate(discussionsProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     final role = roleOf(ref);
@@ -66,6 +76,11 @@ class _DiscussionDetailState extends ConsumerState<DiscussionDetailScreen> {
               tooltip: d.closed ? 'Reopen' : 'Close',
               icon: Icon(d.closed ? Icons.lock_open : Icons.lock_outline),
               onPressed: () => _toggle(() => repo.toggleClose(d.id)),
+            ),
+            IconButton(
+              tooltip: 'Remove',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: () => _remove(d),
             ),
           ],
         ],

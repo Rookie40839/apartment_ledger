@@ -11,5 +11,6 @@ import java.util.UUID;
 @Repository
 public interface MeetingRsvpRepository extends JpaRepository<MeetingRsvp, UUID> {
     List<MeetingRsvp> findByMeetingId(UUID meetingId);
+    List<MeetingRsvp> findByResidentIdAndMeetingIdIn(UUID residentId, java.util.Collection<UUID> meetingIds);
     Optional<MeetingRsvp> findByMeetingIdAndResidentId(UUID meetingId, UUID residentId);
 }

@@ -166,6 +166,41 @@ class CreditAndWriteOffIT extends PostgresRedisIT {
     }
 
     @Test
+    void creditPaysTheBillOnceItsWaitingPaymentIsRejected() throws Exception {
+        Tenant t = tenant();
+        Bill waiting = bill(t, 100_000, thisMonth.minusMonths(2));
+        Bill mistake = bill(t, 150_000, thisMonth.minusMonths(1));
+        payCash(t, mistake, 120_000);
+        submit(t, waiting, 100_000);
+        voidBill(t, mistake);
+        assertEquals(120_000, credit(t));
+
+        String id = asSystem(() -> jdbc.queryForObject("SELECT submission_id::text FROM payments WHERE bill_id = ?", String.class, waiting.getId()));
+        as(t, "ADMIN", post(ADMIN + "/payments/" + id + "/reject"), "{\"note\":\"not in the bank\"}").andExpect(status().isOk());
+
+        assertEquals("PAID", fixtures.reload(waiting).getStatus());
+        assertEquals(20_000, credit(t));
+        assertBooksBalance(t);
+    }
+
+    @Test
+    void creditPaysABillWhoseWriteOffIsReversed() throws Exception {
+        Tenant t = tenant();
+        Bill bill = bill(t, 100_000, thisMonth.minusMonths(2));
+        Bill mistake = bill(t, 150_000, thisMonth.minusMonths(1));
+        writeOff(t, "ADMIN", bill, 100_000, "x").andExpect(status().isOk());
+        payCash(t, mistake, 120_000);
+        voidBill(t, mistake);
+        assertEquals(120_000, credit(t));
+
+        as(t, "ADMIN", post(ADMIN + "/bills/" + bill.getId() + "/write-off/reverse"), "{\"reason\":\"owner paid\"}").andExpect(status().isOk());
+
+        assertEquals("PAID", fixtures.reload(bill).getStatus());
+        assertEquals(20_000, credit(t));
+        assertBooksBalance(t);
+    }
+
+    @Test
     void aWaiverAfterPayment_lowersWhatTheBillShowsAsPaid_andTheRestPaysAnotherBill() throws Exception {
         Tenant t = tenant();
         Bill late = bill(t, 100_000, thisMonth.minusMonths(3));

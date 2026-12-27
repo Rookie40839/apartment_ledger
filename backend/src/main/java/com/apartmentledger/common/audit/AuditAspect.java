@@ -12,6 +12,9 @@ import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Component;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 
 @Aspect
@@ -19,6 +22,9 @@ import java.util.UUID;
 @RequiredArgsConstructor
 @Slf4j
 public class AuditAspect {
+
+    /** Arguments that say who acts and where; the row has its own columns for them. */
+    private static final Set<String> WHO = Set.of("societyId", "adminId", "actorId", "reviewerId", "userId");
 
     private final AuditLogRepository auditLogRepository;
     private final ObjectMapper objectMapper;
@@ -55,15 +61,19 @@ public class AuditAspect {
 
             if (result != null) {
                 recordType = result.getClass().getSimpleName();
-                try {
-                    // Try to extract 'id' if the result has a getId() method returning UUID
-                    java.lang.reflect.Method getIdMethod = result.getClass().getMethod("getId");
-                    Object idValue = getIdMethod.invoke(result);
-                    if (idValue instanceof UUID) {
-                        recordId = (UUID) idValue;
+                recordId = idOf(result);
+            }
+
+            // Many actions return nothing: the arguments then say which record it was.
+            Map<String, Object> details = details(joinPoint);
+            if (result == null) {
+                for (Map.Entry<String, Object> d : details.entrySet()) {
+                    // The last id is the most specific: (flatId, residentId) is about the resident.
+                    if (d.getValue() instanceof UUID id) {
+                        recordId = id;
+                        String name = d.getKey().substring(0, d.getKey().length() - 2);
+                        recordType = Character.toUpperCase(name.charAt(0)) + name.substring(1);
                     }
-                } catch (Exception ignored) {
-                    // Result doesn't have a getId() method or it's not accessible/UUID
                 }
             }
 
@@ -76,6 +86,7 @@ public class AuditAspect {
                     .action(auditable.action())
                     .recordType(recordType)
                     .recordId(recordId)
+                    .newValue(details.isEmpty() ? null : objectMapper.writeValueAsString(details))
                     .isEnhanced(true)
                     .build();
 
@@ -85,5 +96,36 @@ public class AuditAspect {
         } catch (Exception e) {
             log.error("Failed to save audit log for method: {}", joinPoint.getSignature().getName(), e);
         }
+    }
+
+    /** The id of an entity (getId) or a record (id); null when it has none. */
+    private static UUID idOf(Object result) {
+        for (String accessor : new String[] {"getId", "id"}) {
+            try {
+                if (result.getClass().getMethod(accessor).invoke(result) instanceof UUID id) {
+                    return id;
+                }
+            } catch (ReflectiveOperationException ignored) {
+                // No such accessor
+            }
+        }
+        return null;
+    }
+
+    /** What the action was about: ids, the amount and the reason. Only these, so no request text or secret is copied. */
+    private static Map<String, Object> details(JoinPoint joinPoint) {
+        Map<String, Object> details = new LinkedHashMap<>();
+        String[] names = ((MethodSignature) joinPoint.getSignature()).getParameterNames();
+        Object[] args = joinPoint.getArgs();
+        for (int i = 0; names != null && i < names.length; i++) {
+            String name = names[i];
+            boolean record = args[i] instanceof UUID && name.endsWith("Id") && !WHO.contains(name);
+            boolean amount = args[i] instanceof Long && name.equals("amountPaise");
+            boolean reason = args[i] instanceof String && name.toLowerCase(java.util.Locale.ROOT).endsWith("reason");
+            if (record || amount || reason) {
+                details.put(name, args[i]);
+            }
+        }
+        return details;
     }
 }

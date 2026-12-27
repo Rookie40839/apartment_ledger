@@ -18,7 +18,7 @@ import type { components } from '../../api/types';
 import { rupees } from '../../services/dues';
 import { toPaise } from '../../services/money';
 import { canWriteAccounts, canWriteOff } from '../../services/permissions';
-import { isPayable, outstandingPaise, paiseToInput } from '../../services/utrPayment';
+import { isOverdue, isPayable, outstandingPaise, paiseToInput, shownStatus } from '../../services/utrPayment';
 
 type WriteOff = components['schemas']['BillWriteOffDto'];
 type Kind = 'void' | 'waive' | 'writeOff' | 'reverse';
@@ -68,12 +68,12 @@ export const ManageBills: React.FC = () => {
   const sum = (f: (b: any) => number) => live.reduce((t: number, b: any) => t + f(b), 0);
   const billed = sum((b) => b.totalPaise ?? 0);
   const paid = sum((b) => b.amountPaidPaise ?? 0);
-  const overdue = sum((b) => (b.status === 'OVERDUE' ? outstandingPaise(b) : 0));
-  const pending = sum((b) => (isPayable(b) && b.status !== 'OVERDUE' ? outstandingPaise(b) : 0));
+  const overdue = sum((b) => (isOverdue(b) ? outstandingPaise(b) : 0));
+  const pending = sum((b) => (isPayable(b) && !isOverdue(b) ? outstandingPaise(b) : 0));
   const months = [...new Set(bills.map((b) => String(b.billingMonth).slice(0, 7)))].sort().reverse();
   const q = query.trim().toLowerCase();
   const shown = bills.filter((b) =>
-    (filter === 'ALL' || b.status === filter) && (!month || String(b.billingMonth).startsWith(month)) && (!q || String(b.aptCode ?? '').toLowerCase().includes(q)));
+    (filter === 'ALL' || (filter === 'PARTIALLY_PAID' ? b.status : shownStatus(b)) === filter) && (!month || String(b.billingMonth).startsWith(month)) && (!q || String(b.aptCode ?? '').toLowerCase().includes(q)));
 
   return (
     <div className="space-y-5">
@@ -156,7 +156,7 @@ export const ManageBills: React.FC = () => {
                     <Td right className="tnum font-semibold">{wholeRupees(bill.totalPaise)}</Td>
                     <Td right className="tnum text-[var(--color-text-muted)]">{wholeRupees(bill.amountPaidPaise)}</Td>
                     <td className="py-3.5 pr-3">
-                      <StatusPill status={bill.status} />
+                      <StatusPill status={shownStatus(bill)} />
                       {(bill.writtenOffPaise ?? 0) > 0 && (
                         <div className="mt-1 text-xs text-[var(--color-text-muted)]">
                           <p>Written off {rupees(bill.writtenOffPaise)}</p>

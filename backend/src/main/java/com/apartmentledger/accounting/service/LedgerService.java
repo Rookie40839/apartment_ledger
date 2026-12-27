@@ -124,7 +124,9 @@ public class LedgerService {
         long totalIncome = 0L;
         long totalExpense = 0L;
         for (LedgerEntryRepository.AccountNet row : ledgerEntryRepository.sumIncomeAndExpenditure(societyId, from, to)) {
-            if (INCOME_ACCOUNTS.contains(row.getAccount())) {
+            // MANUAL is in the balance sheet's surplus, so it belongs here too: a net credit is income, a net debit a cost.
+            if (INCOME_ACCOUNTS.contains(row.getAccount())
+                    || ("MANUAL".equals(row.getAccount()) && row.getNetPaise() < 0)) {
                 income.put(row.getAccount(), -row.getNetPaise());
                 totalIncome -= row.getNetPaise();
             } else {

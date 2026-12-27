@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { PageHeader } from '../../components/ui/Design';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
+import { flatLabel } from '../../services/format';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 
@@ -20,6 +21,7 @@ interface Invite {
 interface Flat {
   id: string;
   flatNumber: string;
+  block?: string | null;
 }
 
 export const InviteManagement: React.FC = () => {
@@ -164,7 +166,7 @@ export const InviteManagement: React.FC = () => {
                 >
                   <option value="">-- Select Flat --</option>
                   {flats.map(f => (
-                    <option key={f.id} value={f.id}>{f.flatNumber}</option>
+                    <option key={f.id} value={f.id}>{flatLabel(f)}</option>
                   ))}
                 </select>
                 {flats.length === 0 && (

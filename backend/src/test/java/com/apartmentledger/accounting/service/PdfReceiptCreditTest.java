@@ -44,6 +44,28 @@ class PdfReceiptCreditTest {
     }
 
     @Test
+    void theReceiptSaysWhoseItIs_forWhichMonth_andInWhichCurrency() throws Exception {
+        Payment payment = part(null);
+        payment.setSocietyId(UUID.randomUUID());
+        payment.setAmountPaise(12_345_600L);
+        com.apartmentledger.accounting.entity.Bill bill = new com.apartmentledger.accounting.entity.Bill();
+        bill.setBillType("MAINTENANCE");
+        bill.setAptCode("GRN001");
+        bill.setBillingMonth(LocalDate.of(2026, 11, 1));
+        var societies = mock(com.apartmentledger.auth.repository.SocietyRepository.class);
+        when(societies.findById(payment.getSocietyId())).thenReturn(java.util.Optional.of(
+                com.apartmentledger.auth.entity.Society.builder().name("Green Heights").build()));
+        PdfReceiptService receipts = new PdfReceiptService();
+        ReflectionTestUtils.setField(receipts, "societyRepository", societies);
+
+        String text = text(receipts.generateReceipt(payment, bill));
+
+        assertTrue(text.contains("Green Heights"), text);
+        assertTrue(text.contains("November 2026"), text);
+        assertTrue(text.contains("Rs. 1,23,456.00"), text);
+    }
+
+    @Test
     void theReceiptNamesTheCreditOfItsTransfer() throws Exception {
         UUID submission = UUID.randomUUID();
         LedgerEntryRepository ledger = mock(LedgerEntryRepository.class);

@@ -92,6 +92,32 @@ class RecurringExpenseIT extends PostgresRedisIT {
     }
 
     @Test
+    void runsMissedWhileTheJobWasDownArePostedOnTheirOwnDays() {
+        Tenant t = fixtures.tenant();
+        at(LocalDate.of(2026, 9, 6));
+        UUID template = template(t, MONTHLY, LocalDate.of(2026, 7, 5), t.admin().getId());
+
+        assertEquals(0, run(t));
+
+        assertEquals(List.of("2026-07-05", "2026-08-05", "2026-09-05"),
+                expenses(template).stream().map(e -> e.get("expense_date").toString()).sorted().toList());
+        assertEquals("2026-10-05", reload(template).get("next_day").toString());
+    }
+
+    @Test
+    void withoutASuperAdmin_anotherActiveAdminIsTheAuthor() {
+        Tenant t = fixtures.tenant();
+        UUID template = template(t, MONTHLY, AppTime.today().minusDays(1), t.admin().getId());
+        asSystem(() -> jdbc.update("UPDATE admins SET status = 'INACTIVE' WHERE id = ?", t.admin().getId()));
+        UUID treasurer = asSystem(() -> jdbc.queryForObject("INSERT INTO admins (society_id, full_name, email, mobile, password_hash, role, status) "
+                + "VALUES (?, 'Ravi', ?, '9000000002', 'hash', 'ACCOUNTANT', 'ACTIVE') RETURNING id", UUID.class, t.id(), UUID.randomUUID() + "@it.test"));
+
+        assertEquals(0, run(t));
+
+        assertEquals(treasurer, expenses(template).get(0).get("created_by"));
+    }
+
+    @Test
     void whenItsAuthorHasLeft_theOldestActiveSuperAdminIsTheAuthor() {
         Tenant t = fixtures.tenant();
         UUID template = template(t, MONTHLY, AppTime.today().minusDays(1), t.admin().getId());

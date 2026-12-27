@@ -68,14 +68,14 @@ class _NoticesTabState extends ConsumerState<NoticesTab> {
 
   Future<void> _create(BuildContext context, WidgetRef ref) async {
     final v = await promptFields(context,
-        title: 'New notice', labels: const ['Title', 'Message'], maxLines: const [1, 5], confirm: 'Post');
+        title: 'New notice', labels: const ['Title', 'Message'], maxLines: const [1, 5], confirm: 'Post', checkbox: 'Urgent');
     if (v == null || !context.mounted) return;
     if (v[0].isEmpty || v[1].isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Title and message are required.')));
       return;
     }
     final ok = await runWithToast(
-        context, () => ref.read(communityRepositoryProvider).createNotice(title: v[0], body: v[1], urgent: false));
+        context, () => ref.read(communityRepositoryProvider).createNotice(title: v[0], body: v[1], urgent: v[2] == 'true'));
     if (ok) ref.invalidate(noticesProvider);
   }
 }

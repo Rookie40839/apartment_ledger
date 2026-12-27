@@ -3,7 +3,7 @@ package com.apartmentledger.auth.dto;
 import jakarta.validation.constraints.*;
 
 public record CreateFlatRequest(
-        @NotBlank String flatNumber,
-        String block,
+        @NotBlank @Size(max = 20) String flatNumber,
+        @Size(max = 10) String block,
         Integer floor
 ) {}
