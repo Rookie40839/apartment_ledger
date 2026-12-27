@@ -31,6 +31,7 @@ export const ResidentRegistration: React.FC = () => {
   const [moveInDate, setMoveInDate] = useState('');
   const [password, setPassword] = useState('');
   const [gps, setGps] = useState<{lat: number, lng: number, acc: number} | null>(null);
+  const [skipLocation, setSkipLocation] = useState(false);
   // FX4: the email is proved with an emailed code; the mobile by SMS when the server requires it.
   const [emailProof, setEmailProof] = useState<Verified | null>(null);
   const [mobileProof, setMobileProof] = useState<Verified | null>(null);
@@ -61,8 +62,8 @@ export const ResidentRegistration: React.FC = () => {
 
   const handleRegister = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!gps) {
-      setError('Please capture your location to verify residency.');
+    if (!gps && !skipLocation) {
+      setError('Capture your location, or choose to continue without it.');
       return;
     }
     setError('');
@@ -76,9 +77,10 @@ export const ResidentRegistration: React.FC = () => {
         ownershipType,
         moveInDate,
         password,
-        lat: gps.lat,
-        lng: gps.lng,
-        locationAccuracyM: Math.round(gps.acc),
+        // Without a location the server leaves the account waiting for the admin's approval.
+        lat: gps?.lat,
+        lng: gps?.lng,
+        locationAccuracyM: gps ? Math.round(gps.acc) : undefined,
         emailVerificationToken: emailProof?.token,
         mobileVerificationToken: smsRequired ? mobileProof?.token : undefined,
       });
@@ -165,18 +167,28 @@ export const ResidentRegistration: React.FC = () => {
                 <svg xmlns="http://www.w3.org/2000/svg" className="h-10 w-10 text-[var(--color-accent-600)] mb-2" viewBox="0 0 20 20" fill="currentColor">
                   <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zm3.707-9.293a1 1 0 00-1.414-1.414L9 10.586 7.707 9.293a1 1 0 00-1.414 1.414l2 2a1 1 0 001.414 0l4-4z" clipRule="evenodd" />
                 </svg>
-                <p className="text-[var(--color-accent-800)] font-medium text-center">Location verified successfully!</p>
+                <p className="text-[var(--color-accent-800)] font-medium text-center">Location captured. It is checked when you register.</p>
                 <p className="text-[var(--color-accent-600)] text-sm mt-1">Accuracy: {Math.round(gps.acc)}m</p>
                 <button type="button" onClick={() => setGps(null)} className="mt-4 text-sm font-medium text-[var(--color-neutral-500)] hover:text-[var(--color-neutral-700)] underline">Retake</button>
               </div>
+            ) : skipLocation ? (
+              <div className="p-4 bg-[#FBF3DC] border border-[#EADBA8] rounded-lg text-center text-[#8A6D1E]">
+                <p>Without your location, your society admin has to approve your account before you can sign in.</p>
+                <button type="button" onClick={() => setSkipLocation(false)} className="mt-3 text-sm font-medium underline">Use my location instead</button>
+              </div>
             ) : (
-              <GPSCapture onCapture={(lat, lng, acc) => setGps({lat, lng, acc})} />
+              <>
+                <GPSCapture onCapture={(lat, lng, acc) => setGps({lat, lng, acc})} />
+                <div className="mt-3 text-center">
+                  <button type="button" onClick={() => setSkipLocation(true)} className="text-sm font-medium text-[var(--color-neutral-600)] underline">Continue without location</button>
+                </div>
+              </>
             )}
           </div>
 
           <div className="pt-4 flex justify-between items-center">
             <button type="button" onClick={() => setStep(1)} className="text-sm font-medium text-[var(--color-neutral-600)] hover:text-[var(--color-neutral-900)]">Back</button>
-            <Button type="submit" isLoading={loading} disabled={!gps}>Complete Registration</Button>
+            <Button type="submit" isLoading={loading} disabled={!gps && !skipLocation}>Complete Registration</Button>
           </div>
         </form>
       )}
