@@ -221,7 +221,8 @@ public class SubmittedPaymentService {
         }
     }
 
-    private static void checkDate(LocalDate date, Bill bill) {
+    /** The same rule for a UTR a resident sends and a payment the committee records. */
+    static void checkDate(LocalDate date, Bill bill) {
         if (date == null) throw new BadRequestException("Payment date is required");
         if (date.isAfter(AppTime.today())) throw new BadRequestException("Payment date cannot be in the future");
         LocalDate earliest = bill.getBillingMonth().withDayOfMonth(1).minusDays(MAX_DAYS_BEFORE_PERIOD);

@@ -74,9 +74,32 @@ public class ExpenseService {
         }
     }
 
+    private void validate(ExpenseRequest request) {
+        if (request.getAmountPaise() == null || request.getAmountPaise() <= 0) {
+            throw new BadRequestException("The amount must be more than zero");
+        }
+        if (request.getExpenseDate() == null) {
+            throw new BadRequestException("The expense date is required");
+        }
+        if (request.getExpenseDate().isAfter(com.apartmentledger.common.AppTime.today())) {
+            throw new BadRequestException("The expense date cannot be in the future");
+        }
+        if (request.getDescription() == null || request.getDescription().isBlank()) {
+            throw new BadRequestException("Say what the expense was for");
+        }
+        if (request.getVendor() != null && request.getVendor().length() > 200) {
+            throw new BadRequestException("The vendor name can be at most 200 characters");
+        }
+        if (request.getCategoryId() == null || expenseCategoryRepository.findById(request.getCategoryId())
+                .filter(c -> request.getSocietyId().equals(c.getSocietyId())).isEmpty()) {
+            throw new BadRequestException("Choose one of your society's expense categories");
+        }
+    }
+
     @Auditable(module = "ACCOUNTING", action = "RECORD_EXPENSE")
     @Transactional
     public Expense recordExpense(ExpenseRequest request, UUID adminId) {
+        validate(request);
         Expense expense = new Expense();
         expense.setSocietyId(request.getSocietyId());
         expense.setCategoryId(request.getCategoryId());
