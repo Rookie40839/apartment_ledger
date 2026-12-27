@@ -43,7 +43,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
         try {
             if (token != null) {
                 try {
-                    Claims claims = jwtService.parseToken(token);
+                    Claims claims = jwtService.parseAccessToken(token);
                     ApartmentLedgerPrincipal principal = jwtService.extractPrincipal(claims);
 
                     // Build one ROLE_ authority per role in the array
@@ -64,7 +64,7 @@ public class JwtAuthFilter extends OncePerRequestFilter {
                         TenantContext.setTenantId(principal.societyId().toString());
                     }
 
-                } catch (JwtException ex) {
+                } catch (JwtException | IllegalArgumentException ex) {
                     log.debug("JWT validation failed: {}", ex.getMessage());
                     // Don't set auth — Spring Security will return 401
                 }

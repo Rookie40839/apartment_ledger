@@ -1,6 +1,7 @@
 package com.apartmentledger.config.security;
 
 import io.jsonwebtoken.Claims;
+import io.jsonwebtoken.JwtException;
 import io.jsonwebtoken.Jwts;
 import io.jsonwebtoken.security.Keys;
 import org.springframework.beans.factory.annotation.Value;
@@ -14,6 +15,10 @@ import java.util.UUID;
 
 @Service
 public class JwtService {
+
+    private static final String TYPE = "token_type";
+    private static final String ACCESS = "access";
+    private static final String REFRESH = "refresh";
 
     private final SecretKey signingKey;
     private final long accessExpiryMs;
@@ -34,7 +39,7 @@ public class JwtService {
      */
     public String generateAccessToken(UUID userId, UUID societyId, List<String> roles,
                                        String userType, UUID flatId) {
-        return buildToken(userId, societyId, roles, userType, flatId, accessExpiryMs);
+        return buildToken(userId, societyId, roles, userType, flatId, accessExpiryMs, ACCESS);
     }
 
     /**
@@ -42,7 +47,7 @@ public class JwtService {
      */
     public String generateRefreshToken(UUID userId, UUID societyId, List<String> roles,
                                         String userType, UUID flatId) {
-        return buildToken(userId, societyId, roles, userType, flatId, refreshExpiryMs);
+        return buildToken(userId, societyId, roles, userType, flatId, refreshExpiryMs, REFRESH);
     }
 
     /**
@@ -55,6 +60,19 @@ public class JwtService {
                 .build()
                 .parseSignedClaims(token)
                 .getPayload();
+    }
+
+    /**
+     * Parse a token sent as a login (Bearer) token. A refresh token is refused: it lives for days and only
+     * /auth/refresh checks whether it was revoked. Tokens from before the type claim are refused too; the
+     * apps then refresh and get a new one.
+     */
+    public Claims parseAccessToken(String token) {
+        Claims claims = parseToken(token);
+        if (!ACCESS.equals(claims.get(TYPE))) {
+            throw new JwtException("Not an access token");
+        }
+        return claims;
     }
 
     /**
@@ -93,7 +111,7 @@ public class JwtService {
     }
 
     private String buildToken(UUID userId, UUID societyId, List<String> roles,
-                              String userType, UUID flatId, long expiryMs) {
+                              String userType, UUID flatId, long expiryMs, String type) {
         Date now = new Date();
         var builder = Jwts.builder()
                 .id(UUID.randomUUID().toString())
@@ -101,6 +119,7 @@ public class JwtService {
                 .claim("society_id", societyId.toString())
                 .claim("roles", roles)
                 .claim("userType", userType)
+                .claim(TYPE, type)
                 .issuedAt(now)
                 .expiration(new Date(now.getTime() + expiryMs));
 
