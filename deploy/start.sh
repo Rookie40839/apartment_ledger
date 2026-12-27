@@ -107,11 +107,18 @@ PROFILE=()
 # only recreates a container whose settings changed. Mounting ".../current/web" therefore kept
 # Caddy on the first release's web app and site forever. Mounting the real release folder changes
 # the mount on every deploy, so Compose recreates Caddy and it serves the new files (and Caddyfile).
-# The project name stays "deploy" (the folder name it has always had), so volumes and
-# certificates carry over.
+# The project name is "name:" in docker-compose.yml. Never override it here: another name is a
+# second stack, with its own empty database, that cannot take ports 80 and 443 from the first.
 RELEASE_DIR="$(readlink -f "$BASE/current")"
-export BACKEND_IMAGE AL_ENV_DIR="$ENV_DIR" AL_RELEASE_DIR="$RELEASE_DIR" COMPOSE_PROJECT_NAME=deploy
+export BACKEND_IMAGE AL_ENV_DIR="$ENV_DIR" AL_RELEASE_DIR="$RELEASE_DIR"
 cd "$HERE"
+
+# The 20 Dec 2026 release did override it, with "deploy", and left that second stack running.
+# Remove its containers. Its volumes are kept (no -v). Does nothing once they are gone.
+if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=deploy)" ]; then
+  docker compose -p deploy -f docker-compose.yml --profile staging-db down
+fi
+
 docker compose -f docker-compose.yml "${PROFILE[@]}" pull --quiet
 docker compose -f docker-compose.yml "${PROFILE[@]}" up -d --remove-orphans
 docker image prune -f >/dev/null
