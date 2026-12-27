@@ -143,7 +143,7 @@ public class ExpenseService {
     // another society's expense just by guessing/enumerating expenseId.
     @Transactional
     public void softDeleteExpense(UUID societyId, UUID expenseId, UUID adminId, String reason) {
-        Expense expense = expenseRepository.findById(expenseId)
+        Expense expense = expenseRepository.findByIdForUpdate(expenseId)
                 .orElseThrow(() -> new ResourceNotFoundException("Expense not found"));
 
         if (!expense.getSocietyId().equals(societyId)) {
