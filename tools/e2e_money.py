@@ -1,8 +1,10 @@
+"""
+A run through the money flow against a local backend (dev profile, docker-compose database and Redis):
+bill, UTR submitted, committee confirms, expense, void, late fee, reports. Usage: python3 tools/e2e_money.py
+"""
 import base64
 import concurrent.futures
 import datetime
-import hashlib
-import hmac
 import json
 import subprocess
 import sys
@@ -11,7 +13,6 @@ import urllib.request
 import uuid
 
 BASE_URL = "http://localhost:8080"
-WEBHOOK_SECRET = "mock_webhook_secret"
 
 
 def api_call(path, method="GET", token=None, body=None, extra_headers=None):
@@ -60,10 +61,6 @@ def decode_jwt(token):
     return json.loads(base64.b64decode(part).decode("utf-8"))
 
 
-def sign_payload(payload_str):
-    return hmac.new(WEBHOOK_SECRET.encode("utf-8"), payload_str.encode("utf-8"), hashlib.sha256).hexdigest()
-
-
 def main():
     # 1. Admin & Resident login
     status, admin_login = api_call(
@@ -86,6 +83,12 @@ def main():
     res_flat_id = decode_jwt(res_token)["flat_id"]
     print(f"    Resident login OK: flatId={res_flat_id}")
 
+    # Without somewhere to pay, no bill can be generated
+    status, _ = api_call(
+        "/api/v1/admin/settings/payment-details", "PUT", token=admin_token, body={"upiVpa": "society@okaxis", "payeeName": "E2E Society"}
+    )
+    assert status == 200, f"Saving payment details failed: {status}"
+
     # Capture baseline balances
     flat_ar_before = int(psql_query(
         f"SELECT COALESCE(SUM(CASE WHEN entry_type='DEBIT' THEN amount_paise ELSE -amount_paise END), 0) "
@@ -96,14 +99,13 @@ def main():
     income_before = tb_before["accountBalancesPaise"].get("MAINTENANCE_INCOME", 0)
     bank_before = tb_before["accountBalancesPaise"].get("BANK", 0)
 
-    # 2. Generate bills for a fresh month (pick next unused month dynamically)
-    max_month_str = psql_query("SELECT COALESCE(MAX(billing_month)::text, '2027-04-01') FROM bills;")
-    y, m, _ = [int(x) for x in max_month_str.split("-")]
-    m += 1
-    if m > 12:
-        m = 1
-        y += 1
-    billing_month = f"{y:04d}-{m:02d}-01"
+    # 2. Generate bills for a fresh month. The server takes the two months before this one up to the next one.
+    this_month = datetime.date.today().replace(day=1)
+    used = set(psql_query("SELECT DISTINCT billing_month FROM bills;").splitlines())
+    months = [this_month.year * 12 + this_month.month - 1 + d for d in (0, 1, -1, -2)]
+    free = [f"{n // 12:04d}-{n % 12 + 1:02d}-01" for n in months if f"{n // 12:04d}-{n % 12 + 1:02d}-01" not in used]
+    assert free, "every month that can be billed already has bills: start again with an empty database"
+    billing_month = free[0]
 
     status, gen_resp = api_call(
         "/api/v1/admin/accounting/bills/generate",
@@ -113,6 +115,7 @@ def main():
             "societyId": society_id,
             "billingMonth": billing_month,
             "description": f"E2E Maintenance {billing_month}",
+            "confirmPastDue": True,
         },
     )
     assert status == 200, f"Generate bills failed: {status} {gen_resp}"
@@ -143,79 +146,41 @@ def main():
     bill_amount = target_bill["totalPaise"]
     print(f"[3] Resident GET bills OK: billId={bill_id} amountPaise={bill_amount} status={target_bill['status']}")
 
-    # 4. Create-order (idempotent + tampered amount=1 ignored)
-    status1, order1 = api_call(
-        "/api/v1/resident/accounting/payments/create-order",
-        "POST",
-        token=res_token,
-        body={"billId": bill_id, "amount": 1},
-    )
-    assert status1 == 200, f"Create order #1 failed: {status1} {order1}"
-    status2, order2 = api_call(
-        "/api/v1/resident/accounting/payments/create-order",
-        "POST",
-        token=res_token,
-        body={"billId": bill_id},
-    )
-    assert status2 == 200, f"Create order #2 failed: {status2} {order2}"
-    assert order1["orderId"] == order2["orderId"], "create-order was not idempotent!"
-    order_id = order1["orderId"]
-    assert order1["amount"] == bill_amount
-    print(f"[4] Create-order OK (idempotent): orderId={order_id} amount={order1['amount']}")
+    # 4. The resident pays and submits the UTR
+    today_str = datetime.datetime.now(datetime.timezone(datetime.timedelta(hours=5, minutes=30))).date().isoformat()
+    utr = uuid.uuid4().hex[:12].upper()
 
-    # 4b. Missing signature header -> 400 (not 500)
-    status_nosig, _ = api_call(
-        "/api/v1/webhooks/razorpay",
-        "POST",
-        body="{\"event\":\"payment.captured\"}",
-        extra_headers={"Content-Type": "application/json"},
-    )
-    assert status_nosig == 400, f"Expected 400 on missing signature, got {status_nosig}"
-    print(f"[4b] Missing X-Razorpay-Signature -> HTTP {status_nosig} (not 500)")
-
-    # 5. Send TWO CONCURRENT IDENTICAL REAL-SHAPE Razorpay webhooks (NO receipt field!)
-    rzp_payment_id = f"pay_e2e_{uuid.uuid4().hex[:12]}"
-    real_shape_payload = json.dumps(
-        {
-            "entity": "event",
-            "account_id": "acc_test123",
-            "event": "payment.captured",
-            "contains": ["payment"],
-            "payload": {
-                "payment": {
-                    "entity": {
-                        "id": rzp_payment_id,
-                        "entity": "payment",
-                        "amount": bill_amount,
-                        "currency": "INR",
-                        "status": "captured",
-                        "order_id": order_id,
-                        "notes": {"billId": bill_id, "societyId": society_id},
-                    }
-                }
-            },
-        },
-        separators=(",", ":"),
-    )
-    sig = sign_payload(real_shape_payload)
-
-    def send_webhook():
+    def submit(amount_paise):
         return api_call(
-            "/api/v1/webhooks/razorpay",
+            "/api/v1/resident/accounting/payments/submit",
             "POST",
-            body=real_shape_payload,
-            extra_headers={"Content-Type": "application/json", "X-Razorpay-Signature": sig},
+            token=res_token,
+            body={"billId": bill_id, "amountPaise": amount_paise, "paymentMethod": "UPI", "utr": utr, "paymentDate": today_str},
         )
 
-    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
-        f1 = pool.submit(send_webhook)
-        f2 = pool.submit(send_webhook)
-        r1 = f1.result()
-        r2 = f2.result()
-    assert r1[0] == 200 and r2[0] == 200, f"Concurrent webhooks failed: {r1}, {r2}"
-    print(f"[5] Concurrent identical real-shape webhooks (NO receipt) -> HTTP {r1[0]} & {r2[0]}, rzpPaymentId={rzp_payment_id}")
+    status, _ = submit(bill_amount + 1)
+    assert status == 400, f"Expected 400 on a submission above the bill, got {status}"
+    status, submission = submit(bill_amount)
+    assert status == 200 and submission["status"] == "SUBMITTED", f"Submit failed: {status} {submission}"
+    payment_id = submission["id"]
+    status, _ = submit(bill_amount)
+    assert status in (400, 409), f"The same UTR was accepted twice: {status}"
+    status, res_bills_waiting = api_call("/api/v1/resident/accounting/bills/flat", "GET", token=res_token)
+    assert next(b for b in res_bills_waiting if b["id"] == bill_id)["amountPaidPaise"] == 0, "a submission alone must not pay the bill"
+    print(f"[4] UTR {utr} submitted, waiting: paymentId={payment_id}; too much and a repeat are refused")
 
-    # Verify bill PAID, 1 payment row, 1 ledger pair, BANK delta, flat outstanding, collection report
+    # 5. Two concurrent confirms: exactly one applies the money
+    def confirm():
+        return api_call(f"/api/v1/admin/accounting/payments/{payment_id}/confirm", "POST", token=admin_token, body={})
+
+    status, _ = api_call(f"/api/v1/admin/accounting/payments/{payment_id}/confirm", "POST", token=res_token, body={})
+    assert status == 403, f"A resident could confirm their own payment: {status}"
+    with concurrent.futures.ThreadPoolExecutor(max_workers=2) as pool:
+        results = sorted(f.result()[0] for f in [pool.submit(confirm), pool.submit(confirm)])
+    assert results[0] == 200 and results[1] in (400, 409), f"Concurrent confirms: {results}"
+    print(f"[5] Concurrent confirms -> HTTP {results[0]} & {results[1]}")
+
+    # 6. Bill PAID, 1 ledger pair, BANK delta, flat outstanding, collection report
     status, res_bills_after = api_call("/api/v1/resident/accounting/bills/flat", "GET", token=res_token)
     assert status == 200
     paid_bill = next(b for b in res_bills_after if b["id"] == bill_id)
@@ -223,7 +188,7 @@ def main():
 
     status, all_payments = api_call("/api/v1/admin/accounting/payments", "GET", token=admin_token)
     assert status == 200
-    matching_payments = [p for p in all_payments if p.get("razorpayPaymentId") == rzp_payment_id]
+    matching_payments = [p for p in all_payments if p.get("referenceId") == utr]
     assert len(matching_payments) == 1, f"Expected 1 payment row, got {len(matching_payments)}"
     payment_id = matching_payments[0]["id"]
 
@@ -250,40 +215,9 @@ def main():
     assert flat_coll["totalCollectedPaise"] >= bill_amount
     print(f"[6] Verified: bill={bill_id} PAID, 1 payment={payment_id}, 1 ledger pair, BANK delta=+{bill_amount}")
 
-    # 6b. Unknown order_id -> 200 OK and 0 payment rows
-    unknown_pay_id = f"pay_unknown_{uuid.uuid4().hex[:10]}"
-    unknown_payload = json.dumps(
-        {
-            "event": "payment.captured",
-            "payload": {
-                "payment": {
-                    "entity": {
-                        "id": unknown_pay_id,
-                        "amount": 10000,
-                        "currency": "INR",
-                        "status": "captured",
-                        "order_id": "order_nonexistent_999",
-                    }
-                }
-            },
-        },
-        separators=(",", ":"),
-    )
-    status_unk, _ = api_call(
-        "/api/v1/webhooks/razorpay",
-        "POST",
-        body=unknown_payload,
-        extra_headers={"Content-Type": "application/json", "X-Razorpay-Signature": sign_payload(unknown_payload)},
-    )
-    assert status_unk == 200, f"Expected 200 on unknown order, got {status_unk}"
-    unk_count = int(psql_query(f"SELECT count(*) FROM payments WHERE razorpay_payment_id='{unknown_pay_id}';"))
-    assert unk_count == 0, f"Expected 0 payments for unknown order, got {unk_count}"
-    print(f"[6b] Unknown order_id -> HTTP {status_unk}, payments_created={unk_count}")
-
     # 7. Overpay rejected on offline payment (400)
     unpaid_bills = [b for b in gen_bills if b["id"] != bill_id]
     overpay_bill = unpaid_bills[0]
-    today_str = datetime.date.today().isoformat()
     status_over, _ = api_call(
         "/api/v1/admin/accounting/payments/offline",
         "POST",
@@ -350,9 +284,11 @@ def main():
 
     # 9b. Late fee applied & waived -> net effect zero
     late_bill_id = unpaid_bills[1]["id"]
-    psql_query(f"UPDATE bills SET due_date='2020-01-01' WHERE id='{late_bill_id}';")
+    psql_query(f"UPDATE bills SET due_date='2024-06-01', late_fee_from=NULL WHERE id='{late_bill_id}';")
     status, _ = api_call("/api/v1/admin/accounting/scheduler/late-fees", "POST", token=admin_token)
     assert status == 200
+    fee = int(psql_query(f"SELECT late_fee_paise FROM bills WHERE id='{late_bill_id}';"))
+    assert fee > 0, "no late fee was charged on a bill long past its due date"
     status, _ = api_call(f"/api/v1/admin/accounting/bills/{late_bill_id}/waive-late-fee?reason=E2E+waive", "POST", token=admin_token)
     assert status == 200
     late_net = int(psql_query(
