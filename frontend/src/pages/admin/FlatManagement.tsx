@@ -10,6 +10,9 @@ import { AptTag, PageHeader, SearchField, Segmented, StatTile, Surface } from '.
 import { Alert, Empty, Pill, Table, Td, Th } from '../../components/ui/Kit';
 import { CountUp, Entrance } from '../../components/ui/motion';
 
+/** People who have left stay on the flat's list, but no longer live there. */
+const livingIn = (f: { residents?: { status: string }[] }) => (f.residents ?? []).filter((r) => r.status === 'ACTIVE').length;
+
 const tileTone = (status: string) =>
   status === 'VACANT'
     ? 'bg-[var(--color-page)] text-[var(--color-text-muted)] border-dashed border-[var(--color-neutral-300)]'
@@ -171,7 +174,7 @@ export const FlatManagement: React.FC = () => {
                         className={`h-14 rounded-[10px] border text-center transition-transform hover:-translate-y-0.5 ${tileTone(f.residents?.length ? f.status : 'VACANT')} ${picked?.id === f.id ? 'ring-2 ring-[var(--color-ink)]' : ''}`}
                       >
                         <span className="block mono text-[12px] font-medium">{flatLabel(f)}</span>
-                        <span className="block text-[10.5px] opacity-80">{f.residents?.length ? `${f.residents.length} res.` : 'Vacant'}</span>
+                        <span className="block text-[10.5px] opacity-80">{livingIn(f) ? `${livingIn(f)} res.` : 'Vacant'}</span>
                       </button>
                     ))}
                   </div>
