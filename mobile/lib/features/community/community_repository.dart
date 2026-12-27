@@ -182,6 +182,12 @@ abstract class CommunityRepository {
   Future<void> rsvp(String meetingId, String response);
   Future<void> scheduleMeeting({required String title, required DateTime at, String? venue, String? agenda});
 
+  /// Changes a meeting that has not happened yet. A new time clears the residents' replies.
+  Future<void> updateMeeting(String meetingId, {required String title, required DateTime at, String? venue, String? agenda});
+
+  /// Cancels a meeting that has not happened yet; residents are told.
+  Future<void> cancelMeeting(String meetingId);
+
   /// FT3: uploads the minutes PDF and attaches it to the meeting (admins only).
   Future<void> uploadMinutes(String meetingId, Uint8List pdf);
 
@@ -191,6 +197,7 @@ abstract class CommunityRepository {
   Future<List<Poll>> polls();
   Future<void> createPoll({required String title, String? description, DateTime? expiresAt, required List<String> options});
   Future<void> closePoll(String pollId);
+  Future<void> removePoll(String pollId);
   Future<void> vote(String pollId, String optionId);
 
   Future<List<Discussion>> discussions();
@@ -199,6 +206,7 @@ abstract class CommunityRepository {
   Future<void> reply(String discussionId, String body);
   Future<void> togglePin(String discussionId);
   Future<void> toggleClose(String discussionId);
+  Future<void> removeDiscussion(String discussionId);
 }
 
 class DioCommunityRepository implements CommunityRepository {
@@ -241,12 +249,16 @@ class DioCommunityRepository implements CommunityRepository {
   Future<void> rsvp(String id, String response) => _post('/resident/meetings/$id/rsvp', {'response': response});
   @override
   Future<void> scheduleMeeting({required String title, required DateTime at, String? venue, String? agenda}) =>
-      _post('/admin/meetings', {
-        'title': title,
-        'scheduledAt': at.toUtc().toIso8601String(),
-        'venue': venue,
-        'agenda': agenda,
-      });
+      _post('/admin/meetings', _meetingBody(title, at, venue, agenda));
+
+  static Map<String, dynamic> _meetingBody(String title, DateTime at, String? venue, String? agenda) =>
+      {'title': title, 'scheduledAt': at.toUtc().toIso8601String(), 'venue': venue, 'agenda': agenda};
+
+  @override
+  Future<void> updateMeeting(String id, {required String title, required DateTime at, String? venue, String? agenda}) =>
+      _run(() => _dio.put<void>('$_base/admin/meetings/$id', data: _meetingBody(title, at, venue, agenda)));
+  @override
+  Future<void> cancelMeeting(String id) => _run(() => _dio.delete<void>('$_base/admin/meetings/$id'));
 
   @override
   Future<void> uploadMinutes(String meetingId, Uint8List pdf) => _run(() async {
@@ -280,6 +292,8 @@ class DioCommunityRepository implements CommunityRepository {
   @override
   Future<void> closePoll(String id) => _post('/admin/polls/$id/close');
   @override
+  Future<void> removePoll(String id) => _run(() => _dio.delete<void>('$_base/admin/polls/$id'));
+  @override
   Future<void> vote(String pollId, String optionId) => _post('/resident/polls/$pollId/vote', {'optionId': optionId});
 
   @override
@@ -295,6 +309,8 @@ class DioCommunityRepository implements CommunityRepository {
   Future<void> togglePin(String id) => _post('/admin/discussions/$id/pin');
   @override
   Future<void> toggleClose(String id) => _post('/admin/discussions/$id/close');
+  @override
+  Future<void> removeDiscussion(String id) => _run(() => _dio.delete<void>('$_base/admin/discussions/$id'));
 }
 
 final communityRepositoryProvider =

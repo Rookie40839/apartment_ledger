@@ -139,6 +139,14 @@ class _PollCardState extends ConsumerState<_PollCard> {
     if (ok) ref.invalidate(pollsProvider);
   }
 
+  Future<void> _remove() async {
+    final sure = await confirmAction(context,
+        title: 'Remove this poll?', text: 'Residents will no longer see it or its results.', confirm: 'Remove poll');
+    if (!sure || !mounted) return;
+    final ok = await runWithToast(context, () => ref.read(communityRepositoryProvider).removePoll(widget.poll.id));
+    if (ok) ref.invalidate(pollsProvider);
+  }
+
   @override
   Widget build(BuildContext context) {
     final poll = widget.poll;
@@ -186,9 +194,12 @@ class _PollCardState extends ConsumerState<_PollCard> {
           ] else ...[
             for (final o in poll.options) Padding(padding: const EdgeInsets.symmetric(vertical: 2), child: Text('• ${o.text}')),
           ],
-          if (widget.canClose && poll.open) ...[
+          if (widget.canClose) ...[
             const SizedBox(height: 8),
-            Align(alignment: Alignment.centerRight, child: TextButton(onPressed: _close, child: const Text('Close poll'))),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              TextButton(onPressed: _remove, child: const Text('Remove')),
+              if (poll.open) TextButton(onPressed: _close, child: const Text('Close poll')),
+            ]),
           ],
         ]),
       ),

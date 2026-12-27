@@ -260,7 +260,7 @@ public class CommunityService {
         meetingRepository.delete(meeting); // its replies go with it (ON DELETE CASCADE)
         notificationService.notifyActiveResidents(societyId, "MEETING_CANCELLED",
                 "Meeting cancelled: " + meeting.getTitle(),
-                "It was planned for " + when(meeting) + ".", "/community");
+                "It was planned for " + when(meeting) + ".", "/community/meetings");
     }
 
     @Transactional

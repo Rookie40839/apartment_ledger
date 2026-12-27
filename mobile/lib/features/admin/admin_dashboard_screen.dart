@@ -158,7 +158,7 @@ class _StatGrid extends StatelessWidget {
     return Column(children: [
       row(
         StatTile(
-          label: 'Outstanding',
+          label: 'Overdue',
           value: AmountText(d.totalOverdueAmount,
               fontSize: 24, color: AppColors.danger, fontWeight: FontWeight.w700, compact: true, currencyScale: 0.85),
           caption: d.flatsBehind == 1 ? '1 flat behind' : '${d.flatsBehind} flats behind',
@@ -280,7 +280,7 @@ class _PendingActions extends StatelessWidget {
           tone: PillTone.red,
           title: n(d.flaggedPayments, 'flagged payment', 'flagged payments'),
           subtitle: 'Held for review in Billing › Payments',
-          onTap: () => context.go('/admin/billing'),
+          onTap: () => context.go('/admin/billing?tab=payments'),
         ),
       if (d.pendingApprovalCount > 0)
         (

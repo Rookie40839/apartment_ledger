@@ -103,7 +103,23 @@ Future<bool> runWithToast(BuildContext context, Future<void> Function() action) 
   }
 }
 
-/// A dialog with text fields. Returns the entered values in order, or null if cancelled.
+/// Asks before something that cannot be undone. True only when the person confirms.
+Future<bool> confirmAction(BuildContext context, {required String title, required String text, required String confirm, String keep = 'Cancel'}) async =>
+    await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: Text(title),
+        content: Text(text),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx, false), child: Text(keep)),
+          FilledButton(onPressed: () => Navigator.pop(ctx, true), child: Text(confirm)),
+        ],
+      ),
+    ) ??
+    false;
+
+/// A dialog with text fields. Returns the entered values in order, or null if cancelled. With [checkbox], one more
+/// value at the end: 'true' when it is ticked, else empty.
 Future<List<String>?> promptFields(
   BuildContext context, {
   required String title,
@@ -111,26 +127,29 @@ Future<List<String>?> promptFields(
   List<int> maxLines = const [],
   List<String> initial = const [],
   String confirm = 'Save',
+  String? checkbox,
 }) =>
     showDialog<List<String>>(
       context: context,
-      builder: (_) => _FieldsDialog(title: title, labels: labels, maxLines: maxLines, initial: initial, confirm: confirm),
+      builder: (_) => _FieldsDialog(title: title, labels: labels, maxLines: maxLines, initial: initial, confirm: confirm, checkbox: checkbox),
     );
 
 /// Owns its controllers so they are disposed only when the dialog is gone, not while its
 /// closing animation is still drawing the fields.
 class _FieldsDialog extends StatefulWidget {
-  const _FieldsDialog({required this.title, required this.labels, required this.maxLines, required this.initial, required this.confirm});
+  const _FieldsDialog({required this.title, required this.labels, required this.maxLines, required this.initial, required this.confirm, this.checkbox});
   final String title;
   final List<String> labels;
   final List<int> maxLines;
   final List<String> initial;
   final String confirm;
+  final String? checkbox;
   @override
   State<_FieldsDialog> createState() => _FieldsDialogState();
 }
 
 class _FieldsDialogState extends State<_FieldsDialog> {
+  bool _ticked = false;
   late final _controllers = [
     for (var i = 0; i < widget.labels.length; i++)
       TextEditingController(text: i < widget.initial.length ? widget.initial[i] : ''),
@@ -160,12 +179,19 @@ class _FieldsDialogState extends State<_FieldsDialog> {
                 decoration: InputDecoration(labelText: widget.labels[i]),
               ),
             ),
+          if (widget.checkbox != null)
+            CheckboxListTile(
+              contentPadding: EdgeInsets.zero,
+              title: Text(widget.checkbox!),
+              value: _ticked,
+              onChanged: (v) => setState(() => _ticked = v ?? false),
+            ),
         ]),
       ),
       actions: [
         TextButton(onPressed: () => Navigator.pop(context), child: const Text('Cancel')),
         FilledButton(
-          onPressed: () => Navigator.pop(context, [for (final c in _controllers) c.text.trim()]),
+          onPressed: () => Navigator.pop(context, [for (final c in _controllers) c.text.trim(), if (widget.checkbox != null) _ticked ? 'true' : '']),
           child: Text(widget.confirm),
         ),
       ],
