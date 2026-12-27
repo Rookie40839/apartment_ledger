@@ -141,8 +141,9 @@ class ReportsExportIT extends PostgresRedisIT {
             return billRepository.save(b);
         });
         // A special charge of Rs. 12,34,567.00 on A-101, part paid (Rs. 34,567.00): ledger income, receivable and bank.
+        // Due today: the P&L counts it in the month it is due, which must not be next month at a month end.
         JsonNode charge = json(call(post(BASE + "/bills/special"), staff(t, "ADMIN"), "{\"flatId\":\"" + t.flat().getId()
-                + "\",\"title\":\"Facade repair\",\"amountPaise\":123456700,\"dueDate\":\"" + AppTime.today().plusDays(5) + "\"}", 200));
+                + "\",\"title\":\"Facade repair\",\"amountPaise\":123456700,\"dueDate\":\"" + AppTime.today() + "\"}", 200));
         call(post(BASE + "/payments/offline"), staff(t, "ACCOUNTANT"), "{\"billId\":\"" + charge.get("id").asText()
                 + "\",\"amountPaise\":3456700,\"paymentMethod\":\"CASH\",\"paymentDate\":\"" + AppTime.today() + "\"}", 200);
 
