@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.config.rls.SystemScope;
 
 import com.apartmentledger.auth.dto.*;
@@ -39,6 +40,7 @@ public class InviteService {
      * Create an invite token for a target user.
      * For RESIDENT invites, flatId is required and an APT code is pre-assigned.
      */
+    @Auditable(module = "PEOPLE", action = "CREATE_INVITE")
     @Transactional
     public InviteResponse createInvite(UUID societyId, CreateInviteRequest request) {
         // Validate target role
@@ -144,6 +146,7 @@ public class InviteService {
     /**
      * Revoke an unused invite.
      */
+    @Auditable(module = "PEOPLE", action = "REVOKE_INVITE")
     @Transactional
     public void revokeInvite(UUID societyId, UUID inviteId) {
         InviteToken invite = inviteTokenRepository.findById(inviteId)

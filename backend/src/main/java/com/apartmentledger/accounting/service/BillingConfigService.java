@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.entity.BillingConfig;
 import com.apartmentledger.accounting.repository.BillingConfigRepository;
 import com.apartmentledger.common.AppTime;
@@ -22,6 +23,7 @@ public class BillingConfigService {
 
     private final BillingConfigRepository billingConfigRepository;
 
+    @Auditable(module = "SETTINGS", action = "UPDATE_BILLING_SETTINGS")
     @Transactional
     public BillingConfig save(UUID societyId, BillingConfig request) {
         validate(request);

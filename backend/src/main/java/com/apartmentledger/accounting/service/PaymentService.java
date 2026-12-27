@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.RecordPaymentRequest;
 import com.apartmentledger.accounting.entity.Bill;
@@ -50,6 +51,7 @@ public class PaymentService {
     /** What can be a duplicate of a new payment. A rejected (FAILED) one cannot: re-entering it is the fix. */
     private static final List<String> DUPLICATE_STATUSES = List.of("CONFIRMED", "FLAGGED", "SUBMITTED");
 
+    @Auditable(module = "ACCOUNTING", action = "RECORD_OFFLINE_PAYMENT")
     @Transactional
     public Payment recordOfflinePayment(RecordPaymentRequest request, UUID adminId) {
         // Row lock: a concurrent payment on the same bill waits here, then sees the updated amount paid.

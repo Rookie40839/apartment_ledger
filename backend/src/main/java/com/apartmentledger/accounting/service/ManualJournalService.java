@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.ManualJournalRequest;
 import com.apartmentledger.accounting.entity.JournalEntry;
 import com.apartmentledger.accounting.repository.JournalEntryRepository;
@@ -29,6 +30,7 @@ public class ManualJournalService {
     }
 
     /** request.societyId must already be the caller's society (the controller sets it from the JWT). */
+    @Auditable(module = "ACCOUNTING", action = "RECORD_JOURNAL")
     @Transactional
     public JournalEntry recordManualJournal(ManualJournalRequest request, UUID adminId) {
         String debit = request.getDebitAccountType();

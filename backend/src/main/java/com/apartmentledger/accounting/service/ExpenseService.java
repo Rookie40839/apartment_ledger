@@ -1,5 +1,6 @@
 package com.apartmentledger.accounting.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.accounting.dto.ExpenseRequest;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
@@ -73,6 +74,7 @@ public class ExpenseService {
         }
     }
 
+    @Auditable(module = "ACCOUNTING", action = "RECORD_EXPENSE")
     @Transactional
     public Expense recordExpense(ExpenseRequest request, UUID adminId) {
         Expense expense = new Expense();
@@ -141,6 +143,7 @@ public class ExpenseService {
     // client-supplied expenseId alone. Previously this method had no ownership check
     // at all — any admin could soft-delete (and inject a reversal ledger entry into)
     // another society's expense just by guessing/enumerating expenseId.
+    @Auditable(module = "ACCOUNTING", action = "DELETE_EXPENSE")
     @Transactional
     public void softDeleteExpense(UUID societyId, UUID expenseId, UUID adminId, String reason) {
         Expense expense = expenseRepository.findByIdForUpdate(expenseId)

@@ -1,5 +1,6 @@
 package com.apartmentledger.auth.service;
 
+import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.auth.dto.*;
 import com.apartmentledger.auth.entity.Flat;
 import com.apartmentledger.auth.repository.FlatRepository;
@@ -32,6 +33,7 @@ public class FlatService {
     /**
      * Create a new flat in the society.
      */
+    @Auditable(module = "PEOPLE", action = "CREATE_FLAT")
     @Transactional
     public FlatResponse createFlat(UUID societyId, CreateFlatRequest request) {
         // Check for duplicate flat number within the society
@@ -87,6 +89,7 @@ public class FlatService {
     /**
      * Update an existing flat.
      */
+    @Auditable(module = "PEOPLE", action = "UPDATE_FLAT")
     @Transactional
     public FlatResponse updateFlat(UUID societyId, UUID flatId, UpdateFlatRequest request) {
         Flat flat = flatRepository.findById(flatId)
@@ -109,6 +112,7 @@ public class FlatService {
     /**
      * Deactivate a resident in a flat (e.g. on move-out).
      */
+    @Auditable(module = "PEOPLE", action = "DEACTIVATE_RESIDENT")
     @Transactional
     public void deactivateResident(UUID societyId, UUID flatId, UUID residentId) {
         com.apartmentledger.auth.entity.Resident resident = residentRepository.findById(residentId)
