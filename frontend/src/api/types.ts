@@ -20,6 +20,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/admin/meetings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put: operations["updateMeeting"];
+        post?: never;
+        delete: operations["cancelMeeting"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/settings/payment-details": {
         parameters: {
             query?: never;
@@ -27,7 +43,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getPaymentDetails_1"];
+        get: operations["getPaymentDetails"];
         put: operations["savePaymentDetails"];
         post?: never;
         delete?: never;
@@ -94,7 +110,7 @@ export interface paths {
         get: operations["get"];
         put: operations["set"];
         post?: never;
-        delete: operations["remove_1"];
+        delete: operations["remove"];
         options?: never;
         head?: never;
         patch?: never;
@@ -315,7 +331,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getDocuments_1"];
+        get: operations["getDocuments"];
         put?: never;
         post: operations["saveDocument"];
         delete?: never;
@@ -1275,7 +1291,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getDocuments"];
+        get: operations["getDocuments_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1355,7 +1371,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["getPaymentDetails"];
+        get: operations["getPaymentDetails_1"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2446,7 +2462,7 @@ export interface paths {
         get?: never;
         put?: never;
         post?: never;
-        delete: operations["remove"];
+        delete: operations["remove_1"];
         options?: never;
         head?: never;
         patch?: never;
@@ -2532,6 +2548,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/expenses/recurring/{templateId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["stopRecurringExpense"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -2575,6 +2607,32 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+        };
+        MeetingRequest: {
+            /** Format: uuid */
+            societyId?: string;
+            title: string;
+            /** Format: date-time */
+            scheduledAt: string;
+            venue?: string;
+            agenda?: string;
+        };
+        Meeting: {
+            /** Format: uuid */
+            id?: string;
+            /** Format: uuid */
+            societyId?: string;
+            title?: string;
+            /** Format: date-time */
+            scheduledAt?: string;
+            venue?: string;
+            agenda?: string;
+            myRsvp?: string;
+            /** Format: uuid */
+            scheduledBy?: string;
+            /** Format: date-time */
+            createdAt?: string;
+            hasMinutes?: boolean;
         };
         PaymentDetailsRequest: {
             upiVpa?: string;
@@ -2683,6 +2741,7 @@ export interface components {
             /** Format: int32 */
             flatCountApprox?: number;
             adminName: string;
+            /** Format: email */
             adminEmail: string;
             adminMobile: string;
             adminPassword: string;
@@ -2701,6 +2760,7 @@ export interface components {
         ResidentRegisterRequest: {
             token: string;
             fullName: string;
+            /** Format: email */
             email?: string;
             mobile: string;
             password: string;
@@ -2836,6 +2896,20 @@ export interface components {
             /** Format: int64 */
             sizeBytes?: number;
         };
+        DocumentRequest: {
+            /** Format: uuid */
+            societyId?: string;
+            /** Format: uuid */
+            categoryId: string;
+            title: string;
+            description?: string;
+            s3Key?: string;
+            fileName: string;
+            mimeType: string;
+            /** Format: int32 */
+            sizeBytes: number;
+            visibility?: string;
+        };
         SocietyDocument: {
             /** Format: uuid */
             id?: string;
@@ -2855,8 +2929,8 @@ export interface components {
             /** Format: date-time */
             uploadedAt?: string;
             visibility?: string;
-            archived?: boolean;
             pinned?: boolean;
+            archived?: boolean;
         };
         InviteEmailCodeRequest: {
             otp: string;
@@ -2868,6 +2942,12 @@ export interface components {
         DeviceRequest: {
             token?: string;
             platform?: string;
+        };
+        DiscussionRequest: {
+            /** Format: uuid */
+            societyId?: string;
+            title: string;
+            body: string;
         };
         Discussion: {
             /** Format: uuid */
@@ -2883,9 +2963,12 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            pinned?: boolean;
             closed?: boolean;
             removed?: boolean;
-            pinned?: boolean;
+        };
+        ReplyRequest: {
+            body: string;
         };
         DiscussionReply: {
             /** Format: uuid */
@@ -2928,6 +3011,16 @@ export interface components {
             totalVotes?: number;
             options?: components["schemas"]["Option"][];
         };
+        NoticeRequest: {
+            /** Format: uuid */
+            societyId?: string;
+            title: string;
+            body: string;
+            attachmentS3Key?: string;
+            /** Format: date */
+            expiryDate?: string;
+            urgent?: boolean;
+        };
         Notice: {
             /** Format: uuid */
             id?: string;
@@ -2942,24 +3035,8 @@ export interface components {
             postedBy?: string;
             /** Format: date-time */
             createdAt?: string;
-            archived?: boolean;
             urgent?: boolean;
-        };
-        Meeting: {
-            /** Format: uuid */
-            id?: string;
-            /** Format: uuid */
-            societyId?: string;
-            title?: string;
-            /** Format: date-time */
-            scheduledAt?: string;
-            venue?: string;
-            agenda?: string;
-            /** Format: uuid */
-            scheduledBy?: string;
-            /** Format: date-time */
-            createdAt?: string;
-            hasMinutes?: boolean;
+            archived?: boolean;
         };
         MinutesRequest: {
             s3Key?: string;
@@ -2981,6 +3058,7 @@ export interface components {
             societyId?: string;
         };
         ResetPasswordRequest: {
+            /** Format: email */
             email: string;
             otp: string;
             newPassword: string;
@@ -2999,6 +3077,7 @@ export interface components {
             otp: string;
         };
         LoginRequest: {
+            /** Format: email */
             email: string;
             password: string;
         };
@@ -3036,6 +3115,7 @@ export interface components {
         AdminRegisterRequest: {
             token: string;
             fullName: string;
+            /** Format: email */
             email?: string;
             mobile: string;
             password: string;
@@ -3056,6 +3136,7 @@ export interface components {
             status?: string;
         };
         CreateInviteRequest: {
+            /** Format: email */
             email: string;
             targetRole: string;
             /** Format: uuid */
@@ -3223,7 +3304,7 @@ export interface components {
         };
         RecurringExpenseTemplateRequest: {
             /** Format: uuid */
-            societyId: string;
+            societyId?: string;
             /** Format: uuid */
             categoryId: string;
             title: string;
@@ -3900,7 +3981,53 @@ export interface operations {
             };
         };
     };
-    getPaymentDetails_1: {
+    updateMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["MeetingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Meeting"];
+                };
+            };
+        };
+    };
+    cancelMeeting: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    getPaymentDetails: {
         parameters: {
             query?: never;
             header?: never;
@@ -4085,7 +4212,7 @@ export interface operations {
             };
         };
     };
-    remove_1: {
+    remove: {
         parameters: {
             query?: {
                 from?: string;
@@ -4463,7 +4590,7 @@ export interface operations {
             };
         };
     };
-    getDocuments_1: {
+    getDocuments: {
         parameters: {
             query?: never;
             header?: never;
@@ -4492,7 +4619,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["SocietyDocument"];
+                "application/json": components["schemas"]["DocumentRequest"];
             };
         };
         responses: {
@@ -4715,7 +4842,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -4750,7 +4877,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Discussion"];
+                "application/json": components["schemas"]["DiscussionRequest"];
             };
         };
         responses: {
@@ -4798,7 +4925,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["DiscussionReply"];
+                "application/json": components["schemas"]["ReplyRequest"];
             };
         };
         responses: {
@@ -4866,7 +4993,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Notice"];
+                "application/json": components["schemas"]["NoticeRequest"];
             };
         };
         responses: {
@@ -4890,7 +5017,7 @@ export interface operations {
         };
         requestBody: {
             content: {
-                "application/json": components["schemas"]["Meeting"];
+                "application/json": components["schemas"]["MeetingRequest"];
             };
         };
         responses: {
@@ -5682,7 +5809,13 @@ export interface operations {
             };
             cookie?: never;
         };
-        requestBody?: never;
+        requestBody?: {
+            content: {
+                "application/json": {
+                    [key: string]: string;
+                };
+            };
+        };
         responses: {
             /** @description OK */
             200: {
@@ -6083,7 +6216,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     }[];
                 };
             };
@@ -6135,7 +6268,7 @@ export interface operations {
             };
         };
     };
-    getDocuments: {
+    getDocuments_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -6237,12 +6370,11 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
     };
-    getPaymentDetails: {
+    getPaymentDetails_1: {
         parameters: {
             query?: {
                 billId?: string;
@@ -6300,7 +6432,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -6406,7 +6537,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -6690,7 +6821,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -6714,7 +6845,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -6778,7 +6909,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     };
                 };
             };
@@ -6892,7 +7023,7 @@ export interface operations {
                 };
                 content: {
                     "application/json": {
-                        [key: string]: Record<string, never>;
+                        [key: string]: unknown;
                     }[];
                 };
             };
@@ -7102,7 +7233,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -7125,7 +7255,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
@@ -7175,7 +7304,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -7199,7 +7327,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
@@ -7248,7 +7375,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -7271,7 +7397,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
@@ -7320,7 +7445,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -7343,7 +7467,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
@@ -7385,7 +7508,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -7405,7 +7527,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
@@ -7451,7 +7572,6 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
                 };
             };
         };
@@ -7601,7 +7721,6 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": string;
                     "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet": string;
                 };
             };
@@ -7759,7 +7878,7 @@ export interface operations {
             };
         };
     };
-    remove: {
+    remove_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -7868,6 +7987,26 @@ export interface operations {
             header?: never;
             path: {
                 expenseId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    stopRecurringExpense: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                templateId: string;
             };
             cookie?: never;
         };
