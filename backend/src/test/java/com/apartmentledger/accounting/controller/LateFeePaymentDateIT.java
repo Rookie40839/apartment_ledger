@@ -131,6 +131,31 @@ class LateFeePaymentDateIT extends PostgresRedisIT {
         assertEquals(5_000L, after.outstandingPaise());
     }
 
+    /** Held back while the UTR waited, and owed because the resident paid that night or later. */
+    @Test
+    void thePreviewShowsAHeldBackFeeThatConfirmAdds() throws Exception {
+        Tenant t = fixtures.tenant();
+        asSystem(() -> jdbc.update("INSERT INTO billing_config (society_id, late_fee_type, late_fee_value_paise) VALUES (?, 'FLAT', 5000)"
+                + " ON CONFLICT (society_id) DO UPDATE SET late_fee_type = 'FLAT', late_fee_value_paise = 5000", t.id()));
+        Bill bill = fixtures.bill(t, 300_000L, today.withDayOfMonth(1).minusMonths(2));
+        String id = submit(t, bill, 300_000L, today);
+        call(get(PAYMENTS + "/" + id + "/confirm-preview"), t, "ADMIN", null).andExpect(jsonPath("$.lateFeeAddedPaise").value(0));
+        asTenant(t.id(), () -> scheduler.processLateFeesForSociety(t.id()));
+
+        call(get(PAYMENTS + "/" + id + "/confirm-preview"), t, "ADMIN", null).andExpect(status().isOk())
+                .andExpect(jsonPath("$.lateFeeAddedPaise").value(5_000))
+                .andExpect(jsonPath("$.parts[0].lateFeeAddedPaise").value(5_000));
+        assertEquals(0L, fixtures.reload(bill).getLateFeePaise(), "a preview changes nothing");
+        call(post(PAYMENTS + "/" + id + "/confirm"), t, "ADMIN", "{\"expectedLateFeeRemovedPaise\":0,\"expectedLateFeeAddedPaise\":0}")
+                .andExpect(status().isConflict()).andExpect(jsonPath("$.message", containsString(CHANGED)));
+
+        call(post(PAYMENTS + "/" + id + "/confirm"), t, "ADMIN", "{\"expectedLateFeeRemovedPaise\":0,\"expectedLateFeeAddedPaise\":5000}")
+                .andExpect(status().isOk());
+        Bill after = fixtures.reload(bill);
+        assertEquals("PARTIALLY_PAID", after.getStatus());
+        assertEquals(5_000L, after.outstandingPaise());
+    }
+
     @Test
     void anOfflinePaymentDatedBeforeTheFeeRemovesItToo() throws Exception {
         Tenant t = fixtures.tenant();

@@ -12,8 +12,8 @@ test('only a payment that removes late fees needs a second look', () => {
 });
 
 test('the confirm sends back the number the screen showed', () => {
-  assert.deepEqual(confirmBody(removes), { expectedLateFeeRemovedPaise: 5000, expectedCreditPaise: 0 });
-  assert.deepEqual(confirmBody({}), { expectedLateFeeRemovedPaise: 0, expectedCreditPaise: 0 });
+  assert.deepEqual(confirmBody(removes), { expectedLateFeeRemovedPaise: 5000, expectedCreditPaise: 0, expectedLateFeeAddedPaise: 0 });
+  assert.deepEqual(confirmBody({}), { expectedLateFeeRemovedPaise: 0, expectedCreditPaise: 0, expectedLateFeeAddedPaise: 0 });
 });
 
 test('says what goes, for confirm and for record', () => {
@@ -37,7 +37,7 @@ const withCredit = (over: Partial<ConfirmPreview> = {}): ConfirmPreview => ({
 test('credit alone needs review, and the body carries the amount the screen showed', () => {
   assert.equal(needsReview(withCredit()), true);
   assert.equal(needsReview(withCredit({ creditPaise: 0 })), false);
-  assert.deepEqual(confirmBody(withCredit()), { expectedLateFeeRemovedPaise: 0, expectedCreditPaise: 50000 });
+  assert.deepEqual(confirmBody(withCredit()), { expectedLateFeeRemovedPaise: 0, expectedCreditPaise: 50000, expectedLateFeeAddedPaise: 0 });
 });
 
 test('the review names the credit, the flat and the bill it pays first', () => {
@@ -45,4 +45,11 @@ test('the review names the credit, the flat and the bill it pays first', () => {
   assert.equal(lines[0], '₹500.00 will be kept as credit for ZAA001.');
   assert.equal(lines[1], 'It will pay November 2026 first.');
   assert.deepEqual(reviewLines(withCredit({ creditPaysMonths: [] }), 'Confirming', 'ZAA001').length, 1);
+});
+
+test('a held-back late fee that confirming adds is shown first and sent back', () => {
+  const adds: ConfirmPreview = { paymentDate: '2026-12-10', lateFeeRemovedPaise: 0, lateFeeAddedPaise: 5000 };
+  assert.equal(needsReview(adds), true);
+  assert.match(reviewLines(adds, 'Confirming')[0], /^Confirming adds ₹50(\.00)? of late fee/);
+  assert.equal(confirmBody(adds).expectedLateFeeAddedPaise, 5000);
 });

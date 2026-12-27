@@ -72,19 +72,25 @@ public class LateFeeService {
         log.info("Late fee held back for bill {}: a payment is waiting for confirmation", bill.getId());
     }
 
+    /**
+     * The held-back fee {@link #settleSkipped} would add for a payment made on {@code paymentDate} that pays
+     * everything the bill still owes; 0 when it adds none. Changes nothing.
+     */
+    public long skippedFeeDue(Bill bill, LocalDate paymentDate) {
+        LocalDate skippedOn = bill.getLateFeeSkippedOn();
+        if (skippedOn == null || paymentDate.isBefore(skippedOn)) {
+            return 0;
+        }
+        long fee = feeFor(bill, billingConfigRepository.findBySocietyId(bill.getSocietyId()).orElse(null));
+        return fee > 0 && eligible(bill) ? fee : 0;
+    }
+
     /** Before a confirmed payment is applied that pays everything the bill still owes. Caller holds the bill lock. */
     @Transactional(propagation = Propagation.MANDATORY)
     public void settleSkipped(Bill bill, LocalDate paymentDate) {
-        LocalDate skippedOn = bill.getLateFeeSkippedOn();
-        if (skippedOn == null) {
-            return;
-        }
+        long fee = skippedFeeDue(bill, paymentDate);
         bill.setLateFeeSkippedOn(null);
-        if (paymentDate.isBefore(skippedOn)) {
-            return;
-        }
-        long fee = feeFor(bill, billingConfigRepository.findBySocietyId(bill.getSocietyId()).orElse(null));
-        if (fee > 0 && eligible(bill)) {
+        if (fee > 0) {
             charge(bill, fee);
         }
     }

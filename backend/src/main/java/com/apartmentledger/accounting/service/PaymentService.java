@@ -132,7 +132,7 @@ public class PaymentService {
 
     ConfirmPreviewDto.PreviewPart previewPart(Bill bill, long amountPaise, LocalDate paymentDate) {
         return new ConfirmPreviewDto.PreviewPart(bill.getId(), bill.getBillingMonth(), amountPaise, bill.outstandingPaise(),
-                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate), amountPaise, 0L);
+                lateFeeService.feesRemovedBy(bill, amountPaise, paymentDate), amountPaise, 0L, 0L);
     }
 
     /** What {@link #recordOfflinePayment} would do to the bill's late fees. Nothing is changed. */

@@ -233,7 +233,8 @@ public class AdminAccountingController {
         java.util.Optional<UUID> submission = submittedPaymentService.submissionId(principal.societyId(), id);
         if (submission.isPresent()) {
             submittedPaymentService.confirm(principal.societyId(), submission.get(), principal.userId(), expected,
-                    body == null ? null : body.expectedCreditPaise());
+                    body == null ? null : body.expectedCreditPaise(),
+                    body == null ? null : body.expectedLateFeeAddedPaise());
         } else {
             paymentService.confirmFlagged(principal.societyId(), id, principal.userId(), expected);
         }

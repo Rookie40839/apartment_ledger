@@ -3094,6 +3094,8 @@ export interface components {
             expectedLateFeeRemovedPaise?: number;
             /** Format: int64 */
             expectedCreditPaise?: number;
+            /** Format: int64 */
+            expectedLateFeeAddedPaise?: number;
         };
         RecordPaymentRequest: {
             /** Format: uuid */
@@ -3788,6 +3790,8 @@ export interface components {
             /** Format: int64 */
             creditPaise?: number;
             creditPaysMonths?: string[];
+            /** Format: int64 */
+            lateFeeAddedPaise?: number;
         };
         PreviewPart: {
             /** Format: uuid */
@@ -3804,6 +3808,8 @@ export interface components {
             appliedPaise?: number;
             /** Format: int64 */
             toCreditPaise?: number;
+            /** Format: int64 */
+            lateFeeAddedPaise?: number;
         };
         TrialBalanceResponse: {
             /** Format: uuid */
