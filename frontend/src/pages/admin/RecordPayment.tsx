@@ -33,19 +33,20 @@ export const RecordPayment: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState('');
   const [review, setReview] = useState<ConfirmPreview | null>(null);
 
+  const fetchBills = async () => {
+    try {
+      const data = (await api.get('/admin/accounting/bills').catch(() => {
+        throw new Error('Failed to fetch bills');
+      })).data;
+      setBills(data);
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   useEffect(() => {
-    const fetchBills = async () => {
-      try {
-        const data = (await api.get('/admin/accounting/bills').catch(() => {
-          throw new Error('Failed to fetch bills');
-        })).data;
-        setBills(data);
-      } catch (err: any) {
-        setError(err.message);
-      } finally {
-        setLoading(false);
-      }
-    };
     if (societyId) fetchBills();
   }, [societyId]);
 
@@ -99,8 +100,8 @@ export const RecordPayment: React.FC = () => {
       setFormData({ ...formData, amount: '', referenceId: '', notes: '' });
       setSelectedBillId('');
       setSelectedAptCode('');
-      
-      // We should ideally refetch bills, but skipping for simplicity
+      // The bill just paid must not be offered again as it was.
+      await fetchBills();
     } catch (err: any) {
       setError(err.message);
     } finally {
