@@ -57,7 +57,7 @@ public class NotificationService {
                 .userId(userId)
                 .userType(userType)
                 .type(type)
-                .title(title)
+                .title(fit(title))
                 .body(body)
                 .link(link)
                 .isRead(false)
@@ -86,7 +86,7 @@ public class NotificationService {
                 .userId(userId)
                 .userType(userType)
                 .type(type)
-                .title(title)
+                .title(fit(title))
                 .body(body)
                 .link(link)
                 .isRead(false)
@@ -109,6 +109,13 @@ public class NotificationService {
             sendNotification(societyId, resident.getId(), "RESIDENT", type, title, body, link, null);
         }
         return residents.size();
+    }
+
+    /** The column's length. A title that fits its notice can be too long with "New Notice: " in front. */
+    private static final int MAX_TITLE = 200;
+
+    static String fit(String title) {
+        return title == null || title.length() <= MAX_TITLE ? title : title.substring(0, MAX_TITLE - 3) + "...";
     }
 
     /** Push only once the notification row is committed, so a rollback never sends a phantom alert. */

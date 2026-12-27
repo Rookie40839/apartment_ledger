@@ -84,6 +84,19 @@ class CommunityInputIT extends PostgresRedisIT {
     }
 
     @Test
+    void aMeetingNeedsNoVenue_andTheLongestTitlesStillReachResidents() throws Exception {
+        Tenant t = fixtures.tenant();
+        String title = "x".repeat(200);
+        send(BASE + "/admin/meetings", admin(t), "{\"title\":\"" + title + "\",\"scheduledAt\":\"2030-01-01T10:00:00Z\",\"venue\":null}")
+                .andExpect(status().isOk());
+        send(BASE + "/admin/notices", admin(t), "{\"title\":\"" + title + "\",\"body\":\"b\"}").andExpect(status().isOk());
+        send(BASE + "/admin/polls", admin(t), "{\"title\":\"" + title + "\",\"options\":[\"a\",\"b\"]}").andExpect(status().isOk());
+
+        assertEquals(3, asSystem(() -> jdbc.queryForObject("SELECT count(*)::int FROM notifications WHERE society_id = ? AND length(title) = 200",
+                Integer.class, t.id())));
+    }
+
+    @Test
     void emptyPostsAreRefused() throws Exception {
         Tenant t = fixtures.tenant();
         send(BASE + "/discussions", resident(t), "{\"title\":\" \",\"body\":\"\"}").andExpect(status().isBadRequest());

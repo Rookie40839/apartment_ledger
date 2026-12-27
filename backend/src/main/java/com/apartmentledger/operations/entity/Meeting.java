@@ -28,7 +28,7 @@ public class Meeting {
     @Column(name = "scheduled_at", nullable = false)
     private OffsetDateTime scheduledAt;
 
-    @Column(name = "venue", nullable = false)
+    @Column(name = "venue")
     private String venue;
 
     @Column(name = "agenda")
