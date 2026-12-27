@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { invoiceFileProblem, isMockStorageUrl, openInvoice, saveExpense, STORAGE_OFF } from './invoices.ts';
+import { invoiceFileProblem, invoiceMessage, isMockStorageUrl, openInvoice, saveExpense, STORAGE_OFF } from './invoices.ts';
 
 const pdf = { name: 'bill.pdf', type: 'application/pdf', size: 1000 };
 const S3 = 'https://bucket.s3.ap-south-1.amazonaws.com/societies/x/expenses/k/bill.pdf?X-Amz-Signature=1';
@@ -62,4 +62,11 @@ test('download opens the signed link, but not a mock one', async () => {
   await assert.rejects(openInvoice({ downloadUrl: async () => 'http://localhost:8080/mock-s3-download/k', open: (u) => opened.push(u) }, 'e1'),
     new Error(STORAGE_OFF));
   assert.equal(opened.length, 1);
+});
+
+test('the person reads why an invoice was not uploaded, but never a raw network error', async () => {
+  const { deps } = recorder('http://localhost:8080/mock-s3-upload/key');
+  const off = await saveExpense(deps, {}, pdf).catch((e: unknown) => e);
+  assert.equal(invoiceMessage(off, 'fallback'), STORAGE_OFF);
+  assert.equal(invoiceMessage(new Error('Network Error'), 'fallback'), 'fallback');
 });

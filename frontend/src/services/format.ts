@@ -29,3 +29,7 @@ export const methodLabel = (m?: string | null): string => {
   const known: Record<string, string> = { UPI: 'UPI', NEFT: 'NEFT', RTGS: 'RTGS', IMPS: 'IMPS', CARD: 'Card', CASH: 'Cash', CHEQUE: 'Cheque', BANK_TRANSFER: 'Bank transfer' };
   return known[m] ?? (m.charAt(0) + m.slice(1).toLowerCase()).replace(/_/g, ' ');
 };
+
+/** "A-101": the block is added only when the number does not already start with it. */
+export const flatLabel = (f: { block?: string | null; flatNumber: string }) =>
+  f.block && !f.flatNumber.toUpperCase().startsWith(`${f.block.toUpperCase()}-`) ? `${f.block}-${f.flatNumber}` : f.flatNumber;

@@ -15,6 +15,7 @@ export interface BillLike {
   amountPaidPaise?: number | null;
   /** Dues the committee gave up on; no longer owed. */
   writtenOffPaise?: number | null;
+  dueDate?: string | null;
 }
 
 export const outstandingPaise = (b: BillLike): number => b.totalPaise - (b.amountPaidPaise ?? 0) - (b.writtenOffPaise ?? 0);
@@ -42,6 +43,13 @@ export const normalizeUtr = (utr: string): string => utr.replace(/\s/g, '').toUp
 /** Today in India, where the server's payment dates are checked, whatever the device's time zone. */
 export const todayInIndia = (now = new Date()): string =>
   new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now);
+
+/** Owed and past its due date. The stored status only turns OVERDUE in the nightly job, so it can lag; the app does the same. */
+export const isOverdue = (b: BillLike, today = todayInIndia()): boolean =>
+  isPayable(b) && (b.status === 'OVERDUE' || (!!b.dueDate && b.dueDate < today));
+
+/** The status to show for a bill. */
+export const shownStatus = (b: BillLike, today = todayInIndia()): string => (isOverdue(b, today) ? 'OVERDUE' : b.status);
 
 /** The first payment date the server takes for a bill: 180 days before its month starts. */
 export const earliestPaymentDate = (billingMonth: string): string => {

@@ -9,7 +9,7 @@ import { methodLabel, wholeRupees } from '../../services/format';
 import { useMe } from '../../hooks/useMe';
 import { committeeConfirmed, dues, monthLabel, rupees, saveBlob, type Bill, type LedgerEntry, type Payment } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
-import { billsToPay, billSubmission, isPayable, outstandingPaise } from '../../services/utrPayment';
+import { billsToPay, billSubmission, isOverdue, isPayable, outstandingPaise, shownStatus } from '../../services/utrPayment';
 
 type Tab = 'bills' | 'payments' | 'statement';
 
@@ -33,7 +33,7 @@ export const StatusPill: React.FC<{ status: string }> = ({ status }) => <Pill to
 type BillFilter = 'ALL' | 'PAID' | 'PENDING' | 'OVERDUE';
 const FILTERS: ReadonlyArray<readonly [BillFilter, string]> = [['ALL', 'All'], ['PAID', 'Paid'], ['PENDING', 'Pending'], ['OVERDUE', 'Overdue']];
 const matches = (b: Bill, f: BillFilter) =>
-  f === 'ALL' ? true : f === 'PAID' ? b.status === 'PAID' : f === 'OVERDUE' ? b.status === 'OVERDUE' : b.status === 'PENDING' || b.status === 'PARTIALLY_PAID';
+  f === 'ALL' ? true : f === 'PAID' ? b.status === 'PAID' : f === 'OVERDUE' ? isOverdue(b) : isPayable(b) && !isOverdue(b);
 
 const fmtDate = (iso?: string | null) => (iso ? new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-');
 
@@ -173,7 +173,7 @@ export const MyDues: React.FC = () => {
                         <Td right className={`tnum ${late ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-hint)]'}`}>{late ? wholeRupees(bill.lateFeePaise ?? 0) : '–'}</Td>
                         <Td right className={`tnum font-semibold ${late ? 'text-[var(--color-danger)]' : ''}`}>{wholeRupees(bill.totalPaise)}</Td>
                         <Td>
-                          <StatusPill status={bill.status} />
+                          <StatusPill status={shownStatus(bill)} />
                           {isPayable(bill) && outstandingPaise(bill) !== bill.totalPaise && (
                             <p className="text-xs text-[var(--color-text-muted)] mt-1">{rupees(outstandingPaise(bill))} left</p>
                           )}

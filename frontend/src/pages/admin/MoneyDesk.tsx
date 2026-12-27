@@ -359,7 +359,7 @@ export const MoneyDesk: React.FC = () => {
   tabs.push(['journal', 'Manual journal']);
   if (write) tabs.push(['special', 'Special charge']);
   tabs.push(['waivers', 'Late-fee waivers']);
-  const [chosen, setTab] = useState<Tab | null>(params.get('tab') === 'to-confirm' ? 'submitted' : null);
+  const [chosen, setTab] = useState<Tab | null>(params.get('tab') === 'to-confirm' ? 'submitted' : params.get('tab') === 'flagged' ? 'flagged' : null);
   // Until someone picks a tab: To confirm, unless the list loaded and there is nothing in it.
   const tab = chosen ?? (submitted.data && !count ? 'flagged' : 'submitted');
 

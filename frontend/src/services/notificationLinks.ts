@@ -1,5 +1,7 @@
 /** The "To confirm" tab of Payments & adjustments. */
 export const TO_CONFIRM_ROUTE = '/admin/accounting/adjustments?tab=to-confirm';
+/** Its "Flagged payments" tab. */
+export const FLAGGED_ROUTE = '/admin/accounting/adjustments?tab=flagged';
 
 /**
  * Notification links are written by the server for the mobile app (NotificationListener,

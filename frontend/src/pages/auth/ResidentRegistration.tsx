@@ -129,7 +129,7 @@ export const ResidentRegistration: React.FC = () => {
           <Input label="Full name" value={fullName} onChange={e => setFullName(e.target.value)} required />
           <div>
             <Input label="Email" value={email} readOnly className="opacity-70" />
-            <p className="mt-1 text-xs text-[var(--color-neutral-600)]">The invite was sent to this address, so only it can register.</p>
+            <p className="mt-1 text-xs text-[var(--color-neutral-600)]">Your invite is for this email address, so only it can register.</p>
             {invite && <EmailVerifyBox email={email} inviteToken={token} onChange={setEmailProof} />}
           </div>
           <div>
