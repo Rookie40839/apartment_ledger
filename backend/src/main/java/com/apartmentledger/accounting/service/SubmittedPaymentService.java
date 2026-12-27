@@ -443,7 +443,7 @@ public class SubmittedPaymentService {
         return locked;
     }
 
-    /** The money did not arrive: FAILED with a note the resident sees. Nothing reaches the ledger. */
+    /** The money did not arrive: FAILED with a note the resident sees. The payment never reaches the ledger. */
     @Auditable(module = "ACCOUNTING", action = "REJECT_SUBMITTED_PAYMENT")
     @Transactional
     public void reject(UUID societyId, UUID submissionId, String note, UUID reviewerId) {
@@ -453,9 +453,10 @@ public class SubmittedPaymentService {
             throw new BadRequestException("The note must be at most " + MAX_NOTE + " characters");
         }
         PaymentSubmission submission = lockSubmitted(societyId, submissionId);
+        List<Payment> payments = parts(submission);
+        lockWithOpenBills(submission.getFlatId(), payments);
         ZonedDateTime now = ZonedDateTime.now();
         review(submission, "FAILED", reason, reviewerId, now);
-        List<Payment> payments = parts(submission);
         for (Payment payment : payments) {
             payment.setStatus("FAILED");
             payment.setReviewNote(reason);
@@ -463,6 +464,8 @@ public class SubmittedPaymentService {
             payment.setReviewedAt(now);
             paymentRepository.save(payment);
         }
+        // Credit skipped these bills while the payment waited.
+        advanceService.applyToOpenBills(societyId, submission.getFlatId(), reviewerId);
         String body = "Your payment of Rs. " + rupees(submission.getTotalPaise()) + " (UTR " + submission.getUtr()
                 + ") was rejected: " + reason;
         String link = payments.size() == 1 ? "/resident/dues/bill/" + payments.get(0).getBillId() : "/resident/dues";

@@ -40,6 +40,7 @@ public class BillWriteOffService {
     private final PaymentRepository paymentRepository;
     private final AdminRepository adminRepository;
     private final LedgerService ledgerService;
+    private final AdvanceService advanceService;
 
     @Auditable(module = "ACCOUNTING", action = "WRITE_OFF_BILL")
     @Transactional
@@ -77,11 +78,12 @@ public class BillWriteOffService {
                 "Dues written off", "WRITE_OFF", adminId);
     }
 
-    /** Undoes everything written off on the bill; it is owed again. */
+    /** Undoes everything written off on the bill; it is owed again, and the flat's credit pays it. */
     @Auditable(module = "ACCOUNTING", action = "REVERSE_BILL_WRITE_OFF")
     @Transactional
     public void reverse(UUID societyId, UUID billId, String reason, UUID adminId) {
         String why = requireReason(reason);
+        advanceService.lockWithOpenBills(billId);
         Bill bill = lock(societyId, billId);
         List<BillWriteOff> rows = writeOffRepository.findByBillIdAndReversedAtIsNull(billId);
         if (rows.isEmpty()) {
@@ -102,6 +104,8 @@ public class BillWriteOffService {
 
         post(bill, LedgerAccounts.ACCOUNTS_RECEIVABLE, LedgerAccounts.WRITE_OFF, amount,
                 "Write-off reversed", "WRITE_OFF_REVERSAL", adminId);
+        // Credit the flat got while nothing was owed pays the bill now.
+        advanceService.applyToOpenBills(societyId, bill.getFlatId(), adminId);
     }
 
     /** Every write-off of the society, newest first, reversed ones too. */
