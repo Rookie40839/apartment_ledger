@@ -23,7 +23,18 @@ public interface FlatRepository extends JpaRepository<Flat, UUID> {
 
     List<Flat> findBySocietyIdAndStatus(UUID societyId, String status);
 
-    boolean existsBySocietyIdAndFlatNumber(UUID societyId, String flatNumber);
+    /** The rule of the unique index flats_society_block_flat_key: a number is taken only within its own block. */
+    @Query("select count(f) > 0 from Flat f where f.societyId = :societyId and f.flatNumber = :flatNumber "
+            + "and upper(trim(coalesce(f.block, ''))) = upper(trim(coalesce(:block, ''))) "
+            + "and (:except is null or f.id <> :except)")
+    boolean isTaken(@Param("societyId") UUID societyId, @Param("block") String block,
+                    @Param("flatNumber") String flatNumber, @Param("except") UUID except);
+
+    /** After a resident leaves: the flat is vacant once nobody active lives in it. */
+    @org.springframework.data.jpa.repository.Modifying(flushAutomatically = true, clearAutomatically = true)
+    @Query("update Flat f set f.status = 'VACANT' where f.id = :id and not exists "
+            + "(select r.id from Resident r where r.flatId = f.id and r.status = 'ACTIVE')")
+    int markVacantIfEmpty(@Param("id") UUID id);
 
     /** Row lock that serialises every change to one flat's credit (refunds, advance applied to bills). */
     @Lock(LockModeType.PESSIMISTIC_WRITE)

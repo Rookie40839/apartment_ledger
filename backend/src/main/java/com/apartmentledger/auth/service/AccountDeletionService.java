@@ -51,6 +51,7 @@ public class AccountDeletionService {
     private final PaymentRepository paymentRepository;
     private final PaymentOrderRepository paymentOrderRepository;
     private final PasswordEncoder passwordEncoder;
+    private final com.apartmentledger.auth.repository.FlatRepository flatRepository;
 
     @Auditable(module = "ACCOUNT", action = "DELETE_ACCOUNT")
     @Transactional
@@ -82,6 +83,25 @@ public class AccountDeletionService {
         admin.setPasswordHash(passwordEncoder.encode(UUID.randomUUID().toString()));
         admin.setStatus("INACTIVE");
         adminRepository.save(admin);
+        if ("SUPER_ADMIN".equals(admin.getRole())) {
+            handOverSuperAdmin(admin.getSocietyId());
+        }
+    }
+
+    /**
+     * Some actions are only for a SUPER_ADMIN and no invite can create one, so a society must not lose its last:
+     * the longest-serving active ADMIN takes over. There is one, or the account could not have been deleted.
+     */
+    private void handOverSuperAdmin(UUID societyId) {
+        List<Admin> active = adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(
+                societyId, "ACTIVE", MANAGING_ROLES);
+        if (active.stream().anyMatch(a -> "SUPER_ADMIN".equals(a.getRole()))) {
+            return;
+        }
+        active.stream().min(java.util.Comparator.comparing(Admin::getCreatedAt)).ifPresent(next -> {
+            next.setRole("SUPER_ADMIN");
+            adminRepository.save(next);
+        });
     }
 
     private void deleteResident(UUID userId, String password) {
@@ -113,6 +133,7 @@ public class AccountDeletionService {
         resident.setRegLocationMatch(null);
         resident.setStatus("INACTIVE");
         residentRepository.save(resident);
+        flatRepository.markVacantIfEmpty(resident.getFlatId());
     }
 
     private void requirePassword(String given, String hash) {

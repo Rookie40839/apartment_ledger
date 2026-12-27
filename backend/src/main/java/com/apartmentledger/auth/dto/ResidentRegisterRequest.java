@@ -6,11 +6,11 @@ import java.time.LocalDate;
 
 public record ResidentRegisterRequest(
         @NotBlank String token,
-        @NotBlank String fullName,
-        @Email String email,             // optional; when sent it must be the invite's own email (W6)
-        @NotBlank String mobile,
+        @NotBlank @Size(max = 200) String fullName,
+        @Email @Size(max = 300) String email,             // optional; when sent it must be the invite's own email (W6)
+        @NotBlank @Size(max = 15) String mobile,
         @NotBlank @Size(min = 8) String password,
-        @NotBlank String ownershipType,   // OWNER, TENANT, FAMILY
+        @NotBlank @Size(max = 20) String ownershipType,   // OWNER, TENANT, FAMILY
         @NotNull LocalDate moveInDate,
         BigDecimal lat,
         BigDecimal lng,

@@ -36,10 +36,7 @@ public class FlatService {
     @Auditable(module = "PEOPLE", action = "CREATE_FLAT")
     @Transactional
     public FlatResponse createFlat(UUID societyId, CreateFlatRequest request) {
-        // Check for duplicate flat number within the society
-        if (flatRepository.existsBySocietyIdAndFlatNumber(societyId, request.flatNumber())) {
-            throw new ConflictException("Flat '" + request.flatNumber() + "' already exists in this society");
-        }
+        requireFree(societyId, request.block(), request.flatNumber(), null);
 
         Flat flat = Flat.builder()
                 .societyId(societyId)
@@ -53,6 +50,14 @@ public class FlatService {
         log.info("Flat created: {} (society: {})", flat.getFlatNumber(), societyId);
 
         return toResponse(flat);
+    }
+
+    /** Two blocks can each have a flat 101; one block cannot have two. */
+    private void requireFree(UUID societyId, String block, String flatNumber, UUID except) {
+        if (flatRepository.isTaken(societyId, block, flatNumber, except)) {
+            throw new ConflictException("Flat '" + flatNumber + "' already exists in "
+                    + (block == null || block.isBlank() ? "this society" : "block " + block.trim()));
+        }
     }
 
     /**
@@ -99,6 +104,7 @@ public class FlatService {
             throw new ResourceNotFoundException("Flat not found");
         }
 
+        requireFree(societyId, request.block(), flat.getFlatNumber(), flatId);
         flat.setBlock(request.block());
         flat.setFloor(request.floor());
         flat.setStatus(request.status());
@@ -128,6 +134,7 @@ public class FlatService {
         // A moved-out resident must not stay signed in or keep getting the society's pushes.
         refreshTokenRepository.revokeAllByUserId(residentId);
         deviceTokenRepository.deleteAllByUserId(residentId);
+        flatRepository.markVacantIfEmpty(flatId);
 
         log.info("Resident {} deactivated in flat {}", residentId, flatId);
     }

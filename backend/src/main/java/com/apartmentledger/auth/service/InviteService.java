@@ -92,7 +92,7 @@ public class InviteService {
         String flatNumber = null;
         if (request.flatId() != null) {
             flatNumber = flatRepository.findById(request.flatId())
-                    .map(Flat::getFlatNumber)
+                    .map(Flat::label)
                     .orElse(null);
         }
 
@@ -124,7 +124,7 @@ public class InviteService {
             String flatNumber = null;
             if (invite.getFlatId() != null) {
                 flatNumber = flatRepository.findById(invite.getFlatId())
-                        .map(Flat::getFlatNumber)
+                        .map(Flat::label)
                         .orElse(null);
             }
             return new InviteResponse(
@@ -172,7 +172,7 @@ public class InviteService {
                 .map(Society::getName)
                 .orElse(null);
         String flatNumber = invite.getFlatId() != null
-                ? flatRepository.findById(invite.getFlatId()).map(Flat::getFlatNumber).orElse(null)
+                ? flatRepository.findById(invite.getFlatId()).map(Flat::label).orElse(null)
                 : null;
         return new InviteInfoResponse(societyName, flatNumber, invite.getTargetRole(), Emails.mask(invite.getEmail()));
     }
