@@ -122,6 +122,7 @@ export const RecurringExpenses: React.FC<{ categories: BudgetCategory[]; write: 
   const [form, setForm] = useState({ categoryId: '', title: '', amount: '', vendorName: '', description: '', day: '1' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [stopError, setStopError] = useState('');
   const nameOf = (id: string) => categories.find((c) => c.id === id)?.name ?? '-';
 
   const start = () => {
@@ -155,11 +156,23 @@ export const RecurringExpenses: React.FC<{ categories: BudgetCategory[]; write: 
     }
   };
 
+  const stop = async (r: Recurring) => {
+    if (!window.confirm(`Stop "${r.title}"? No more expenses will be posted for it. The ones already posted stay.`)) return;
+    setStopError('');
+    try {
+      await api.delete(`${BASE}/recurring/${r.id}`);
+    } catch (err) {
+      setStopError(apiMessage(err, 'Could not stop the recurring expense.'));
+    }
+    list.reload();
+  };
+
   return (
     <Panel title="Recurring expenses" actions={write && <Button onClick={start} disabled={categories.length === 0}>Add recurring expense</Button>}>
+      {stopError && <Alert>{stopError}</Alert>}
       {list.error && <Alert>{list.error}</Alert>}
       {list.loading ? <Loading /> : !list.data?.length ? <Empty>No recurring expenses yet.</Empty> : (
-        <Table head={<><Th>Title</Th><Th>Category</Th><Th>Vendor</Th><Th right>Amount</Th><Th>Schedule</Th><Th>Next run</Th></>}>
+        <Table head={<><Th>Title</Th><Th>Category</Th><Th>Vendor</Th><Th right>Amount</Th><Th>Schedule</Th><Th>Next run</Th>{write && <Th />}</>}>
           {list.data.map((r) => (
             <tr key={r.id}>
               <Td>{r.title}</Td>
@@ -168,6 +181,7 @@ export const RecurringExpenses: React.FC<{ categories: BudgetCategory[]; write: 
               <Td right mono>{rupees(r.amountPaise)}</Td>
               <Td>{scheduleLabel(r.cronExpression)}{!r.active && <> <Pill>paused</Pill></>}</Td>
               <Td>{r.nextRunAt ? new Date(r.nextRunAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '-'}</Td>
+              {write && <Td right><Button variant="secondary" size="sm" onClick={() => stop(r)}>Stop</Button></Td>}
             </tr>
           ))}
         </Table>

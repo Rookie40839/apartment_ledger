@@ -336,6 +336,9 @@ abstract class AccountingRepository {
     required String cron,
     String? vendorName,
   });
+
+  /// No more expenses are posted for it; the ones already posted stay.
+  Future<void> stopRecurring(String id);
   Future<TrialBalance> trialBalance();
   Future<List<DefaulterRow>> defaulters();
   Future<List<CollectionRow>> collections();
@@ -465,6 +468,9 @@ class DioAccountingRepository implements AccountingRepository {
             'cronExpression': cron,
             'vendorName': vendorName,
           }));
+
+  @override
+  Future<void> stopRecurring(String id) => _run(() => _dio.delete<void>('$_base/expenses/recurring/$id'));
 
   @override
   Future<TrialBalance> trialBalance() => _one('/ledger/trial-balance', TrialBalance.fromJson);

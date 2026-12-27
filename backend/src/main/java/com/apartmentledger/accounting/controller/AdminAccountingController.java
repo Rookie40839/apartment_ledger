@@ -50,7 +50,6 @@ import com.apartmentledger.accounting.service.ExcelExportService;
 import com.apartmentledger.accounting.entity.RecurringExpenseTemplate;
 import com.apartmentledger.accounting.repository.RecurringExpenseTemplateRepository;
 import com.apartmentledger.accounting.dto.RecurringExpenseTemplateRequest;
-import org.springframework.scheduling.support.CronExpression;
 import com.apartmentledger.auth.service.AuthService;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.ResponseEntity;
@@ -420,23 +419,18 @@ public class AdminAccountingController {
     // RECURRING EXPENSES
     @PostMapping("/expenses/recurring")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
-    public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @RequestBody RecurringExpenseTemplateRequest request) {
+    public ResponseEntity<RecurringExpenseTemplate> createRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @jakarta.validation.Valid @RequestBody RecurringExpenseTemplateRequest request) {
         SecurityUtils.validateSocietyAccess(principal, request.getSocietyId());
-        RecurringExpenseTemplate template = new RecurringExpenseTemplate();
-        template.setSocietyId(principal.societyId());
-        template.setCreatedBy(principal.userId());
-        template.setCategoryId(request.getCategoryId());
-        template.setTitle(request.getTitle());
-        template.setDescription(request.getDescription());
-        template.setAmountPaise(request.getAmountPaise());
-        template.setVendorName(request.getVendorName());
-        template.setCronExpression(request.getCronExpression());
-        
-        CronExpression cron = CronExpression.parse(request.getCronExpression());
-        // Recurring schedules are IST wall-clock times.
-        template.setNextRunAt(cron.next(com.apartmentledger.common.AppTime.now()));
-        
-        return ResponseEntity.ok(recurringTemplateRepository.save(template));
+        return ResponseEntity.ok(recurringExpenseService.create(principal.societyId(), request, principal.userId()));
+    }
+
+    /** Stops it: no more expenses are posted. The ones already posted stay. */
+    @DeleteMapping("/expenses/recurring/{templateId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT')")
+    public ResponseEntity<Void> stopRecurringExpense(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                     @PathVariable UUID templateId) {
+        recurringExpenseService.stop(principal.societyId(), templateId);
+        return ResponseEntity.ok().build();
     }
 
     @GetMapping("/expenses/recurring")
