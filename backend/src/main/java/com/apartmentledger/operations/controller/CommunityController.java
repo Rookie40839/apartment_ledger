@@ -4,6 +4,10 @@ import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import com.apartmentledger.config.security.SecurityUtils;
 import com.apartmentledger.operations.entity.*;
 import com.apartmentledger.operations.service.CommunityService;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Size;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -11,6 +15,8 @@ import org.springframework.security.access.prepost.PreAuthorize;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
+import java.time.LocalDate;
+import java.time.OffsetDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -22,6 +28,19 @@ public class CommunityController {
 
     private final CommunityService communityService;
 
+    // What a caller may send. Never the entities: saving one that carries an existing id would
+    // overwrite that row, whoever wrote it.
+
+    public record NoticeRequest(UUID societyId, @NotBlank @Size(max = 200) String title, @NotBlank String body,
+                                @Size(max = 500) String attachmentS3Key, LocalDate expiryDate, boolean urgent) {}
+
+    public record MeetingRequest(UUID societyId, @NotBlank @Size(max = 200) String title,
+                                 @NotNull OffsetDateTime scheduledAt, @Size(max = 300) String venue, String agenda) {}
+
+    public record DiscussionRequest(UUID societyId, @NotBlank @Size(max = 200) String title, @NotBlank String body) {}
+
+    public record ReplyRequest(@NotBlank String body) {}
+
     // --- Notices ---
 
     @GetMapping("/notices")
@@ -32,9 +51,10 @@ public class CommunityController {
     @PostMapping("/admin/notices")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Notice> createNotice(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                               @RequestBody Notice notice) {
-        SecurityUtils.validateSocietyAccess(principal, notice.getSocietyId());
-        notice.setSocietyId(principal.societyId());
+                                               @Valid @RequestBody NoticeRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.societyId());
+        Notice notice = Notice.builder().societyId(principal.societyId()).title(request.title()).body(request.body())
+                .attachmentS3Key(request.attachmentS3Key()).expiryDate(request.expiryDate()).isUrgent(request.urgent()).build();
         return ResponseEntity.ok(communityService.createNotice(notice, principal.userId()));
     }
 
@@ -88,9 +108,10 @@ public class CommunityController {
     @PostMapping("/admin/meetings")
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
     public ResponseEntity<Meeting> scheduleMeeting(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                   @RequestBody Meeting meeting) {
-        SecurityUtils.validateSocietyAccess(principal, meeting.getSocietyId());
-        meeting.setSocietyId(principal.societyId());
+                                                   @Valid @RequestBody MeetingRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.societyId());
+        Meeting meeting = Meeting.builder().societyId(principal.societyId()).title(request.title())
+                .scheduledAt(request.scheduledAt()).venue(request.venue()).agenda(request.agenda()).build();
         return ResponseEntity.ok(communityService.scheduleMeeting(meeting, principal.userId()));
     }
 
@@ -153,9 +174,10 @@ public class CommunityController {
 
     @PostMapping("/discussions")
     public ResponseEntity<Discussion> createDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
-                                                       @RequestBody Discussion discussion) {
-        SecurityUtils.validateSocietyAccess(principal, discussion.getSocietyId());
-        discussion.setSocietyId(principal.societyId());
+                                                       @Valid @RequestBody DiscussionRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.societyId());
+        Discussion discussion = Discussion.builder().societyId(principal.societyId())
+                .title(request.title()).body(request.body()).build();
         String authorType = authorType(principal);
         return ResponseEntity.ok(communityService.createDiscussion(discussion, principal.userId(), authorType));
     }
@@ -163,8 +185,8 @@ public class CommunityController {
     @PostMapping("/discussions/{id}/replies")
     public ResponseEntity<DiscussionReply> replyToDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                              @PathVariable UUID id,
-                                                             @RequestBody DiscussionReply reply) {
-        reply.setDiscussionId(id);
+                                                             @Valid @RequestBody ReplyRequest request) {
+        DiscussionReply reply = DiscussionReply.builder().discussionId(id).body(request.body()).build();
         String authorType = authorType(principal);
         return ResponseEntity.ok(communityService.replyToDiscussion(principal.societyId(), reply, principal.userId(), authorType));
     }
