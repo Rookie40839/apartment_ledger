@@ -44,6 +44,10 @@ public class Meeting {
         return minutesS3Key != null && !minutesS3Key.isBlank();
     }
 
+    /** The caller's own reply, filled in for a resident's list of meetings only. */
+    @Transient
+    private String myRsvp;
+
     @Column(name = "scheduled_by", nullable = false)
     private UUID scheduledBy;
 

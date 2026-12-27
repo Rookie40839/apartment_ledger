@@ -88,7 +88,9 @@ public class CommunityController {
     @GetMapping("/meetings")
     public ResponseEntity<List<Meeting>> getMeetings(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) String q) {
-        return ResponseEntity.ok(communityService.getMeetings(principal.societyId(), q));
+        return ResponseEntity.ok("RESIDENT".equals(principal.userType())
+                ? communityService.getMeetingsForResident(principal.societyId(), q, principal.userId())
+                : communityService.getMeetings(principal.societyId(), q));
     }
 
     @GetMapping("/meetings/{id}/rsvps")
@@ -113,6 +115,24 @@ public class CommunityController {
         Meeting meeting = Meeting.builder().societyId(principal.societyId()).title(request.title())
                 .scheduledAt(request.scheduledAt()).venue(request.venue()).agenda(request.agenda()).build();
         return ResponseEntity.ok(communityService.scheduleMeeting(meeting, principal.userId()));
+    }
+
+    @PutMapping("/admin/meetings/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Meeting> updateMeeting(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                 @PathVariable UUID id, @Valid @RequestBody MeetingRequest request) {
+        SecurityUtils.validateSocietyAccess(principal, request.societyId());
+        Meeting changes = Meeting.builder().title(request.title()).scheduledAt(request.scheduledAt())
+                .venue(request.venue()).agenda(request.agenda()).build();
+        return ResponseEntity.ok(communityService.updateMeeting(principal.societyId(), id, changes));
+    }
+
+    @DeleteMapping("/admin/meetings/{id}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> cancelMeeting(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                              @PathVariable UUID id) {
+        communityService.cancelMeeting(principal.societyId(), id);
+        return ResponseEntity.noContent().build();
     }
 
     @PostMapping("/resident/meetings/{id}/rsvp")

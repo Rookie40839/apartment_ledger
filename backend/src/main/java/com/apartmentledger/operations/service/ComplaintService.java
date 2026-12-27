@@ -398,11 +398,22 @@ public class ComplaintService {
         return complaint;
     }
 
+    private static void requireCommentable(Complaint complaint, String comment) {
+        if (comment == null || comment.isBlank()) {
+            throw new BadRequestException("Write a comment first");
+        }
+        if ("CLOSED".equals(complaint.getStatus())) {
+            throw new BadRequestException("This complaint is closed, so nobody would see a new comment. "
+                    + "Its resident can reopen it within 7 days, or raise a new one.");
+        }
+    }
+
     // Admin-facing comment: verifies the complaint belongs to the admin's society.
     @Auditable(module = "HELPDESK", action = "ADD_COMMENT")
     @Transactional
     public void addComment(UUID societyId, UUID complaintId, String comment, UUID actorId, String actorType) {
         Complaint complaint = getComplaintOwnedBySociety(societyId, complaintId);
+        requireCommentable(complaint, comment);
         addTimelineEntry(complaintId, actorId, actorType, "COMMENT", null, null, comment);
         notifyResident(complaint, "COMPLAINT_COMMENT",
                 "New reply on complaint " + complaint.getTicketId(), comment, false);
@@ -413,6 +424,7 @@ public class ComplaintService {
     @Transactional
     public void addCommentAsResident(UUID residentId, UUID complaintId, String comment) {
         Complaint complaint = getComplaintOwnedByResident(residentId, complaintId);
+        requireCommentable(complaint, comment);
         addTimelineEntry(complaintId, residentId, "RESIDENT", "COMMENT", null, null, comment);
 
         String title = "Resident replied on complaint " + complaint.getTicketId();
@@ -483,9 +495,10 @@ public class ComplaintService {
             .filter(c -> "OPEN".equals(c.getStatus()))
             .collect(Collectors.groupingBy(Complaint::getCategoryId, Collectors.counting()));
             
-        // Calculate average resolution time (hours)
+        // Calculate average resolution time (hours). A complaint closed without being worked on carries the
+        // closing time as its resolvedAt (it starts the reopen window); it was never resolved, so it does not count.
         List<Complaint> resolvedOrClosed = allComplaints.stream()
-            .filter(c -> c.getResolvedAt() != null)
+            .filter(c -> c.getResolvedAt() != null && !c.getResolvedAt().equals(c.getClosedAt()))
             .collect(Collectors.toList());
             
         double avgTime = 0.0;

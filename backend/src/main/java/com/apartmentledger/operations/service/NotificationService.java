@@ -40,7 +40,8 @@ public class NotificationService {
      * that goes through here is NORMAL; OTP, invite code and approval mail is CRITICAL and does not come here.
      */
     static final Set<String> BULK_TYPES = Set.of("BILL_DUE_REMINDER", "BILL_OVERDUE_REMINDER", "MEETING_REMINDER",
-            "ADMIN_DIGEST", "BILL_GENERATED", "NEW_NOTICE", "NEW_POLL", "NEW_MEETING");
+            "ADMIN_DIGEST", "BILL_GENERATED", "NEW_NOTICE", "NEW_POLL", "NEW_MEETING",
+            "MEETING_UPDATED", "MEETING_CANCELLED");
 
     static EmailCategory categoryOf(String type) {
         return type != null && BULK_TYPES.contains(type) ? EmailCategory.BULK : EmailCategory.NORMAL;

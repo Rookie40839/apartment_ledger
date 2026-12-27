@@ -111,10 +111,7 @@ public class DashboardService {
             res.setNextMeeting(new ResidentDashboardResponse.NextMeeting(m.getId(), m.getTitle(), m.getScheduledAt(), m.getVenue(), rsvp));
         }
         
-        // Active notices (all active)
-        res.setUnreadNotices(noticeRepository.findBySocietyIdOrderByCreatedAtDesc(societyId).stream()
-                .filter(n -> !n.isArchived())
-                .count());
+        res.setUnreadNotices(noticeRepository.countUnread(societyId, residentId, today));
 
         // DS3: the newest 3 notices the resident can see in the notices list.
         res.setLatestNotices(noticeRepository.findVisible(societyId, today).stream().limit(3)
