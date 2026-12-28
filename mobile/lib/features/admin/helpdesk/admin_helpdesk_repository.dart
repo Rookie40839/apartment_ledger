@@ -75,6 +75,9 @@ abstract class AdminHelpdeskRepository {
   Future<List<Assignee>> assignees();
   Future<HelpdeskAnalytics> analytics();
   Future<List<ComplaintCategory>> categories();
+  Future<void> addCategory(String name);
+  Future<void> renameCategory(String id, String name);
+  Future<void> setCategoryActive(String id, bool active);
   /// Passing a null [adminId] unassigns the complaint.
   Future<void> assign(String id, String? adminId);
   Future<List<Complaint>> complaints();
@@ -115,6 +118,17 @@ class DioAdminHelpdeskRepository implements AdminHelpdeskRepository {
 
   @override
   Future<List<ComplaintCategory>> categories() => _list('/categories', ComplaintCategory.fromJson);
+
+  @override
+  Future<void> addCategory(String name) => _run(() => _dio.post<void>('$_base/categories', data: {'name': name}));
+
+  @override
+  Future<void> renameCategory(String id, String name) =>
+      _run(() => _dio.put<void>('$_base/categories/$id', data: {'name': name}));
+
+  @override
+  Future<void> setCategoryActive(String id, bool active) =>
+      _run(() => _dio.post<void>('$_base/categories/$id/${active ? 'activate' : 'deactivate'}'));
 
   @override
   Future<void> assign(String id, String? adminId) =>

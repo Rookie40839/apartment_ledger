@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../../shared/async_body.dart';
 import '../../helpdesk/complaints_screen.dart' show ComplaintStatusChip;
 import '../../helpdesk/helpdesk_repository.dart';
+import '../../auth/session_provider.dart';
 import 'admin_complaint_screen.dart';
+import 'complaint_categories_view.dart';
 import 'admin_helpdesk_repository.dart';
 import '../../../core/theme.dart';
 import '../../../shared/ad_strip.dart';
@@ -46,6 +48,7 @@ class _AdminHelpdeskScreenState extends ConsumerState<AdminHelpdeskScreen> {
   // DS4 (ADM-09): Tickets / Analytics. The Kanban view is left out (optional in the prompt).
   @override
   Widget build(BuildContext context) {
+    final canManage = ref.watch(sessionProvider).valueOrNull?.role.canManageCommunity ?? false;
     final header = <Widget>[
       const PageHeader(
         eyebrow: 'Helpdesk · Admin',
@@ -55,7 +58,7 @@ class _AdminHelpdeskScreenState extends ConsumerState<AdminHelpdeskScreen> {
       const AdStrip(placement: AdPlacement.top, screen: 'HELPDESK'),
       const SizedBox(height: 12),
       SegmentedTabs<int>(
-        segments: const [(0, 'Tickets'), (1, 'Analytics')],
+        segments: [(0, 'Tickets'), (1, 'Analytics'), if (canManage) (2, 'Categories')],
         selected: _tab,
         onChanged: (t) => setState(() => _tab = t),
       ),
@@ -64,9 +67,11 @@ class _AdminHelpdeskScreenState extends ConsumerState<AdminHelpdeskScreen> {
     return Scaffold(
       body: AnimatedSwitcher(
         duration: Motion.enabled(context) ? const Duration(milliseconds: 220) : Duration.zero,
-        child: _tab == 0
-            ? KeyedSubtree(key: const ValueKey(0), child: _tickets(context, header))
-            : HelpdeskAnalyticsView(key: const ValueKey(1), header: header),
+        child: switch (_tab) {
+          0 => KeyedSubtree(key: const ValueKey(0), child: _tickets(context, header)),
+          2 when canManage => ComplaintCategoriesView(key: const ValueKey(2), header: header),
+          _ => HelpdeskAnalyticsView(key: const ValueKey(1), header: header),
+        },
       ),
     );
   }

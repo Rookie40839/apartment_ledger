@@ -10,6 +10,7 @@ import { useAuth } from '../../contexts/AuthContext';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
+import { ComplaintCategories } from './ComplaintCategories';
 import { canWorkHelpdesk, nextStatuses, statusNeedsNote } from '../../services/permissions';
 
 /** WB3: helpdesk for staff. Detail with timeline and photos; admins assign and move status (FX7). */
@@ -185,6 +186,7 @@ export const AdminHelpdesk: React.FC = () => {
         </Table>
       )}
     </Panel>
+    {admin && <ComplaintCategories />}
     </div>
   );
 };

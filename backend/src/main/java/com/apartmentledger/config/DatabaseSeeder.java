@@ -45,6 +45,7 @@ public class DatabaseSeeder implements CommandLineRunner {
     private final ResidentRepository residentRepository;
     private final BillingConfigRepository billingConfigRepository;
     private final ExpenseCategoryRepository expenseCategoryRepository;
+    private final com.apartmentledger.operations.repository.ComplaintCategoryRepository complaintCategoryRepository;
     private final NoticeRepository noticeRepository;
     private final PasswordEncoder passwordEncoder;
 
@@ -199,6 +200,11 @@ public class DatabaseSeeder implements CommandLineRunner {
         catCleaning.setIsDefault(true);
 
         expenseCategoryRepository.saveAll(List.of(catMaintenance, catSecurity, catUtilities, catCleaning));
+
+        for (String name : com.apartmentledger.auth.service.RegistrationService.DEFAULT_COMPLAINT_CATEGORIES) {
+            complaintCategoryRepository.save(com.apartmentledger.operations.entity.ComplaintCategory.builder()
+                    .societyId(society.getId()).name(name).isDefault(true).build());
+        }
 
         // 7. Welcome Notice
         Notice notice = Notice.builder()

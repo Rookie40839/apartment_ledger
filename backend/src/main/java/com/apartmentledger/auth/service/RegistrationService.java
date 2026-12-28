@@ -7,7 +7,9 @@ import com.apartmentledger.auth.entity.*;
 import com.apartmentledger.auth.repository.*;
 import com.apartmentledger.accounting.entity.ExpenseCategory;
 import com.apartmentledger.accounting.repository.ExpenseCategoryRepository;
+import com.apartmentledger.operations.entity.ComplaintCategory;
 import com.apartmentledger.operations.entity.DocumentCategory;
+import com.apartmentledger.operations.repository.ComplaintCategoryRepository;
 import com.apartmentledger.operations.repository.DocumentCategoryRepository;
 import com.apartmentledger.common.Emails;
 import com.apartmentledger.common.HashUtils;
@@ -38,6 +40,7 @@ public class RegistrationService {
     private final PasswordEncoder passwordEncoder;
     private final ExpenseCategoryRepository expenseCategoryRepository;
     private final DocumentCategoryRepository documentCategoryRepository;
+    private final ComplaintCategoryRepository complaintCategoryRepository;
     private final com.apartmentledger.auth.verification.MobileVerificationService mobileVerificationService;
     private final EmailVerificationService emailVerificationService;
 
@@ -49,6 +52,11 @@ public class RegistrationService {
     // Every document needs a category. Existing societies got the same four in V47.
     private static final List<String> DEFAULT_DOCUMENT_CATEGORIES = List.of(
             "Policy", "Financial", "Meeting Minutes", "Other"
+    );
+
+    // HD-002: a complaint needs a category. Existing societies got the same five in V50.
+    public static final List<String> DEFAULT_COMPLAINT_CATEGORIES = List.of(
+            "Lift", "Water", "Electricity", "Common Area", "Other"
     );
 
     /**
@@ -131,6 +139,10 @@ public class RegistrationService {
             for (String name : DEFAULT_DOCUMENT_CATEGORIES) {
                 documentCategoryRepository.save(DocumentCategory.builder()
                         .societyId(society.getId()).name(name).isDefault(true).visibility("ALL").build());
+            }
+            for (String name : DEFAULT_COMPLAINT_CATEGORIES) {
+                complaintCategoryRepository.save(ComplaintCategory.builder()
+                        .societyId(society.getId()).name(name).isDefault(true).build());
             }
 
             log.info("Society registered: {} (prefix: {}, status: {})", society.getName(), prefix, status);
