@@ -26,6 +26,8 @@ jobs:
           flutter create --platforms=android --org com.apartmentledger --project-name apartment_ledger .
           # flutter create adds a sample test that references a MyApp class we do not have.
           rm -f test/widget_test.dart
+          # Our app icon in place of the Flutter one.
+          cp -r tool/android_icon/. android/app/src/main/res/
       - name: Patch AndroidManifest
         run: |
           M=android/app/src/main/AndroidManifest.xml

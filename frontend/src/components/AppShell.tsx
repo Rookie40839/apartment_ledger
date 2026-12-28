@@ -2,6 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { AdStrip } from './AdStrip';
+import { LogoMark } from './LogoMark';
 import { NotificationBell } from './NotificationBell';
 import { PwaBanners } from './PwaBanners';
 import { disableWebPush } from '../services/webPush';
@@ -107,7 +108,7 @@ export const AppShell: React.FC<{
 
   const brand = (
     <div className="flex items-center gap-2.5 min-w-0">
-      <span className="w-9 h-9 shrink-0 rounded-[10px] bg-[var(--color-forest)] text-white grid place-items-center text-sm font-bold shadow-[0_3px_8px_rgb(20_56_44/0.3)]" aria-hidden="true">AL</span>
+      <span className="w-9 h-9 shrink-0 rounded-[10px] bg-[var(--color-forest)] p-[3px] shadow-[0_3px_8px_rgb(20_56_44/0.3)]"><LogoMark /></span>
       <span className="min-w-0">
         <span className="block font-bold text-[17px] leading-tight text-[var(--color-text)] truncate">ApartmentLedger</span>
         {subtitle && <span className="block eyebrow text-[10px] truncate">{subtitle}</span>}

@@ -33,6 +33,9 @@ logs/
 *.png
 # Golden images are test fixtures, not screenshots (DS1).
 !mobile/test/goldens/goldens/*.png
+# App icons are shipped with the website and the Android app.
+!frontend/public/icons/*.png
+!mobile/tool/android_icon/**/*.png
 
 # ===== Docker =====
 docker-compose.override.yml
