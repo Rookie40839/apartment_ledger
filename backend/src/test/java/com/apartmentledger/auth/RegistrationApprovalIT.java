@@ -493,6 +493,13 @@ class RegistrationApprovalIT extends PostgresRedisIT {
     }
 
     @Test
+    void aNewSocietyHasComplaintCategories() throws Exception {
+        String society = registerSociety(email("founder"), "20").get("societyId").asText();
+        assertEquals(java.util.List.of("Common Area", "Electricity", "Lift", "Other", "Water"), asSystem(() -> jdbc.queryForList(
+                "SELECT name FROM complaint_categories WHERE society_id = ?::uuid ORDER BY name", String.class, society)));
+    }
+
+    @Test
     void aSocietyWithAGoodLocationIsActiveAtOnce() throws Exception {
         String founder = email("founder");
         JsonNode reg = registerSociety(founder, "25");

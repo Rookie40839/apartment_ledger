@@ -6,12 +6,15 @@ import '../../core/json.dart';
 import '../../core/providers.dart';
 
 class ComplaintCategory {
-  const ComplaintCategory({required this.id, required this.name});
+  const ComplaintCategory({required this.id, required this.name, this.active = true});
   final String id;
   final String name;
 
+  /// Residents are only offered active ones; admins see them all.
+  final bool active;
+
   factory ComplaintCategory.fromJson(Map<String, dynamic> j) =>
-      ComplaintCategory(id: jsonStr(j, 'id'), name: jsonStr(j, 'name'));
+      ComplaintCategory(id: jsonStr(j, 'id'), name: jsonStr(j, 'name'), active: j['active'] != false);
 }
 
 class Complaint {
