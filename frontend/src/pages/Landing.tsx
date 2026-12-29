@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import {
   ArrowRight, BookOpen, CalendarClock, FileText, LifeBuoy, MapPin, ReceiptText, Send, UserPlus, Wallet,
 } from 'lucide-react';
+import { LogoMark } from '../components/LogoMark';
 import { CountUp, Entrance, AnimatedBar } from '../components/ui/motion';
 import { IconTile } from '../components/ui/Design';
 import { wholeRupees } from '../services/format';
@@ -76,7 +77,7 @@ export const Landing: React.FC = () => (
     <nav className="sticky top-0 z-50 border-b border-[var(--color-border)]/70 bg-[var(--color-page)]/85 backdrop-blur-md">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 h-16 flex items-center justify-between">
         <Link to="/" className="flex items-center gap-2.5">
-          <span className="grid place-items-center w-9 h-9 rounded-[10px] bg-[var(--color-forest)] text-[#D9C27A] text-[13px] font-bold italic">AL</span>
+          <span className="w-9 h-9 shrink-0 rounded-[10px] bg-[var(--color-forest)] p-[3px]"><LogoMark /></span>
           <span className="text-[16px] sm:text-[17px] font-bold tracking-tight">ApartmentLedger</span>
         </Link>
         <div className="flex items-center gap-2 sm:gap-4">
@@ -172,7 +173,7 @@ export const Landing: React.FC = () => (
     <footer className="border-t border-[var(--color-border)]/70">
       <div className="max-w-6xl mx-auto px-4 sm:px-6 py-8 flex flex-col sm:flex-row gap-3 items-center justify-between text-[13px] text-[var(--color-text-muted)]">
         <div className="flex items-center gap-2">
-          <span className="grid place-items-center w-7 h-7 rounded-[8px] bg-[var(--color-forest)] text-[#D9C27A] text-[11px] font-bold italic">AL</span>
+          <span className="w-7 h-7 shrink-0 rounded-[8px] bg-[var(--color-forest)] p-[2px]"><LogoMark /></span>
           <span>&copy; {new Date().getFullYear()} ApartmentLedger</span>
         </div>
         <div className="flex gap-5">

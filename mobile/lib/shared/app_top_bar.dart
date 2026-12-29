@@ -7,6 +7,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 
 import '../core/theme.dart';
 import 'chrome.dart';
+import 'logo_mark.dart';
 import 'motion.dart';
 import '../features/account/profile_repository.dart';
 import '../features/auth/session_provider.dart';
@@ -146,7 +147,7 @@ class AppTopBarView extends StatelessWidget implements PreferredSizeWidget {
   }
 }
 
-/// The dark-green "AL" tile at the left of the bar and on the welcome screens.
+/// The dark-green logo tile at the left of the bar and on the welcome screens.
 class LogoTile extends StatelessWidget {
   const LogoTile({super.key, this.size = 36});
   final double size;
@@ -165,9 +166,7 @@ class LogoTile extends StatelessWidget {
           borderRadius: BorderRadius.circular(size * 0.3),
           boxShadow: const [BoxShadow(color: Color(0x2A10241D), blurRadius: 6, offset: Offset(0, 2))],
         ),
-        child: Text('AL',
-            style: TextStyle(
-                fontFamily: AppFonts.sans, color: Colors.white, fontWeight: FontWeight.w700, fontSize: size * 0.36)),
+        child: LogoMark(size: size * 0.82),
       );
 }
 

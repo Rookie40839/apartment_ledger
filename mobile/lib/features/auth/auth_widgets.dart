@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/providers.dart';
 import '../../core/theme.dart';
+import '../../shared/logo_mark.dart';
 
 /// Logo + title shared by the auth screens. In a build without a fixed
 /// API_BASE_URL, long-press the logo to change the server address.
@@ -14,7 +15,7 @@ class AuthHeader extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     // AUTH-01: the prototype's tilted dark slab running off the screen, with stacked glass
-    // cards that drift slowly. Long-pressing the AL tile edits the server address in builds
+    // cards that drift slowly. Long-pressing the logo edits the server address in builds
     // that allow it.
     final width = MediaQuery.sizeOf(context).width;
     return SizedBox(
@@ -71,12 +72,7 @@ class AuthHeader extends ConsumerWidget {
                       shape: BoxShape.circle,
                       border: Border.all(color: const Color(0x33FFFFFF)),
                     ),
-                    child: const Text('AL',
-                        style: TextStyle(
-                            fontFamily: AppFonts.mono,
-                            color: AppColors.warning,
-                            fontWeight: FontWeight.w500,
-                            fontSize: 15)),
+                    child: const LogoMark(size: 25),
                   ),
                 ),
                 const SizedBox(height: 16),
