@@ -1,7 +1,7 @@
 import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { AuthTabs } from '../components/AuthTabs';
 import { PwaBanners } from '../components/PwaBanners';
+import { AuthTabs } from '../components/AuthTabs';
 
 /**
  * The sign-in look from the mockups: a tilted forest hero with the layered ledger cards, then the
