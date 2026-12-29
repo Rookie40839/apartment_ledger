@@ -2,6 +2,7 @@ import React from 'react';
 import { Outlet, useLocation } from 'react-router-dom';
 import { LogoMark } from '../components/LogoMark';
 import { PwaBanners } from '../components/PwaBanners';
+import { AuthTabs } from '../components/AuthTabs';
 
 /**
  * The sign-in look from the mockups: a tilted forest hero with the layered ledger cards, then the
@@ -10,7 +11,7 @@ import { PwaBanners } from '../components/PwaBanners';
  */
 export const AuthLayout: React.FC = () => {
   const { pathname } = useLocation();
-  const bare = pathname === '/login';
+  const bare = pathname === '/login' || pathname === '/platform/login';
   return (
     <div className="min-h-screen bg-[var(--color-page)] lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,6fr)]">
       <section className="relative lg:min-h-screen" aria-label="ApartmentLedger">
@@ -36,6 +37,7 @@ export const AuthLayout: React.FC = () => {
       <main className="px-4 pt-10 pb-10 lg:py-16 flex justify-center lg:items-center">
         <div className="w-full max-w-md al-page">
           <PwaBanners />
+          {pathname === '/register' && <AuthTabs active="register" />}
           {bare ? <Outlet /> : (
             <div className="card p-6 sm:p-8">
               <Outlet />

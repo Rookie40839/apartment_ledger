@@ -1,7 +1,7 @@
 import React from 'react';
 import { Navigate, Outlet } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
-import { homePath } from '../services/permissions';
+import { homePath, isPlatformAdmin } from '../services/permissions';
 
 interface ProtectedRouteProps {
   allowedRoles?: string[];
@@ -40,13 +40,14 @@ export const RoleGate: React.FC<{ allow: (role: string | null, roles: string[]) 
  * Reopening the browser lands on "/" (or a bookmarked /login); the session is still there (the
  * refresh cookie lasts 7 days), so showing the sign-in buttons made people think they were signed out.
  */
-export const SignedOutOnly: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, role, loading } = useAuth();
+export const SignedOutOnly: React.FC<{ children: React.ReactNode; platform?: boolean }> = ({ children, platform = false }) => {
+  const { isAuthenticated, role, roles, loading } = useAuth();
   if (loading) {
     return <div className="flex h-screen items-center justify-center">Loading...</div>;
   }
   if (isAuthenticated) {
-    return <Navigate to={homePath(role)} replace />;
+    // The platform team's address opens their page; anyone else still gets their own dashboard.
+    return <Navigate to={platform && isPlatformAdmin(roles) ? '/admin/platform' : homePath(role)} replace />;
   }
   return <>{children}</>;
 };

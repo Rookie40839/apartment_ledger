@@ -1,20 +1,25 @@
 import React, { useState } from 'react';
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { KeyRound, Smartphone } from 'lucide-react';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
+import { AuthTabs } from '../../components/AuthTabs';
 import { OTPInput } from '../../components/OTPInput';
 import { useAuth } from '../../contexts/AuthContext';
 import api, { type TokenResponse } from '../../services/api';
+import { SIGN_IN_TAB_KEY, signInTab } from '../../services/authTabs';
 import { apiCode, apiMessage, isAccountStatusCode } from '../../services/errors';
 
 type LoginMode = 'password' | 'otp';
 
-export const Login: React.FC = () => {
+/** `platform`: the platform team's own address, the same form without the tabs. */
+export const Login: React.FC<{ platform?: boolean }> = ({ platform = false }) => {
   const navigate = useNavigate();
   const location = useLocation();
   const { login } = useAuth();
+  const [params] = useSearchParams();
+  const tab = signInTab(params.get('as'), localStorage.getItem(SIGN_IN_TAB_KEY));
 
   const [mode, setMode] = useState<LoginMode>('password');
   const [email, setEmail] = useState('');
@@ -27,6 +32,8 @@ export const Login: React.FC = () => {
 
   const signedIn = (tokens: TokenResponse) => {
     login(tokens);
+    if (platform) return; // SignedOutOnly sends them on, by role
+    localStorage.setItem(SIGN_IN_TAB_KEY, tab);
     navigate(tokens.userType === 'ADMIN' ? '/admin/dashboard' : '/dashboard');
   };
 
@@ -101,10 +108,7 @@ export const Login: React.FC = () => {
 
   return (
     <div>
-      <div className="flex p-1 bg-[#DFE6E1] rounded-[14px] mb-6" role="tablist" aria-label="Log in or register">
-        <span role="tab" aria-selected="true" className="flex-1 py-2.5 text-center text-sm font-semibold rounded-[11px] bg-white text-[var(--color-text)] shadow-sm">Log in</span>
-        <Link role="tab" aria-selected="false" to="/register" className="flex-1 py-2.5 text-center text-sm font-medium rounded-[11px] text-[var(--color-neutral-600)] hover:text-[var(--color-text)]">Register</Link>
-      </div>
+      {!platform && <AuthTabs active={tab} />}
 
       <h2 className="text-[30px] leading-tight font-bold tracking-tight text-[var(--color-text)] al-enter">Welcome back</h2>
       <p className="mt-1 mb-4 text-[15px] text-[var(--color-neutral-600)] al-enter" style={{ '--al-i': 1 } as React.CSSProperties}>
