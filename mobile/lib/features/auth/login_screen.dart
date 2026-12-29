@@ -8,14 +8,12 @@ import 'account_status_screen.dart';
 import '../../core/theme.dart';
 import '../../shared/motion.dart';
 import '../../shared/page_header.dart';
-import '../../shared/segmented_tabs.dart';
+import 'auth_tabs.dart';
 import 'auth_widgets.dart';
 import 'session_provider.dart';
 
-enum _Mode { login, register }
-
-/// DS3 (AUTH-01): dark welcome header, then Log in / Register. Log in keeps both ways in:
-/// password, or a code sent by email. Register lists the three ways to join.
+/// DS3 (AUTH-01): dark welcome header, then Resident / Admin / Register society. The two sign-in
+/// tabs share one form (password, or a code sent by email). Register lists the three ways to join.
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
 
@@ -24,7 +22,24 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
-  _Mode _mode = _Mode.login;
+  AuthTab _tab = AuthTab.resident;
+  bool _touched = false;
+
+  @override
+  void initState() {
+    super.initState();
+    SignInTabMemory.read().then((tab) {
+      if (mounted && !_touched) setState(() => _tab = tab);
+    });
+  }
+
+  void _select(AuthTab tab) {
+    setState(() {
+      _touched = true;
+      _tab = tab;
+    });
+    if (tab != AuthTab.register) SignInTabMemory.save(tab);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -38,17 +53,13 @@ class _LoginScreenState extends State<LoginScreen> {
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  SegmentedTabs<_Mode>(
-                    segments: const [(_Mode.login, 'Log in'), (_Mode.register, 'Register')],
-                    selected: _mode,
-                    onChanged: (m) => setState(() => _mode = m),
-                  ),
+                  AuthTabs(selected: _tab, onChanged: _select),
                   const SizedBox(height: 18),
                   AnimatedSwitcher(
                     duration: Motion.enabled(context) ? const Duration(milliseconds: 240) : Duration.zero,
-                    child: _mode == _Mode.login
-                        ? const _LoginPanel(key: ValueKey('login'))
-                        : const _RegisterPanel(key: ValueKey('register')),
+                    child: _tab == AuthTab.register
+                        ? const _RegisterPanel(key: ValueKey('register'))
+                        : const _LoginPanel(key: ValueKey('login')),
                   ),
                 ]),
               ),

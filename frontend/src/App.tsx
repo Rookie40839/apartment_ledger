@@ -44,6 +44,7 @@ function App() {
         {/* Public Auth Routes */}
         <Route element={<AuthLayout />}>
           <Route path="/login" element={<SignedOutOnly><Login /></SignedOutOnly>} />
+          <Route path="/platform/login" element={<SignedOutOnly platform><Login platform /></SignedOutOnly>} />
           <Route path="/register" element={<SocietyRegistration />} />
           <Route path="/register/admin" element={<AdminRegistration />} />
           <Route path="/register/resident" element={<ResidentRegistration />} />
