@@ -367,9 +367,9 @@ public class CommunityService {
     /**
      * Someone reports a discussion, or one reply in it when {@code replyId} is set, or the person who
      * wrote it. Every active admin is told who wrote what and why it was reported, and can then remove
-     * it. The author is not told. One person's repeat report of the same post on one day is ignored.
+     * it. The author is not told, and nobody is told who reported it: it is
+     * kept out of the audit log because admins read that. One person's repeat report of the same post on one day is ignored.
      */
-    @Auditable(module = "COMMUNITY", action = "REPORT_CONTENT")
     @Transactional
     public void reportContent(UUID societyId, UUID reporterId, UUID discussionId, UUID replyId, String reason) {
         Discussion discussion = visibleDiscussion(societyId, discussionId);

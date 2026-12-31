@@ -49,6 +49,7 @@ Apps that let users create an account must offer deletion **in the app and on th
 | Device or other IDs | Yes when push is on: the Firebase notification token. No analytics or ad SDK, no advertising ID | Notifications | No |
 
   Data is encrypted in transit (HTTPS). Users can request deletion (section 4).
+- [x] Photo and video permissions: `open_filex` adds READ_MEDIA_*; `mobile/tool/strip_media_permissions.py` removes them and `mobile-release` fails if they come back. No declaration needed.
 - [ ] Declare permissions: location is used only during registration. If the manifest keeps ACCESS_FINE_LOCATION, be ready to justify it in review.
 
 ## 6. Pre-launch checks
