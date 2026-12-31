@@ -18,7 +18,7 @@ import '../../shared/page_header.dart';
 class CommunityScreen extends StatelessWidget {
   const CommunityScreen({super.key, this.tab});
 
-  /// The tab to start on: 'meetings' or 'polls'; anything else is Notices.
+  /// The tab to start on: 'meetings', 'polls' or 'discussions'; anything else is Notices.
   final String? tab;
 
   @override
@@ -26,7 +26,7 @@ class CommunityScreen extends StatelessWidget {
     return DefaultTabController(
       key: ValueKey(tab), // a link to another tab also works once this screen is open
       length: 4,
-      initialIndex: switch (tab) { 'meetings' => 1, 'polls' => 2, _ => 0 },
+      initialIndex: switch (tab) { 'meetings' => 1, 'polls' => 2, 'discussions' => 3, _ => 0 },
       child: const Scaffold(
         body: Column(children: [
           _CommunityTabs(),

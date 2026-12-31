@@ -394,11 +394,13 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
   const [replyText, setReplyText] = useState('');
   const [starting, setStarting] = useState(false);
   const [msg, setMsg] = useState('');
+  const [reported, setReported] = useState('');
   const [busy, setBusy] = useState('');
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key);
     setMsg('');
+    setReported('');
     try {
       await fn();
     } catch (err) {
@@ -408,9 +410,20 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
     }
   };
 
+  /** Tells the society's admins about a discussion, or one reply in it. */
+  const report = (discussionId: string, replyId: string | null) => {
+    const reason = window.prompt("What is wrong with this post? Your society's admins will see it, who wrote it and your reason.")?.trim();
+    if (!reason) return;
+    run(`r${replyId ?? discussionId}`, async () => {
+      await api.post(`${base}/discussions/${discussionId}/report`, { replyId, reason: reason.slice(0, 500) });
+      setReported("Reported. Your society's admins have been told.");
+    });
+  };
+
   return (
     <div className="space-y-4">
       {msg && <Alert>{msg}</Alert>}
+      {reported && <p role="status" className="text-sm text-[var(--color-text-muted)]">{reported}</p>}
       {canPost && !starting && <Button size="sm" className="rounded-full" onClick={() => setStarting(true)}>+ New thread</Button>}
       {starting && (
         <Surface><form className="space-y-3" onSubmit={(e) => {
@@ -454,6 +467,7 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
               <span className="flex items-center gap-2">
                 {pinned && <span className="inline-flex items-center gap-1 text-xs font-medium text-[var(--color-text-muted)]"><Pin size={13} aria-hidden="true" /> Pinned</span>}
                 {closed && <Pill>Closed</Pill>}
+                <button className="text-xs text-[var(--color-text-muted)] hover:underline" onClick={() => report(d.id, null)}>Report</button>
               </span>
               <button className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-[var(--color-action)] hover:underline" onClick={() => { setOpen(open === d.id ? null : d.id); setReplyText(''); }}>
                 <MessageSquare size={14} aria-hidden="true" />
@@ -463,7 +477,13 @@ const Discussions: React.FC<{ manage: boolean; canPost: boolean }> = ({ manage, 
             {open === d.id && (
               <div className="pl-4 border-l-2 border-[var(--color-action-soft)] space-y-3">
                 {replies.loading ? <Loading /> : !replies.data?.length ? <p className="text-sm text-[var(--color-neutral-500)]">No replies yet.</p> : replies.data.map((r) => (
-                  <div key={r.id} className="text-sm"><p className="whitespace-pre-wrap">{r.body}</p><p className="text-xs text-[var(--color-neutral-500)]">{r.authorType === 'ADMIN' ? 'Committee' : 'Resident'} · {when(r.createdAt)}</p></div>
+                  <div key={r.id} className="text-sm"><p className="whitespace-pre-wrap">{r.body}</p><p className="text-xs text-[var(--color-neutral-500)]">{r.authorType === 'ADMIN' ? 'Committee' : 'Resident'} · {when(r.createdAt)}
+                    <button className="ml-3 hover:underline" onClick={() => report(d.id, r.id)}>Report</button>
+                    {manage && <button className="ml-3 hover:underline" onClick={() => {
+                      if (!window.confirm('Remove this reply? Nobody will see it any more.')) return;
+                      run(`q${r.id}`, async () => { await api.delete(`${base}/admin/discussions/${d.id}/replies/${r.id}`); await replies.reload(); });
+                    }}>Remove</button>}
+                  </p></div>
                 ))}
                 {canPost && !closed && (
                   <form className="flex gap-2" onSubmit={(e) => {
@@ -495,7 +515,7 @@ export const Community: React.FC = () => {
   const { role, userType } = useAuth();
   const resident = userType === 'RESIDENT' || role === 'RESIDENT';
   const manage = canManageCommunity(role);
-  const [tab, setTab] = useState<Tab>('notices');
+  const [tab, setTab] = useState<Tab>(new URLSearchParams(window.location.search).get('tab') === 'discussions' ? 'discussions' : 'notices');
   return (
     <div className="space-y-5">
       <PageHeader

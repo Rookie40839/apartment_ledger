@@ -207,6 +207,10 @@ abstract class CommunityRepository {
   Future<void> togglePin(String discussionId);
   Future<void> toggleClose(String discussionId);
   Future<void> removeDiscussion(String discussionId);
+
+  /// Tells the society's admins about a post. [replyId] is null when the discussion itself is reported.
+  Future<void> report(String discussionId, {String? replyId, required String reason});
+  Future<void> removeReply(String discussionId, String replyId);
 }
 
 class DioCommunityRepository implements CommunityRepository {
@@ -311,6 +315,12 @@ class DioCommunityRepository implements CommunityRepository {
   Future<void> toggleClose(String id) => _post('/admin/discussions/$id/close');
   @override
   Future<void> removeDiscussion(String id) => _run(() => _dio.delete<void>('$_base/admin/discussions/$id'));
+  @override
+  Future<void> report(String id, {String? replyId, required String reason}) =>
+      _post('/discussions/$id/report', {'replyId': replyId, 'reason': reason});
+  @override
+  Future<void> removeReply(String id, String replyId) =>
+      _run(() => _dio.delete<void>('$_base/admin/discussions/$id/replies/$replyId'));
 }
 
 final communityRepositoryProvider =

@@ -7,6 +7,16 @@ import 'community_repository.dart';
 import 'community_screen.dart';
 import '../../shared/chrome.dart';
 
+/// Why someone reports a post or the person who wrote it. Sent to the society's admins as is.
+const reportReasons = [
+  'Abusive or hateful',
+  'Harassment by this person',
+  'Sexual or violent content',
+  'Spam or a scam',
+  "Shares someone's private details",
+  'Something else',
+];
+
 class DiscussionDetailScreen extends ConsumerStatefulWidget {
   const DiscussionDetailScreen({super.key, required this.discussionId});
   final String discussionId;
@@ -52,6 +62,40 @@ class _DiscussionDetailState extends ConsumerState<DiscussionDetailScreen> {
     ref.invalidate(discussionsProvider);
   }
 
+  Future<void> _report({String? replyId}) async {
+    final reason = await showDialog<String>(
+      context: context,
+      builder: (ctx) => SimpleDialog(
+        title: Text(replyId == null ? 'Report this discussion' : 'Report this reply'),
+        children: [
+          const Padding(
+            padding: EdgeInsets.fromLTRB(24, 0, 24, 8),
+            child: Text("Your society's admins will see the post, who wrote it and your reason. "
+                'The person who wrote it is not told.'),
+          ),
+          for (final r in reportReasons)
+            SimpleDialogOption(onPressed: () => Navigator.pop(ctx, r), child: Text(r)),
+          SimpleDialogOption(onPressed: () => Navigator.pop(ctx), child: const Text('Cancel')),
+        ],
+      ),
+    );
+    if (reason == null || !mounted) return;
+    final ok = await runWithToast(context,
+        () => ref.read(communityRepositoryProvider).report(widget.discussionId, replyId: replyId, reason: reason));
+    if (!ok || !mounted) return;
+    ScaffoldMessenger.of(context)
+        .showSnackBar(const SnackBar(content: Text("Reported. Your society's admins have been told.")));
+  }
+
+  Future<void> _removeReply(DiscussionReply r) async {
+    final sure = await confirmAction(context,
+        title: 'Remove this reply?', text: 'Nobody will see it any more.', confirm: 'Remove');
+    if (!sure || !mounted) return;
+    final ok =
+        await runWithToast(context, () => ref.read(communityRepositoryProvider).removeReply(widget.discussionId, r.id));
+    if (ok) ref.invalidate(repliesProvider(widget.discussionId));
+  }
+
   @override
   Widget build(BuildContext context) {
     final role = roleOf(ref);
@@ -66,6 +110,12 @@ class _DiscussionDetailState extends ConsumerState<DiscussionDetailScreen> {
       appBar: SubPageAppBar(
         title: const Text('Discussion'),
         actions: [
+          if (d != null)
+            IconButton(
+              tooltip: 'Report',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => _report(),
+            ),
           if (manage && d != null) ...[
             IconButton(
               tooltip: d.pinned ? 'Unpin' : 'Pin',
@@ -111,6 +161,14 @@ class _DiscussionDetailState extends ConsumerState<DiscussionDetailScreen> {
                                   title: Text(r.body),
                                   subtitle: Text(
                                       '${r.authorType == 'ADMIN' ? 'Admin' : 'Resident'} · ${dateTimeLabel(r.createdAt)}'),
+                                  trailing: PopupMenuButton<String>(
+                                    tooltip: 'Reply options',
+                                    onSelected: (v) => v == 'report' ? _report(replyId: r.id) : _removeReply(r),
+                                    itemBuilder: (_) => [
+                                      const PopupMenuItem(value: 'report', child: Text('Report')),
+                                      if (manage) const PopupMenuItem(value: 'remove', child: Text('Remove')),
+                                    ],
+                                  ),
                                 ),
                               ),
                           ]),

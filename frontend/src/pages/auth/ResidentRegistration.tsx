@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
+import { LegalLine } from '../../components/LegalLine';
 import { GPSCapture } from '../../components/GPSCapture';
 import { EmailVerifyBox, PhoneVerifyBox, type Verified } from '../../components/VerifyBoxes';
 import { useAppConfig } from '../../hooks/useAppConfig';
@@ -190,6 +191,7 @@ export const ResidentRegistration: React.FC = () => {
             <button type="button" onClick={() => setStep(1)} className="text-sm font-medium text-[var(--color-neutral-600)] hover:text-[var(--color-neutral-900)]">Back</button>
             <Button type="submit" isLoading={loading} disabled={!gps && !skipLocation}>Complete Registration</Button>
           </div>
+          <LegalLine />
         </form>
       )}
 

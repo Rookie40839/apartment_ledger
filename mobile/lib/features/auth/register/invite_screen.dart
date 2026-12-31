@@ -6,6 +6,7 @@ import '../../../core/api_error.dart';
 import '../../../core/phone_verification.dart';
 import '../../../core/theme.dart';
 import '../../admin/people/invites_screen.dart' show roleLabel;
+import '../../../shared/legal_links.dart';
 import '../auth_widgets.dart';
 import 'gps_capture.dart';
 import 'email_verification.dart';
@@ -285,6 +286,7 @@ class _StaffInviteFormState extends ConsumerState<StaffInviteForm> {
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
             : const Text('Create account'),
       ),
+      const LegalLinks(agree: true),
     ]);
   }
 }
@@ -496,6 +498,7 @@ class _ResidentInviteFormState extends ConsumerState<ResidentInviteForm> {
             ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
             : const Text('Create account'),
       ),
+      const LegalLinks(agree: true),
     ]);
   }
 }
