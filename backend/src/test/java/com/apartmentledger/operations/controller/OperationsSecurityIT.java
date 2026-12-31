@@ -73,6 +73,8 @@ public class OperationsSecurityIT {
     @MockBean private NotificationRepository notificationRepository;
     @MockBean private DashboardService dashboardService;
     @MockBean private ComplaintService complaintService;
+    @MockBean private com.apartmentledger.operations.service.NotificationDispatchLog dispatchLog;
+    @MockBean private com.apartmentledger.auth.repository.AdminRepository adminRepository;
     @MockBean private ResidentRepository residentRepository;
     @MockBean private EmailSender emailSender;
     @MockBean private RazorpayService razorpayService;
@@ -107,6 +109,7 @@ public class OperationsSecurityIT {
                 new Check("POST", "/api/v1/community/admin/meetings", "{\"title\":\"M\",\"scheduledAt\":\"2030-01-01T10:00:00Z\"}"),
                 new Check("POST", "/api/v1/community/admin/discussions/" + someId + "/pin", null),
                 new Check("POST", "/api/v1/community/admin/discussions/" + someId + "/close", null),
+                new Check("DELETE", "/api/v1/community/admin/discussions/" + someId + "/replies/" + someId, null),
                 new Check("GET", "/api/v1/dashboard/admin", null)
         );
 
