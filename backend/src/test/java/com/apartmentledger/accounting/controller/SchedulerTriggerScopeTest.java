@@ -17,6 +17,7 @@ import com.apartmentledger.accounting.service.LedgerService;
 import com.apartmentledger.accounting.service.RecurringExpenseService;
 import com.apartmentledger.auth.entity.Society;
 import com.apartmentledger.auth.repository.SocietyRepository;
+import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.rls.TenantContext;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import org.junit.jupiter.api.AfterEach;
@@ -31,8 +32,6 @@ import org.mockito.quality.Strictness;
 import org.springframework.test.util.ReflectionTestUtils;
 import org.springframework.transaction.support.TransactionTemplate;
 
-import java.time.LocalDate;
-import java.time.ZonedDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -78,6 +77,8 @@ class SchedulerTriggerScopeTest {
 
     @BeforeEach
     void setUp() {
+        // Mid-month: on the 1st, a run missed yesterday and today's own run are both due, which is two expenses.
+        AppTime.useClock(java.time.Clock.fixed(java.time.Instant.parse("2026-12-15T05:00:00Z"), AppTime.ZONE));
         AdvanceServiceTest.FakeLedger.wire(ledgerEntryRepository, ledger);
         doAnswer(i -> {
             Consumer<Object> action = i.getArgument(0);
@@ -135,6 +136,7 @@ class SchedulerTriggerScopeTest {
 
     @AfterEach
     void tearDown() {
+        AppTime.useSystemClock();
         TenantContext.clear();
     }
 
@@ -187,10 +189,10 @@ class SchedulerTriggerScopeTest {
         b.setSocietyId(societyId);
         b.setFlatId(UUID.randomUUID());
         b.setAptCode("A1");
-        b.setBillingMonth(LocalDate.now().minusMonths(2).withDayOfMonth(1));
+        b.setBillingMonth(AppTime.today().minusMonths(2).withDayOfMonth(1));
         b.setBaseAmountPaise(500_000L);
         b.setTotalPaise(500_000L);
-        b.setDueDate(LocalDate.now().minusDays(40));
+        b.setDueDate(AppTime.today().minusDays(40));
         b.setStatus("PENDING");
         bills.add(b);
         return b;
@@ -204,7 +206,7 @@ class SchedulerTriggerScopeTest {
         t.setCreatedBy(UUID.randomUUID());
         t.setAmountPaise(100_000L);
         t.setCronExpression("0 0 1 1 * *");
-        t.setNextRunAt(ZonedDateTime.now().minusDays(1));
+        t.setNextRunAt(AppTime.now().minusDays(1));
         t.setActive(true);
         return t;
     }
