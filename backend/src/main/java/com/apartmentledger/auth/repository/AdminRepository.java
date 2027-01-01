@@ -25,6 +25,7 @@ public interface AdminRepository extends JpaRepository<Admin, UUID> {
     boolean existsByEmail(@org.springframework.data.repository.query.Param("email") String email);
 
     long countBySocietyId(UUID societyId);
+    long countBySocietyIdAndStatus(UUID societyId, String status);
 
     // ---- FT5 ----
     java.util.List<Admin> findBySocietyIdAndStatusOrderByCreatedAtAsc(UUID societyId, String status);

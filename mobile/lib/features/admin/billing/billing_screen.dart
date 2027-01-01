@@ -6,11 +6,12 @@ import 'package:material_ui/material_ui.dart';
 import '../../../core/api_error.dart';
 import '../../../core/file_download.dart';
 import '../../../core/money.dart';
+import '../../../core/paging.dart';
 import '../../../shared/async_body.dart';
 import '../../auth/session_provider.dart';
 import '../../community/community_screen.dart' show promptFields, runWithToast;
 import '../../resident/dues/dues_repository.dart';
-import '../../resident/dues/dues_screen.dart' show dateTimeLabel, shortMonthLabel, DuesFilter, StatusChip, dateLabel, duesFilterMatches, monthLabel;
+import '../../resident/dues/dues_screen.dart' show dateTimeLabel, shortMonthLabel, StatusChip, dateLabel, monthLabel;
 import '../../resident/dues/utr_payment.dart' show maxPaymentNote;
 import '../admin_dashboard_repository.dart';
 import 'billing_repository.dart';
@@ -25,9 +26,12 @@ import '../../../shared/page_header.dart';
 import '../../../shared/segmented_tabs.dart';
 import '../../../shared/stat_tile.dart';
 import '../../../shared/filter_chips.dart';
+import '../../../shared/debouncer.dart';
+import '../../../shared/pager.dart';
 
 void _refreshAll(WidgetRef ref) {
   ref.invalidate(adminBillsProvider);
+  ref.invalidate(billSummaryProvider);
   ref.invalidate(writeOffsProvider);
   ref.invalidate(adminPaymentsProvider);
   ref.invalidate(flaggedPaymentsProvider);
@@ -86,17 +90,9 @@ class _BillingScreenState extends ConsumerState<BillingScreen> {
   }
 }
 
+// DS4 (ADM-04): Due is every unpaid bill; Overdue is the unpaid ones past their due date (or marked OVERDUE).
+// The server applies them, by the same rule as the resident's dues.
 const _filters = [('ALL', 'All'), ('PAID', 'Paid'), ('DUE', 'Pending'), ('OVERDUE', 'Overdue'), ('VOID', 'Void')];
-
-/// DS4 (ADM-04): Due is every unpaid bill; Overdue is the unpaid ones past their due date
-/// (or marked OVERDUE), the same rule as the resident's dues.
-bool adminBillMatches(Bill b, String filter, DateTime today) => switch (filter) {
-      'DUE' => b.isPayable,
-      'OVERDUE' => duesFilterMatches(b, DuesFilter.overdue, today),
-      'PAID' => b.isPaid,
-      'VOID' => b.status == 'VOID' || b.status == 'CANCELLED',
-      _ => true,
-    };
 
 class _BillsTab extends ConsumerStatefulWidget {
   const _BillsTab({super.key, required this.canWrite, required this.header});
@@ -110,120 +106,125 @@ class _BillsTabState extends ConsumerState<_BillsTab> {
   String _filter = 'ALL';
   String _search = '';
   String? _month; // yyyy-MM-01, or null for every month
+  int _page = 0;
+  BillSummary? _summary; // stays on screen while another month loads
+  final _typing = Debouncer();
 
-  bool _isVoid(Bill b) => b.status == 'VOID' || b.status == 'CANCELLED';
+  @override
+  void dispose() {
+    _typing.dispose();
+    super.dispose();
+  }
+
+  /// A new filter starts at the first page.
+  void _show(VoidCallback change) => setState(() {
+        change();
+        _page = 0;
+      });
 
   @override
   Widget build(BuildContext context) {
-    return AsyncBody<List<Bill>>(
-      value: ref.watch(adminBillsProvider),
-      onRetry: () => ref.invalidate(adminBillsProvider),
-      data: (all) {
-        final today = DateTime.now();
-        final months = {for (final b in all) b.billingMonth}.toList()..sort((a, b) => b.compareTo(a));
-        final inMonth = [for (final b in all) if (_month == null || b.billingMonth == _month) b];
-        final live = [for (final b in inMonth) if (!_isVoid(b)) b];
-        final billed = live.fold<int>(0, (t, b) => t + b.totalPaise);
-        final collected = live.fold<int>(0, (t, b) => t + b.amountPaidPaise);
-        final pending = live.where((b) => b.isPayable).fold<int>(0, (t, b) => t + b.outstandingPaise);
-        final overdue = live
-            .where((b) => duesFilterMatches(b, DuesFilter.overdue, today))
-            .fold<int>(0, (t, b) => t + b.outstandingPaise);
-        final list = [
-          for (final b in inMonth)
-            if (adminBillMatches(b, _filter, today) &&
-                (_search.isEmpty || (b.aptCode ?? '').toLowerCase().contains(_search)))
-              b,
-        ];
-        Widget tile(String label, int paise, [Color? color]) => StatTile(
-              label: label,
-              value: AmountText(paise, fontSize: 22, color: color, compact: true, currencyScale: 0.85),
-            );
-        Widget pair(Widget a, Widget b) => Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  Expanded(child: a),
-                  const SizedBox(width: 10),
-                  Expanded(child: b),
-                ]),
-              ),
-            );
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(adminBillsProvider);
-            await ref.read(adminBillsProvider.future);
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: staggered([
-              ...widget.header,
-              pair(tile('Total billed', billed), tile('Collected', collected, AppColors.action)),
-              pair(tile('Pending', pending, const Color(0xFFB0700E)), tile('Overdue', overdue, AppColors.danger)),
-              Row(children: [
-                Expanded(
-                  child: TextField(
-                    decoration: const InputDecoration(
-                        prefixIcon: Icon(LucideIcons.search, size: 18), hintText: 'Search apt code'),
-                    onChanged: (v) => setState(() => _search = v.trim().toLowerCase()),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                SizedBox(
-                  width: 130,
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: _month,
-                    isExpanded: true,
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('All months')),
-                      for (final m in months) DropdownMenuItem(value: m, child: Text(shortMonthLabel(m))),
-                    ],
-                    onChanged: (v) => setState(() => _month = v),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              FilterChips<String>(
-                options: _filters,
-                selected: _filter,
-                onSelected: (v) => setState(() => _filter = v),
-              ),
-              const SizedBox(height: 12),
-              if (list.isEmpty)
-                const AppCard(child: Text('No bills match.', style: TextStyle(color: AppColors.textMuted)))
-              else
-                AppCard(
-                  padding: EdgeInsets.zero,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const _BillHeaderRow(),
-                      for (final b in list) _BillTile(bill: b, canWrite: widget.canWrite),
-                    ]),
-                  ),
-                ),
-              const SizedBox(height: 14),
-              if (widget.canWrite)
-                PressScale(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                        backgroundColor: AppColors.ink, minimumSize: const Size.fromHeight(50)),
-                    onPressed: () => Navigator.of(context)
-                        .push(MaterialPageRoute<void>(builder: (_) => const GenerateBillsScreen())),
-                    icon: const Icon(LucideIcons.plus, size: 18),
-                    label: const Text('Generate bills'),
-                  ),
-                ),
-              const SizedBox(height: 10),
-              const Text('Apartment code is the primary key for every billing action. Tap a bill for its actions.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-              const SizedBox(height: 12),
-              const AdStrip(placement: AdPlacement.bottom, screen: 'BILLING'),
+    final query = (filter: _filter, month: _month, search: _search, page: _page);
+    final summary = _summary = ref.watch(billSummaryProvider(_month)).valueOrNull ?? _summary;
+    Widget tile(String label, int? paise, [Color? color]) => StatTile(
+          label: label,
+          value: paise == null
+              ? const Text('–')
+              : AmountText(paise, fontSize: 22, color: color, compact: true, currencyScale: 0.85),
+        );
+    Widget pair(Widget a, Widget b) => Padding(
+          padding: const EdgeInsets.only(bottom: 10),
+          child: IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              Expanded(child: a),
+              const SizedBox(width: 10),
+              Expanded(child: b),
             ]),
           ),
         );
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(billSummaryProvider);
+        ref.invalidate(adminBillsProvider);
+        await ref.read(adminBillsProvider(query).future);
       },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: staggered([
+          ...widget.header,
+          pair(tile('Total billed', summary?.billedPaise), tile('Collected', summary?.collectedPaise, AppColors.action)),
+          pair(tile('Pending', summary?.duePaise, const Color(0xFFB0700E)), tile('Overdue', summary?.overduePaise, AppColors.danger)),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                decoration: const InputDecoration(
+                    prefixIcon: Icon(LucideIcons.search, size: 18), hintText: 'Search apt code'),
+                onChanged: (v) => _typing(() => _show(() => _search = v.trim())),
+              ),
+            ),
+            const SizedBox(width: 10),
+            SizedBox(
+              width: 130,
+              child: DropdownButtonFormField<String?>(
+                initialValue: _month,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('All months')),
+                  for (final m in summary?.months ?? const <String>[]) DropdownMenuItem(value: m, child: Text(shortMonthLabel(m))),
+                ],
+                onChanged: (v) => _show(() => _month = v),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          FilterChips<String>(
+            options: _filters,
+            selected: _filter,
+            onSelected: (v) => _show(() => _filter = v),
+          ),
+          const SizedBox(height: 12),
+          AsyncBodyInline<PageOf<Bill>>(
+            value: ref.watch(adminBillsProvider(query)),
+            onRetry: () {
+              ref.invalidate(billSummaryProvider);
+              ref.invalidate(adminBillsProvider);
+            },
+            data: (found) => found.items.isEmpty
+                ? const AppCard(child: Text('No bills match.', style: TextStyle(color: AppColors.textMuted)))
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const _BillHeaderRow(),
+                          for (final b in found.items) _BillTile(bill: b, canWrite: widget.canWrite),
+                        ]),
+                      ),
+                    ),
+                    Pager(page: found, onPage: (p) => setState(() => _page = p)),
+                  ]),
+          ),
+          const SizedBox(height: 14),
+          if (widget.canWrite)
+            PressScale(
+              child: FilledButton.icon(
+                style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.ink, minimumSize: const Size.fromHeight(50)),
+                onPressed: () => Navigator.of(context)
+                    .push(MaterialPageRoute<void>(builder: (_) => const GenerateBillsScreen())),
+                icon: const Icon(LucideIcons.plus, size: 18),
+                label: const Text('Generate bills'),
+              ),
+            ),
+          const SizedBox(height: 10),
+          const Text('Apartment code is the primary key for every billing action. Tap a bill for its actions.',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          const SizedBox(height: 12),
+          const AdStrip(placement: AdPlacement.bottom, screen: 'BILLING'),
+        ]),
+      ),
     );
   }
 }
@@ -410,73 +411,80 @@ class _WrittenOff extends ConsumerWidget {
   }
 }
 
-class _PaymentsTab extends ConsumerWidget {
+class _PaymentsTab extends ConsumerStatefulWidget {
   const _PaymentsTab({super.key, required this.canWrite, required this.header});
   final bool canWrite;
   final List<Widget> header;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<_PaymentsTab> createState() => _PaymentsTabState();
+}
+
+class _PaymentsTabState extends ConsumerState<_PaymentsTab> {
+  int _page = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    final canWrite = widget.canWrite;
     final flagged = ref.watch(flaggedPaymentsProvider).valueOrNull ?? const <Payment>[];
     final submittedValue = ref.watch(submittedPaymentsProvider);
     final submitted = submittedValue.valueOrNull ?? const <SubmittedPayment>[];
-    return AsyncBody<List<Payment>>(
-      value: ref.watch(adminPaymentsProvider),
-      onRetry: () => ref.invalidate(adminPaymentsProvider),
-      data: (all) {
-        // Submitted and flagged ones appear once, in their own sections, not again in the list below.
-        final list = [for (final p in all) if (p.status != 'FLAGGED' && p.status != 'SUBMITTED') p];
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(flaggedPaymentsProvider);
-            ref.invalidate(submittedPaymentsProvider);
-            ref.invalidate(adminPaymentsProvider);
-            await ref.read(adminPaymentsProvider.future);
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: [
-              ...header,
-              // Said out loud: these rows are left out of the list below, so a failure must not hide them.
-              if (submittedValue.hasError)
-                Card(
-                  child: ListTile(
-                    title: const Text('Could not load the payments to confirm.'),
-                    trailing: TextButton(
-                      onPressed: () => ref.invalidate(submittedPaymentsProvider),
-                      child: const Text('Try again'),
-                    ),
-                  ),
-                ),
-              if (submitted.isNotEmpty) ...[
-                Text('To confirm (${submitted.length})', style: Theme.of(context).textTheme.titleMedium),
-                const Padding(
-                  padding: EdgeInsets.only(top: 4, bottom: 8),
-                  child: Text('Residents paid and entered these UTRs. Find each one in your bank or UPI statement '
-                      'before confirming.'),
-                ),
-                for (final p in submitted) SubmittedPaymentTile(payment: p, canWrite: canWrite),
-                const Divider(height: 32),
-              ],
-              if (flagged.isNotEmpty) ...[
-                Text('Needs review (${flagged.length})', style: Theme.of(context).textTheme.titleMedium),
-                const Padding(
-                  padding: EdgeInsets.only(top: 4, bottom: 8),
-                  child: Text('Recorded within 5 minutes of an identical payment on the same bill. '
-                      'Confirm only if the money really came in twice.'),
-                ),
-                for (final p in flagged) FlaggedPaymentTile(payment: p, canWrite: canWrite),
-                const Divider(height: 32),
-              ],
-              if (list.isEmpty)
-                const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('No payments yet.')))
-              else
-                for (final p in list) _PaymentTile(p),
-            ],
-          ),
-        );
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(flaggedPaymentsProvider);
+        ref.invalidate(submittedPaymentsProvider);
+        ref.invalidate(adminPaymentsProvider);
+        await ref.read(adminPaymentsProvider(_page).future);
       },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: [
+          ...widget.header,
+          // Said out loud: these rows are left out of the list below, so a failure must not hide them.
+          if (submittedValue.hasError)
+            Card(
+              child: ListTile(
+                title: const Text('Could not load the payments to confirm.'),
+                trailing: TextButton(
+                  onPressed: () => ref.invalidate(submittedPaymentsProvider),
+                  child: const Text('Try again'),
+                ),
+              ),
+            ),
+          if (submitted.isNotEmpty) ...[
+            Text('To confirm (${submitted.length})', style: Theme.of(context).textTheme.titleMedium),
+            const Padding(
+              padding: EdgeInsets.only(top: 4, bottom: 8),
+              child: Text('Residents paid and entered these UTRs. Find each one in your bank or UPI statement '
+                  'before confirming.'),
+            ),
+            for (final p in submitted) SubmittedPaymentTile(payment: p, canWrite: canWrite),
+            const Divider(height: 32),
+          ],
+          if (flagged.isNotEmpty) ...[
+            Text('Needs review (${flagged.length})', style: Theme.of(context).textTheme.titleMedium),
+            const Padding(
+              padding: EdgeInsets.only(top: 4, bottom: 8),
+              child: Text('Recorded within 5 minutes of an identical payment on the same bill. '
+                  'Confirm only if the money really came in twice.'),
+            ),
+            for (final p in flagged) FlaggedPaymentTile(payment: p, canWrite: canWrite),
+            const Divider(height: 32),
+          ],
+          // Submitted and flagged ones are in their own sections above, so the server leaves them out of this list.
+          AsyncBodyInline<PageOf<Payment>>(
+            value: ref.watch(adminPaymentsProvider(_page)),
+            onRetry: () => ref.invalidate(adminPaymentsProvider),
+            data: (found) => found.items.isEmpty
+                ? const Padding(padding: EdgeInsets.only(top: 80), child: Center(child: Text('No payments yet.')))
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    for (final p in found.items) _PaymentTile(p),
+                    Pager(page: found, onPage: (p) => setState(() => _page = p)),
+                  ]),
+          ),
+        ],
+      ),
     );
   }
 }

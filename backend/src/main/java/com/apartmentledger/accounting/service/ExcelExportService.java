@@ -8,15 +8,19 @@ import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.IndianFormat;
 import com.apartmentledger.accounting.entity.LedgerEntry;
+import org.apache.poi.ss.SpreadsheetVersion;
 import org.apache.poi.ss.usermodel.*;
+import org.apache.poi.xssf.streaming.SXSSFWorkbook;
 import org.apache.poi.xssf.usermodel.XSSFWorkbook;
 import org.springframework.stereotype.Service;
 
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
+import java.io.OutputStream;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.stream.Stream;
 
 @Service
 public class ExcelExportService {
@@ -67,30 +71,32 @@ public class ExcelExportService {
         }
     }
 
-    public byte[] generateLedgerExcel(List<LedgerEntry> entries) throws IOException {
-        try (Workbook workbook = new XSSFWorkbook(); ByteArrayOutputStream out = new ByteArrayOutputStream()) {
-            Sheet sheet = workbook.createSheet("Ledger Entries");
+    private static final String[] LEDGER_COLUMNS = {"Date", "Account Type", "Entry Type", "Amount", "Description", "Ref Type"};
+    private static final int[] LEDGER_WIDTHS = {32, 24, 12, 14, 60, 20}; // characters; fitting them would need every row in memory
 
+    /** Writes the rows as they come, keeping only the latest 100 in memory. A full sheet continues on a new one. */
+    public void writeLedgerExcel(Stream<LedgerEntry> entries, OutputStream out) throws IOException {
+        writeLedgerExcel(entries, out, SpreadsheetVersion.EXCEL2007.getMaxRows());
+    }
+
+    void writeLedgerExcel(Stream<LedgerEntry> entries, OutputStream out, int maxRowsPerSheet) throws IOException {
+        SXSSFWorkbook workbook = new SXSSFWorkbook(100);
+        workbook.setCompressTempFiles(true);
+        try (workbook) {
             Font headerFont = workbook.createFont();
             headerFont.setBold(true);
             headerFont.setColor(IndexedColors.BLUE.getIndex());
-
             CellStyle headerCellStyle = workbook.createCellStyle();
             headerCellStyle.setFont(headerFont);
 
-            Row headerRow = sheet.createRow(0);
-
-            String[] columns = {"Date", "Account Type", "Entry Type", "Amount", "Description", "Ref Type"};
-            for (int i = 0; i < columns.length; i++) {
-                Cell cell = headerRow.createCell(i);
-                cell.setCellValue(columns[i]);
-                cell.setCellStyle(headerCellStyle);
-            }
-
+            Sheet sheet = ledgerSheet(workbook, headerCellStyle);
             int rowIdx = 1;
-            for (LedgerEntry entry : entries) {
+            for (LedgerEntry entry : (Iterable<LedgerEntry>) entries::iterator) {
+                if (rowIdx == maxRowsPerSheet) {
+                    sheet = ledgerSheet(workbook, headerCellStyle);
+                    rowIdx = 1;
+                }
                 Row row = sheet.createRow(rowIdx++);
-
                 row.createCell(0).setCellValue(entry.getCreatedAt().toString());
                 row.createCell(1).setCellValue(entry.getAccountType());
                 row.createCell(2).setCellValue(entry.getEntryType());
@@ -98,14 +104,20 @@ public class ExcelExportService {
                 row.createCell(4).setCellValue(entry.getDescription());
                 row.createCell(5).setCellValue(entry.getReferenceType());
             }
-
-            for (int i = 0; i < columns.length; i++) {
-                sheet.autoSizeColumn(i);
-            }
-
             workbook.write(out);
-            return out.toByteArray();
+        } finally {
+            workbook.dispose(); // the temporary files; close() alone leaves them in this version of POI
         }
+    }
+
+    private static Sheet ledgerSheet(Workbook workbook, CellStyle headerStyle) {
+        int number = workbook.getNumberOfSheets() + 1;
+        Sheet sheet = workbook.createSheet(number == 1 ? "Ledger Entries" : "Ledger Entries " + number);
+        header(sheet, 0, headerStyle, LEDGER_COLUMNS);
+        for (int i = 0; i < LEDGER_WIDTHS.length; i++) {
+            sheet.setColumnWidth(i, LEDGER_WIDTHS[i] * 256);
+        }
+        return sheet;
     }
 
     public byte[] generateCollectionReportExcel(List<CollectionReportResponse> collections) throws IOException {

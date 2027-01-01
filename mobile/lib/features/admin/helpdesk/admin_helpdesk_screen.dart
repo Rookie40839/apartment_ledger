@@ -8,12 +8,15 @@ import '../../auth/session_provider.dart';
 import 'admin_complaint_screen.dart';
 import 'complaint_categories_view.dart';
 import 'admin_helpdesk_repository.dart';
+import '../../../core/paging.dart';
 import '../../../core/theme.dart';
 import '../../../shared/ad_strip.dart';
 import '../../../shared/motion.dart';
 import '../../../shared/page_header.dart';
 import '../../../shared/stat_tile.dart';
 import '../../../shared/filter_chips.dart';
+import '../../../shared/debouncer.dart';
+import '../../../shared/pager.dart';
 import '../../../shared/segmented_tabs.dart';
 
 const _filters = [
@@ -23,15 +26,6 @@ const _filters = [
   ('RESOLVED', 'Resolved'),
   ('CLOSED', 'Closed'),
 ];
-
-bool matchesFilter(Complaint c, String filter) => switch (filter) {
-      'ACTIVE' => c.status == 'OPEN' || c.status == 'IN_PROGRESS',
-      'OPEN' => c.status == 'OPEN',
-      'IN_PROGRESS' => c.status == 'IN_PROGRESS',
-      'RESOLVED' => c.status == 'RESOLVED',
-      'CLOSED' => c.status == 'CLOSED',
-      _ => true,
-    };
 
 class AdminHelpdeskScreen extends ConsumerStatefulWidget {
   const AdminHelpdeskScreen({super.key});
@@ -43,6 +37,21 @@ class _AdminHelpdeskScreenState extends ConsumerState<AdminHelpdeskScreen> {
   String _filter = 'ALL';
   String? _category;
   String _apt = '';
+  int _page = 0;
+  final _typing = Debouncer();
+
+  @override
+  void dispose() {
+    _typing.dispose();
+    super.dispose();
+  }
+
+  /// A new filter starts at the first page.
+  void _show(VoidCallback change) => setState(() {
+        change();
+        _page = 0;
+      });
+
   int _tab = 0;
 
   // DS4 (ADM-09): Tickets / Analytics. The Kanban view is left out (optional in the prompt).
@@ -79,95 +88,93 @@ class _AdminHelpdeskScreenState extends ConsumerState<AdminHelpdeskScreen> {
   Widget _tickets(BuildContext context, List<Widget> header) {
     final cats = ref.watch(adminComplaintCategoriesProvider).valueOrNull ?? const <ComplaintCategory>[];
     final names = {for (final c in cats) c.id: c.name};
-    final avg = ref.watch(helpdeskAnalyticsProvider).valueOrNull?.averageResolutionHours;
-    return AsyncBody<List<Complaint>>(
-      value: ref.watch(adminComplaintsProvider),
-      onRetry: () => ref.invalidate(adminComplaintsProvider),
-      data: (all) {
-        int count(String s) => all.where((c) => c.status == s).length;
-        final list = [
-          for (final c in all)
-            if (matchesFilter(c, _filter) &&
-                (_category == null || c.categoryId == _category) &&
-                (_apt.isEmpty || (c.aptCode ?? '').toLowerCase().contains(_apt)))
-              c,
-        ];
-        Widget stat(String label, Widget value) => Expanded(child: StatTile(label: label, value: value));
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(adminComplaintsProvider);
-            ref.invalidate(helpdeskAnalyticsProvider);
-            await ref.read(adminComplaintsProvider.future);
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
-            children: staggered([
-              ...header,
-              IntrinsicHeight(
-                child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
-                  stat('Open', StatCount(count('OPEN'))),
-                  const SizedBox(width: 8),
-                  stat('In progress', StatCount(count('IN_PROGRESS'))),
-                  const SizedBox(width: 8),
-                  stat('Resolved', StatCount(count('RESOLVED'))),
-                  const SizedBox(width: 8),
-                  stat('Avg days',
-                      avg == null ? const Text('–') : CountUpText(avg / 24, decimals: 1)),
-                ]),
-              ),
-              const SizedBox(height: 12),
-              Row(children: [
-                Expanded(
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: _category,
-                    isExpanded: true,
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('All categories')),
-                      for (final c in cats) DropdownMenuItem(value: c.id, child: Text(c.name)),
-                    ],
-                    onChanged: (v) => setState(() => _category = v),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: TextField(
-                    decoration: const InputDecoration(hintText: 'Apt code'),
-                    onChanged: (v) => setState(() => _apt = v.trim().toLowerCase()),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 12),
-              FilterChips<String>(options: _filters, selected: _filter, onSelected: (v) => setState(() => _filter = v)),
-              const SizedBox(height: 12),
-              if (list.isEmpty)
-                const AppCard(child: Text('No complaints here.', style: TextStyle(color: AppColors.textMuted)))
-              else
-                AppCard(
-                  padding: EdgeInsets.zero,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const _TicketRow.header(),
-                      for (final c in list)
-                        _TicketRow(
-                          c: c,
-                          category: names[c.categoryId] ?? '',
-                          onTap: () => Navigator.of(context)
-                              .push(MaterialPageRoute<void>(builder: (_) => AdminComplaintScreen(complaintId: c.id))),
-                        ),
-                    ]),
-                  ),
-                ),
-              const SizedBox(height: 10),
-              const Text('Residents are notified on every status change. Resolving needs notes.',
-                  style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-              const SizedBox(height: 12),
-              const AdStrip(placement: AdPlacement.bottom, screen: 'HELPDESK'),
+    final counts = ref.watch(helpdeskAnalyticsProvider).valueOrNull;
+    final avg = counts?.averageResolutionHours;
+    final query = (status: _filter == 'ALL' ? null : _filter, categoryId: _category, search: _apt, page: _page);
+    Widget stat(String label, Widget value) => Expanded(child: StatTile(label: label, value: value));
+    Widget count(int? n) => n == null ? const Text('–') : StatCount(n);
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(adminComplaintsProvider);
+        ref.invalidate(helpdeskAnalyticsProvider);
+        await ref.read(adminComplaintsProvider(query).future);
+      },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+        children: staggered([
+          ...header,
+          IntrinsicHeight(
+            child: Row(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              stat('Open', count(counts?.open)),
+              const SizedBox(width: 8),
+              stat('In progress', count(counts?.inProgress)),
+              const SizedBox(width: 8),
+              stat('Resolved', count(counts?.resolved)),
+              const SizedBox(width: 8),
+              stat('Avg days',
+                  avg == null ? const Text('–') : CountUpText(avg / 24, decimals: 1)),
             ]),
           ),
-        );
-      },
+          const SizedBox(height: 12),
+          Row(children: [
+            Expanded(
+              child: DropdownButtonFormField<String?>(
+                initialValue: _category,
+                isExpanded: true,
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('All categories')),
+                  for (final c in cats) DropdownMenuItem(value: c.id, child: Text(c.name)),
+                ],
+                onChanged: (v) => _show(() => _category = v),
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: TextField(
+                decoration: const InputDecoration(hintText: 'Apt code'),
+                onChanged: (v) => _typing(() => _show(() => _apt = v.trim())),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 12),
+          FilterChips<String>(options: _filters, selected: _filter, onSelected: (v) => _show(() => _filter = v)),
+          const SizedBox(height: 12),
+          AsyncBodyInline<PageOf<Complaint>>(
+            value: ref.watch(adminComplaintsProvider(query)),
+            onRetry: () {
+              ref.invalidate(adminComplaintsProvider);
+              ref.invalidate(helpdeskAnalyticsProvider);
+            },
+            data: (found) => found.items.isEmpty
+                ? const AppCard(child: Text('No complaints here.', style: TextStyle(color: AppColors.textMuted)))
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const _TicketRow.header(),
+                          for (final c in found.items)
+                            _TicketRow(
+                              c: c,
+                              category: names[c.categoryId] ?? '',
+                              onTap: () => Navigator.of(context).push(
+                                  MaterialPageRoute<void>(builder: (_) => AdminComplaintScreen(complaintId: c.id))),
+                            ),
+                        ]),
+                      ),
+                    ),
+                    Pager(page: found, onPage: (p) => setState(() => _page = p)),
+                  ]),
+          ),
+          const SizedBox(height: 10),
+          const Text('Residents are notified on every status change. Resolving needs notes.',
+              style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          const SizedBox(height: 12),
+          const AdStrip(placement: AdPlacement.bottom, screen: 'HELPDESK'),
+        ]),
+      ),
     );
   }
 }

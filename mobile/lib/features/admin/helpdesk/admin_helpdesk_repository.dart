@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/json.dart';
+import '../../../core/paging.dart';
 import '../../../core/providers.dart';
 import '../../helpdesk/helpdesk_repository.dart';
 
@@ -39,10 +40,12 @@ class HelpdeskAnalytics {
     required this.resolved,
     required this.closed,
     required this.openByCategory,
+    this.inProgress = 0,
     this.averageResolutionHours,
   });
   final int total;
   final int open;
+  final int inProgress;
   final int resolved;
   final int closed;
   final Map<String, int> openByCategory;
@@ -54,6 +57,7 @@ class HelpdeskAnalytics {
     return HelpdeskAnalytics(
       total: jsonInt(j, 'totalComplaints'),
       open: jsonInt(j, 'openComplaints'),
+      inProgress: jsonInt(j, 'inProgressComplaints'),
       resolved: jsonInt(j, 'resolvedComplaints'),
       closed: jsonInt(j, 'closedComplaints'),
       openByCategory: byCat is Map
@@ -71,6 +75,9 @@ String? resolutionLabel(double? hours) {
   return '${hours.round()} hours';
 }
 
+/// [status] and [categoryId] are null for all of them; [search] is part of an apartment code.
+typedef ComplaintQuery = ({String? status, String? categoryId, String search, int page});
+
 abstract class AdminHelpdeskRepository {
   Future<List<Assignee>> assignees();
   Future<HelpdeskAnalytics> analytics();
@@ -80,7 +87,8 @@ abstract class AdminHelpdeskRepository {
   Future<void> setCategoryActive(String id, bool active);
   /// Passing a null [adminId] unassigns the complaint.
   Future<void> assign(String id, String? adminId);
-  Future<List<Complaint>> complaints();
+  Future<PageOf<Complaint>> complaintPage(ComplaintQuery query);
+  Future<Complaint> complaint(String id);
   Future<List<TimelineEntry>> timeline(String id);
   Future<List<ComplaintAttachment>> attachments(String id);
   Future<void> setStatus(String id, String status, String? note);
@@ -135,7 +143,21 @@ class DioAdminHelpdeskRepository implements AdminHelpdeskRepository {
       _run(() => _dio.post<void>('$_base/complaints/$id/assign', data: {'adminId': adminId}));
 
   @override
-  Future<List<Complaint>> complaints() => _list('/complaints', Complaint.fromJson);
+  Future<PageOf<Complaint>> complaintPage(ComplaintQuery q) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/complaints/page', queryParameters: {
+          if (q.status != null) 'status': q.status,
+          if (q.categoryId != null) 'categoryId': q.categoryId,
+          if (q.search.isNotEmpty) 'q': q.search,
+          'page': q.page,
+        });
+        return PageOf.fromJson(res.data!, Complaint.fromJson);
+      });
+
+  @override
+  Future<Complaint> complaint(String id) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/complaints/$id');
+        return Complaint.fromJson(res.data!);
+      });
 
   @override
   Future<List<TimelineEntry>> timeline(String id) => _list('/complaints/$id/timeline', TimelineEntry.fromJson);
@@ -156,8 +178,10 @@ class DioAdminHelpdeskRepository implements AdminHelpdeskRepository {
 final adminHelpdeskRepositoryProvider =
     Provider<AdminHelpdeskRepository>((ref) => DioAdminHelpdeskRepository(ref.watch(apiClientProvider).dio));
 
-final adminComplaintsProvider =
-    FutureProvider.autoDispose<List<Complaint>>((ref) => ref.watch(adminHelpdeskRepositoryProvider).complaints());
+final adminComplaintsProvider = FutureProvider.autoDispose.family<PageOf<Complaint>, ComplaintQuery>(
+    (ref, query) => ref.watch(adminHelpdeskRepositoryProvider).complaintPage(query));
+final adminComplaintProvider = FutureProvider.autoDispose
+    .family<Complaint, String>((ref, id) => ref.watch(adminHelpdeskRepositoryProvider).complaint(id));
 final adminAssigneesProvider =
     FutureProvider.autoDispose<List<Assignee>>((ref) => ref.watch(adminHelpdeskRepositoryProvider).assignees());
 final adminTimelineProvider = FutureProvider.autoDispose.family<List<TimelineEntry>, String>(

@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/json.dart';
+import '../../../core/paging.dart';
 import '../../../core/providers.dart';
 import '../../resident/dues/dues_repository.dart' show LedgerEntry;
 
@@ -107,6 +108,16 @@ class Expense {
 
   /// The original file name, taken from the end of the storage key.
   String get invoiceName => hasInvoice ? invoiceKey!.split('/').last : 'invoice';
+}
+
+/// One page of expenses, newest first. [totalPaise] is the sum of all that match, not only of this page.
+class ExpensePage {
+  const ExpensePage(this.rows, this.totalPaise);
+  final PageOf<Expense> rows;
+  final int totalPaise;
+
+  factory ExpensePage.fromJson(Map<String, dynamic> j) =>
+      ExpensePage(PageOf.fromJson(j, Expense.fromJson), jsonInt(j, 'totalPaise'));
 }
 
 class RecurringExpense {
@@ -312,7 +323,7 @@ abstract class AccountingRepository {
   });
   Future<List<ExpenseCategory>> categories();
   Future<List<LateFeeWaiver>> lateFeeWaivers();
-  Future<List<Expense>> expenses();
+  Future<ExpensePage> expensePage({String? categoryId, int page = 0});
   Future<List<RecurringExpense>> recurring();
   Future<void> addExpense({
     required String categoryId,
@@ -410,8 +421,11 @@ class DioAccountingRepository implements AccountingRepository {
   Future<List<ExpenseCategory>> categories() => _list('/expenses/categories', ExpenseCategory.fromJson);
 
   @override
-  Future<List<Expense>> expenses() async =>
-      [for (final e in await _list('/expenses', Expense.fromJson)) if (!e.deleted) e];
+  Future<ExpensePage> expensePage({String? categoryId, int page = 0}) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/expenses/page',
+            queryParameters: {if (categoryId != null) 'categoryId': categoryId, 'page': page});
+        return ExpensePage.fromJson(res.data!);
+      });
 
   @override
   Future<List<RecurringExpense>> recurring() => _list('/expenses/recurring', RecurringExpense.fromJson);
@@ -507,8 +521,8 @@ final journalsProvider =
     FutureProvider.autoDispose<List<Journal>>((ref) => ref.watch(accountingRepositoryProvider).journals());
 final expenseCategoriesProvider =
     FutureProvider.autoDispose<List<ExpenseCategory>>((ref) => ref.watch(accountingRepositoryProvider).categories());
-final expensesProvider =
-    FutureProvider.autoDispose<List<Expense>>((ref) => ref.watch(accountingRepositoryProvider).expenses());
+final expensesProvider = FutureProvider.autoDispose.family<ExpensePage, ({String? categoryId, int page})>(
+    (ref, q) => ref.watch(accountingRepositoryProvider).expensePage(categoryId: q.categoryId, page: q.page));
 final recurringProvider =
     FutureProvider.autoDispose<List<RecurringExpense>>((ref) => ref.watch(accountingRepositoryProvider).recurring());
 final trialBalanceProvider =

@@ -105,6 +105,7 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
             shown: preview,
           );
       ref.invalidate(adminBillsProvider);
+      ref.invalidate(billSummaryProvider);
       ref.invalidate(adminPaymentsProvider);
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('Payment recorded.')));

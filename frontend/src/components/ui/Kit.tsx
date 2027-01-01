@@ -3,6 +3,7 @@ import { Button } from './Button';
 import { Modal } from './Modal';
 import { inputCls } from './styles';
 import { Segmented } from './Design';
+import { pageCount, rangeLabel } from '../../services/paging';
 
 /** WB3: the small pieces every admin and community page repeats. */
 
@@ -57,6 +58,20 @@ export const Table: React.FC<{ head: React.ReactNode; children: React.ReactNode 
     </table>
   </div>
 );
+
+/** Under a long list: which rows these are, and the way to the others. Nothing when it all fits on one page. */
+export const Pager: React.FC<{ page?: { page: number; size: number; total: number } | null; busy?: boolean; onPage: (page: number) => void }> = ({ page, busy, onPage }) => {
+  if (!page || page.total <= page.size) return null;
+  return (
+    <nav className="flex flex-wrap items-center justify-between gap-3 pt-4" aria-label="Pages">
+      <p className="text-[13px] text-[var(--color-text-muted)] tnum" role="status">{rangeLabel(page)}</p>
+      <div className="flex gap-2">
+        <Button size="sm" variant="secondary" type="button" disabled={busy || page.page === 0} onClick={() => onPage(page.page - 1)}>Previous</Button>
+        <Button size="sm" variant="secondary" type="button" disabled={busy || page.page + 1 >= pageCount(page)} onClick={() => onPage(page.page + 1)}>Next</Button>
+      </div>
+    </nav>
+  );
+};
 
 export const Pill: React.FC<{ children: React.ReactNode; tone?: 'green' | 'yellow' | 'red' | 'grey' | 'blue' }> = ({ children, tone = 'grey' }) => {
   const cls = {

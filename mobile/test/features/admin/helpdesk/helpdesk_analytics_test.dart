@@ -1,3 +1,4 @@
+import 'package:apartment_ledger/core/paging.dart';
 import 'package:apartment_ledger/features/admin/helpdesk/admin_helpdesk_repository.dart';
 import 'package:apartment_ledger/features/admin/helpdesk/admin_helpdesk_screen.dart';
 import 'package:apartment_ledger/features/helpdesk/helpdesk_repository.dart';
@@ -14,7 +15,7 @@ class _Repo extends Fake implements AdminHelpdeskRepository {
   Future<List<ComplaintCategory>> categories() async =>
       const [ComplaintCategory(id: 'c1', name: 'Plumbing'), ComplaintCategory(id: 'c2', name: 'Electricity')];
   @override
-  Future<List<Complaint>> complaints() async => const [];
+  Future<PageOf<Complaint>> complaintPage(ComplaintQuery query) async => PageOf.single(const []);
 }
 
 Future<void> _open(WidgetTester tester, HelpdeskAnalytics a) async {
@@ -33,10 +34,11 @@ Future<void> _open(WidgetTester tester, HelpdeskAnalytics a) async {
 void main() {
   test('parses the analytics response', () {
     final a = HelpdeskAnalytics.fromJson({
-      'totalComplaints': 12, 'openComplaints': 5, 'resolvedComplaints': 4, 'closedComplaints': 3,
+      'totalComplaints': 13, 'openComplaints': 5, 'inProgressComplaints': 1, 'resolvedComplaints': 4, 'closedComplaints': 3,
       'openComplaintsByCategory': {'c1': 3, 'c2': 2}, 'averageResolutionTimeHours': 57.6,
     });
     expect(a.open, 5);
+    expect(a.inProgress, 1);
     expect(a.openByCategory, {'c1': 3, 'c2': 2});
     expect(resolutionLabel(a.averageResolutionHours), '2.4 days');
     expect(resolutionLabel(6.2), '6 hours');

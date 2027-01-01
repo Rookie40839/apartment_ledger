@@ -2,6 +2,7 @@ package com.apartmentledger.operations.controller;
 
 import com.apartmentledger.auth.entity.Admin;
 import com.apartmentledger.common.exception.BadRequestException;
+import com.apartmentledger.common.paging.PageResponse;
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import com.apartmentledger.operations.dto.HelpdeskAnalyticsResponse;
 import com.apartmentledger.operations.entity.Complaint;
@@ -30,6 +31,21 @@ public class AdminHelpdeskController {
     @GetMapping("/complaints")
     public ResponseEntity<List<Complaint>> getComplaints(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         return ResponseEntity.ok(complaintService.getSocietyComplaints(principal.societyId()));
+    }
+
+    @GetMapping("/complaints/page")
+    public PageResponse<Complaint> getComplaintPage(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                                    @RequestParam(required = false) String status,
+                                                    @RequestParam(required = false) UUID categoryId,
+                                                    @RequestParam(required = false) String q,
+                                                    @RequestParam(defaultValue = "0") int page,
+                                                    @RequestParam(defaultValue = "50") int size) {
+        return complaintService.findSocietyComplaints(principal.societyId(), status, categoryId, q, page, size);
+    }
+
+    @GetMapping("/complaints/{id}")
+    public Complaint getComplaint(@AuthenticationPrincipal ApartmentLedgerPrincipal principal, @PathVariable UUID id) {
+        return complaintService.getSocietyComplaint(principal.societyId(), id);
     }
 
     @GetMapping("/analytics")

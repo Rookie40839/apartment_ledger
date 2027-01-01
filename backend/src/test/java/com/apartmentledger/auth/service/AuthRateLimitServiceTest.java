@@ -51,4 +51,11 @@ class AuthRateLimitServiceTest {
         assertThrows(RateLimitExceededException.class, () -> service.checkOtpSend("a@x.com", "1.2.3.4"));
         verify(rateLimiter, never()).check(startsWith("rl:otp-send:ip:"), anyInt(), any());
     }
+
+    @Test
+    void oneAddressCanAskForSixtyCodesAnHour() {
+        service.checkOtpSend("a@x.com", "1.2.3.4");
+
+        verify(rateLimiter).check(eq("rl:otp-send:ip:1.2.3.4"), eq(60), eq(Duration.ofHours(1)));
+    }
 }

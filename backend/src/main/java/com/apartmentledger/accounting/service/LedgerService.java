@@ -65,21 +65,13 @@ public class LedgerService {
 
     @Transactional(readOnly = true)
     public TrialBalanceResponse generateTrialBalance(UUID societyId) {
-        List<LedgerEntry> allEntries = ledgerEntryRepository.findBySocietyIdOrderByCreatedAtDesc(societyId);
-
         Map<String, Long> balances = new HashMap<>();
         long totalDebits = 0;
         long totalCredits = 0;
-
-        for (LedgerEntry entry : allEntries) {
-            long currentBal = balances.getOrDefault(entry.getAccountType(), 0L);
-            if ("DEBIT".equals(entry.getEntryType())) {
-                balances.put(entry.getAccountType(), currentBal + entry.getAmountPaise());
-                totalDebits += entry.getAmountPaise();
-            } else if ("CREDIT".equals(entry.getEntryType())) {
-                balances.put(entry.getAccountType(), currentBal - entry.getAmountPaise());
-                totalCredits += entry.getAmountPaise();
-            }
+        for (LedgerEntryRepository.AccountTotals account : ledgerEntryRepository.sumByAccount(societyId)) {
+            balances.put(account.getAccount(), account.getDebitPaise() - account.getCreditPaise());
+            totalDebits += account.getDebitPaise();
+            totalCredits += account.getCreditPaise();
         }
 
         TrialBalanceResponse response = new TrialBalanceResponse();

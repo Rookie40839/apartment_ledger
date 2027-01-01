@@ -5,10 +5,11 @@ import api from '../../services/api';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { Modal } from '../../components/ui/Modal';
-import { ReasonDialog } from '../../components/ui/Kit';
-import { orThrowMessage } from '../../hooks/useLoad';
+import { Pager, ReasonDialog } from '../../components/ui/Kit';
+import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import { canWriteAccounts } from '../../services/permissions';
 import { toPaise } from '../../services/money';
+import type { Page } from '../../services/paging';
 import { Budgets, OverBudgetBanner, RecurringExpenses, type BudgetCategory } from './ExpensePlanning';
 import { todayInIndia } from '../../services/utrPayment';
 import { apiStatus } from '../../services/errors';
@@ -20,9 +21,7 @@ type ExpenseCategory = BudgetCategory;
 export const Expenses: React.FC = () => {
   const { societyId, role } = useAuth();
   const write = canWriteAccounts(role);
-  const [expenses, setExpenses] = useState<any[]>([]);
   const [categories, setCategories] = useState<ExpenseCategory[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -41,18 +40,9 @@ export const Expenses: React.FC = () => {
   const [notice, setNotice] = useState('');
   const [submitting, setSubmitting] = useState<'' | 'upload' | 'save'>('');
 
-  const fetchExpenses = async () => {
-    try {
-      const data = (await api.get('/admin/accounting/expenses').catch(() => {
-        throw new Error('Failed to fetch expenses');
-      })).data;
-      setExpenses(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const [page, setPage] = useState(0);
+  const list = useLoad(async () => (await api.get<Page<any>>('/admin/accounting/expenses/page', { params: { page } })).data, [societyId, page]);
+  const expenses = list.data?.items ?? [];
 
   const fetchCategories = async () => {
     try {
@@ -68,7 +58,6 @@ export const Expenses: React.FC = () => {
 
   useEffect(() => {
     if (societyId) {
-      fetchExpenses();
       fetchCategories();
     }
   }, [societyId]);
@@ -99,7 +88,7 @@ export const Expenses: React.FC = () => {
         vendor: formData.vendor,
         description: formData.description,
       }, invoice);
-      await fetchExpenses();
+      await list.reload();
       await fetchCategories();
       setIsModalOpen(false);
       setFormData({ ...formData, amount: '', vendor: '', description: '' });
@@ -136,9 +125,9 @@ export const Expenses: React.FC = () => {
       </div>
 
       <div className="p-6">
-        {error && (
+        {(error || list.error) && (
           <div className="mb-6 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
-            {error}
+            {error || list.error}
           </div>
         )}
 
@@ -148,7 +137,7 @@ export const Expenses: React.FC = () => {
           </div>
         )}
 
-        {loading ? (
+        {list.loading && !list.data ? (
           <div className="text-center text-[var(--color-neutral-500)] py-8">Loading expenses...</div>
         ) : expenses.length === 0 ? (
           <div className="text-center text-[var(--color-neutral-500)] py-8">No expenses recorded yet.</div>
@@ -186,6 +175,7 @@ export const Expenses: React.FC = () => {
                 ))}
               </tbody>
             </table>
+            <Pager page={list.data} busy={list.loading} onPage={setPage} />
           </div>
         )}
       </div>
@@ -198,7 +188,7 @@ export const Expenses: React.FC = () => {
         onClose={() => setDeleting(null)}
         onConfirm={async (reason) => {
           await orThrowMessage(api.delete(`/admin/accounting/expenses/${deleting!.id}`, { params: { reason } }));
-          await Promise.all([fetchExpenses(), fetchCategories()]);
+          await Promise.all([list.reload(), fetchCategories()]);
         }}
       />
 

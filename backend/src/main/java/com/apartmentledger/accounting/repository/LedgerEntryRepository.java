@@ -7,7 +7,13 @@ import java.util.List;
 import java.util.UUID;
 
 public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> {
-    List<LedgerEntry> findBySocietyIdOrderByCreatedAtDesc(UUID societyId);
+    /** Every entry of the society, newest first, read a thousand at a time. Use inside a transaction and close it. */
+    @org.springframework.data.jpa.repository.QueryHints(@jakarta.persistence.QueryHint(
+            name = org.hibernate.jpa.HibernateHints.HINT_FETCH_SIZE, value = "1000"))
+    @org.springframework.data.jpa.repository.Query(
+            "select e from LedgerEntry e where e.societyId = :societyId order by e.createdAt desc, e.id")
+    java.util.stream.Stream<LedgerEntry> streamBySocietyId(
+            @org.springframework.data.repository.query.Param("societyId") UUID societyId);
     List<LedgerEntry> findBySocietyIdAndAccountTypeOrderByCreatedAtDesc(UUID societyId, String accountType);
     List<LedgerEntry> findByFlatIdOrderByCreatedAtDesc(UUID flatId);
     List<LedgerEntry> findByReferenceTypeAndReferenceId(String referenceType, UUID referenceId);
@@ -24,6 +30,22 @@ public interface LedgerEntryRepository extends JpaRepository<LedgerEntry, UUID> 
                                 @org.springframework.data.repository.query.Param("from") java.time.ZonedDateTime from);
     boolean existsByRazorpayPaymentIdAndAccountType(String razorpayPaymentId, String accountType);
     List<LedgerEntry> findBySocietyIdAndFlatIdAndAccountTypeOrderByCreatedAtAsc(UUID societyId, UUID flatId, String accountType);
+
+    /** One account's debits and credits, in paise. */
+    interface AccountTotals {
+        String getAccount();
+
+        long getDebitPaise();
+
+        long getCreditPaise();
+    }
+
+    @org.springframework.data.jpa.repository.Query("""
+            select e.accountType as account,
+                   sum(case when e.entryType = 'DEBIT' then e.amountPaise else 0L end) as debitPaise,
+                   sum(case when e.entryType = 'CREDIT' then e.amountPaise else 0L end) as creditPaise
+              from LedgerEntry e where e.societyId = :societyId group by e.accountType""")
+    List<AccountTotals> sumByAccount(@org.springframework.data.repository.query.Param("societyId") UUID societyId);
 
     /** One account's debits minus its credits, in paise. */
     interface AccountNet {
