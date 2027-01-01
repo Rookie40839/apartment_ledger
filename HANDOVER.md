@@ -5,7 +5,7 @@ An accounting-first management app for one apartment society at a time. A commit
 ## Stack
 - **Mobile:** Flutter (`mobile/`), Riverpod, go_router and dio. This is the main client. CI generates the `android/` folder with `flutter create` and patches it with `mobile/tool/patch_android_release.py`, so the folder is not committed.
 - **Backend:** Spring Boot 3.3 (source level Java 17, built and tested on JDK 21 in CI), Spring Data JPA, Spring Security (JWT), Flyway (`backend/src/main/resources/db/migration`, V1 to V26), PostgreSQL 16 and Redis.
-- **Web:** React + Vite (`frontend/`). It is the older web client. Its `public/` folder holds the static delete-account and privacy-policy pages, which `pages.yml` publishes.
+- **Web:** React + Vite (`frontend/`). It is the older web client. Its `public/` folder holds the static delete-account and privacy-policy pages. The public copies are the ones in `site/`, served at the site's own address.
 - **Cloud:**
   - S3 for documents, helpdesk photos and expense invoices
   - Brevo for email (transactional API, `operations/email`; not AWS). Every email goes through `EmailSender`, with a daily budget for the free plan
