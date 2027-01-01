@@ -14,6 +14,7 @@ test('resident links from the server open real web pages', () => {
 test('staff links', () => {
   assert.equal(webRouteFor('/admin/helpdesk/c1', false), '/admin/helpdesk/c1');
   assert.equal(webRouteFor('/community/meetings/m', false), '/admin/community');
+  assert.equal(webRouteFor('/admin/community/discussions', false), '/admin/community?tab=discussions');
   assert.equal(webRouteFor('/admin/approvals', false), '/admin/approvals');
   assert.equal(webRouteFor('/admin/accounting/payments/submitted', false), '/admin/accounting/adjustments?tab=to-confirm');
 });

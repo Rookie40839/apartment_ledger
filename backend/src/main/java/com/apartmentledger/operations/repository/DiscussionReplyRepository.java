@@ -9,5 +9,7 @@ import java.util.UUID;
 
 @Repository
 public interface DiscussionReplyRepository extends JpaRepository<DiscussionReply, UUID> {
-    List<DiscussionReply> findByDiscussionIdOrderByCreatedAtAsc(UUID discussionId);
+    List<DiscussionReply> findByDiscussionIdAndIsRemovedFalseOrderByCreatedAtAsc(UUID discussionId);
+
+    java.util.Optional<DiscussionReply> findByIdAndDiscussionId(UUID id, UUID discussionId);
 }

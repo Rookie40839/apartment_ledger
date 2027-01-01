@@ -3,6 +3,7 @@ import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
+import { LegalLine } from '../../components/LegalLine';
 import { EmailVerifyBox, PhoneVerifyBox, type Verified } from '../../components/VerifyBoxes';
 import { useAppConfig } from '../../hooks/useAppConfig';
 import { useInvite } from '../../hooks/useInvite';
@@ -108,6 +109,7 @@ export const AdminRegistration: React.FC = () => {
         <Button type="submit" className="w-full mt-4" isLoading={loading}>
           Complete Registration
         </Button>
+        <LegalLine />
       </form>
     </div>
   );

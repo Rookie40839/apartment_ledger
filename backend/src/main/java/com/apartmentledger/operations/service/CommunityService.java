@@ -1,5 +1,10 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.auth.entity.Admin;
+import com.apartmentledger.auth.entity.Resident;
+import com.apartmentledger.auth.repository.AdminRepository;
+import com.apartmentledger.auth.repository.ResidentRepository;
+import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.ConflictException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
@@ -27,6 +32,9 @@ public class CommunityService {
     private final NoticeAcknowledgementRepository noticeAcknowledgementRepository;
     private final NotificationService notificationService;
     private final S3StorageService s3StorageService;
+    private final NotificationDispatchLog dispatchLog;
+    private final AdminRepository adminRepository;
+    private final ResidentRepository residentRepository;
 
     /** MT-003: minutes are one PDF of at most 10 MB. */
     public static final long MAX_MINUTES_BYTES = 10L * 1024 * 1024;
@@ -307,7 +315,7 @@ public class CommunityService {
         discussionRepository.findByIdAndSocietyId(discussionId, societyId)
                 .filter(d -> !d.isRemoved())
                 .orElseThrow(() -> new ResourceNotFoundException("Discussion not found"));
-        return discussionReplyRepository.findByDiscussionIdOrderByCreatedAtAsc(discussionId);
+        return discussionReplyRepository.findByDiscussionIdAndIsRemovedFalseOrderByCreatedAtAsc(discussionId);
     }
 
     @Auditable(module = "COMMUNITY", action = "CREATE_DISCUSSION")
@@ -336,6 +344,58 @@ public class CommunityService {
         discussionRepository.save(discussion);
         
         return discussionReplyRepository.save(reply);
+    }
+
+    /** An admin removes one reply (soft, like a discussion). */
+    @Auditable(module = "COMMUNITY", action = "REMOVE_DISCUSSION_REPLY")
+    @Transactional
+    public void removeReply(UUID societyId, UUID discussionId, UUID replyId) {
+        DiscussionReply reply = visibleReply(societyId, discussionId, replyId);
+        reply.setRemoved(true);
+        discussionReplyRepository.save(reply);
+    }
+
+    private DiscussionReply visibleReply(UUID societyId, UUID discussionId, UUID replyId) {
+        visibleDiscussion(societyId, discussionId);
+        return discussionReplyRepository.findByIdAndDiscussionId(replyId, discussionId)
+                .filter(r -> !r.isRemoved())
+                .orElseThrow(() -> new ResourceNotFoundException("Reply not found"));
+    }
+
+    private static final int REPORT_EXCERPT = 300;
+
+    /**
+     * Someone reports a discussion, or one reply in it when {@code replyId} is set, or the person who
+     * wrote it. Every active admin is told who wrote what and why it was reported, and can then remove
+     * it. The author is not told, and nobody is told who reported it: it is
+     * kept out of the audit log because admins read that. One person's repeat report of the same post on one day is ignored.
+     */
+    @Transactional
+    public void reportContent(UUID societyId, UUID reporterId, UUID discussionId, UUID replyId, String reason) {
+        Discussion discussion = visibleDiscussion(societyId, discussionId);
+        DiscussionReply reply = replyId == null ? null : visibleReply(societyId, discussionId, replyId);
+        if (!dispatchLog.claim(societyId, "CONTENT_REPORT", reply == null ? discussionId : replyId, reporterId, AppTime.today())) {
+            return;
+        }
+        String author = reply == null
+                ? authorName(societyId, discussion.getAuthorId(), discussion.getAuthorType())
+                : authorName(societyId, reply.getAuthorId(), reply.getAuthorType());
+        String text = reply == null ? discussion.getBody() : reply.getBody();
+        String excerpt = text.length() <= REPORT_EXCERPT ? text : text.substring(0, REPORT_EXCERPT) + "...";
+        String body = (reply == null ? "Discussion" : "Reply") + " by " + author + " in \"" + discussion.getTitle()
+                + "\": \"" + excerpt + "\". Reason: " + reason.trim();
+        for (Admin admin : adminRepository.findBySocietyIdAndStatusAndRoleInOrderByFullNameAsc(
+                societyId, "ACTIVE", List.of("ADMIN", "SUPER_ADMIN"))) {
+            notificationService.sendNotification(societyId, admin.getId(), "ADMIN", "CONTENT_REPORT",
+                    "A post was reported", body, "/admin/community/discussions", admin.getEmail());
+        }
+    }
+
+    private String authorName(UUID societyId, UUID authorId, String authorType) {
+        return ("ADMIN".equals(authorType)
+                ? adminRepository.findByIdAndSocietyId(authorId, societyId).map(Admin::getFullName)
+                : residentRepository.findByIdAndSocietyId(authorId, societyId).map(Resident::getFullName))
+                .orElse("a former member");
     }
 
     @Auditable(module = "COMMUNITY", action = "PIN_DISCUSSION")

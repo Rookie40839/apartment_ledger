@@ -7,6 +7,7 @@ import '../../core/theme.dart';
 import '../../shared/ad_strip.dart';
 import '../../shared/async_body.dart';
 import '../../shared/eyebrow_label.dart';
+import '../../shared/legal_links.dart';
 import '../../shared/motion.dart';
 import '../../shared/page_header.dart';
 import '../auth/session_provider.dart';
@@ -94,6 +95,7 @@ class ProfileScreen extends ConsumerWidget {
               onPressed: () => context.go('$home/delete-account'),
               child: const Text('Delete account', style: TextStyle(color: AppColors.textMuted)),
             ),
+            const LegalLinks(),
             const SizedBox(height: 8),
             const AdStrip(placement: AdPlacement.bottom, screen: 'PROFILE'),
           ]),
