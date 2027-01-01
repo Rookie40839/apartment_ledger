@@ -11,6 +11,39 @@ import { apiMessage } from '../../services/errors';
 
 type PendingSociety = components['schemas']['PendingSociety'];
 
+interface DemoRequest {
+  id: string;
+  name: string;
+  mobile: string;
+  societyName: string;
+  city: string;
+  flatCount: number;
+  createdAt: string;
+}
+
+/** Everyone who asked for a demo on the website, newest first. */
+const DemoRequests: React.FC = () => {
+  const list = useLoad(async () => (await api.get<DemoRequest[]>('/platform/demo-requests')).data);
+  return (
+    <Panel title="Demo requests from the website">
+      {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !list.data?.length ? <Empty>No demo requests yet.</Empty> : (
+        <Table head={<><Th>Name</Th><Th>Mobile</Th><Th>Society</Th><Th>City</Th><Th right>Flats</Th><Th>Asked on</Th></>}>
+          {list.data.map((r) => (
+            <tr key={r.id}>
+              <Td className="font-medium">{r.name}</Td>
+              <Td><a className="text-[var(--color-primary-600)] hover:underline" href={`tel:${r.mobile}`}>{r.mobile}</a></Td>
+              <Td>{r.societyName}</Td>
+              <Td>{r.city}</Td>
+              <Td right>{r.flatCount}</Td>
+              <Td>{new Date(r.createdAt).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}</Td>
+            </tr>
+          ))}
+        </Table>
+      )}
+    </Panel>
+  );
+};
+
 export const PlatformSocieties: React.FC = () => {
   const list = useLoad(async () => (await api.get<PendingSociety[]>('/platform/societies/pending')).data);
   const [busy, setBusy] = useState('');
@@ -78,6 +111,7 @@ export const PlatformSocieties: React.FC = () => {
         }}
       />
     </Panel>
+    <DemoRequests />
     </div>
   );
 };
