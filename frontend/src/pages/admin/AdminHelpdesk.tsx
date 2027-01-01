@@ -4,12 +4,13 @@ import { CountUp } from '../../components/ui/motion';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { ComplaintDetail, StatusPill, type Complaint } from '../../components/helpdesk/ComplaintDetail';
 import { Button } from '../../components/ui/Button';
-import { Alert, Empty, Field, Loading, Panel, Pill, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
+import { Alert, Empty, Field, Loading, Pager, Panel, Pill, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
 import { useAuth } from '../../contexts/AuthContext';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
 import { apiMessage } from '../../services/errors';
+import type { Page } from '../../services/paging';
 import { ComplaintCategories } from './ComplaintCategories';
 import { canWorkHelpdesk, nextStatuses, statusNeedsNote } from '../../services/permissions';
 
@@ -123,22 +124,27 @@ export const AdminHelpdesk: React.FC = () => {
   const navigate = useNavigate();
   const [filter, setFilter] = useState('ACTIVE');
 
-  const list = useLoad(async () => (await api.get<Complaint[]>(`${base}/complaints`)).data);
+  const [page, setPage] = useState(0);
+  // One complaint is open, or the list is: only what is on screen is loaded.
+  const list = useLoad(async () => (complaintId ? null : (await api.get<Page<Complaint>>(`${base}/complaints/page`, {
+    params: { status: filter === 'ALL' ? undefined : filter, page },
+  })).data), [complaintId, filter, page]);
+  const one = useLoad(async () => (complaintId ? (await api.get<Complaint>(`${base}/complaints/${complaintId}`)).data : null), [complaintId]);
   const analytics = useLoad(async () => (await api.get<Analytics>(`${base}/analytics`)).data);
   const assignees = useLoad(async () => (admin ? (await api.get<Assignee[]>(`${base}/assignees`)).data : []), [admin]);
 
   const refresh = async () => {
-    await Promise.all([list.reload(), analytics.reload()]);
+    await Promise.all([complaintId ? one.reload() : list.reload(), analytics.reload()]);
   };
 
-  const selected = complaintId ? list.data?.find((c) => c.id === complaintId) : undefined;
+  const selected = one.data?.id === complaintId ? one.data : undefined;
   const nameOf = (id?: string | null) => (id ? assignees.data?.find((a) => a.id === id)?.fullName ?? 'Someone' : '-');
-  const shown = (list.data ?? []).filter((c) => (filter === 'ALL' ? true : filter === 'ACTIVE' ? c.status === 'OPEN' || c.status === 'IN_PROGRESS' : c.status === filter));
+  const shown = list.data?.items ?? [];
 
   if (complaintId) {
     return (
       <Panel title="Complaint" actions={<Link className="text-sm text-[var(--color-primary-600)]" to="/admin/helpdesk">Back to all complaints</Link>}>
-        {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !selected ? (
+        {one.loading && !selected ? <Loading /> : !selected ? (
           <Alert kind="warning">This complaint is no longer available.</Alert>
         ) : (
           <Detail complaint={selected} admin={admin} assignees={assignees.data ?? []} onChanged={refresh} />
@@ -163,7 +169,7 @@ export const AdminHelpdesk: React.FC = () => {
     <Panel title="Tickets">
       <div className="max-w-xs">
         <Field label="Show">
-          <select className={inputCls} value={filter} onChange={(e) => setFilter(e.target.value)}>
+          <select className={inputCls} value={filter} onChange={(e) => { setFilter(e.target.value); setPage(0); }}>
             <option value="ACTIVE">Open and in progress</option>
             <option value="RESOLVED">Resolved</option>
             <option value="CLOSED">Closed</option>
@@ -171,7 +177,8 @@ export const AdminHelpdesk: React.FC = () => {
           </select>
         </Field>
       </div>
-      {list.loading ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !shown.length ? <Empty>No complaints here.</Empty> : (
+      {list.loading && !list.data ? <Loading /> : list.error ? <Alert>{list.error}</Alert> : !shown.length ? <Empty>No complaints here.</Empty> : (
+        <>
         <Table head={<><Th>Ticket</Th><Th>Flat</Th><Th>Title</Th><Th>Status</Th><Th>Assigned to</Th><Th>Raised</Th></>}>
           {shown.map((c) => (
             <tr key={c.id} className="cursor-pointer hover:bg-[var(--color-page)]/60" onClick={() => navigate(`/admin/helpdesk/${c.id}`)}>
@@ -184,6 +191,8 @@ export const AdminHelpdesk: React.FC = () => {
             </tr>
           ))}
         </Table>
+        <Pager page={list.data} busy={list.loading} onPage={setPage} />
+        </>
       )}
     </Panel>
     {admin && <ComplaintCategories />}

@@ -22,7 +22,8 @@ public class AuthRateLimitService {
 
     public void checkOtpSend(String identifier, String ip) {
         rateLimiter.check("rl:otp-send:id:" + hashed(identifier), 3, Duration.ofMinutes(10));
-        rateLimiter.check("rl:otp-send:ip:" + ip, 10, Duration.ofHours(1));
+        // Neighbours on one Wi-Fi, and phones of one mobile operator, share an address: leave room for a society signing up.
+        rateLimiter.check("rl:otp-send:ip:" + ip, 60, Duration.ofHours(1));
     }
 
     /** Covers OTP verify, OTP login and password reset. The per-OTP attempt cap lives in OtpService. */

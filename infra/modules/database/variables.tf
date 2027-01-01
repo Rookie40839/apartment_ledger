@@ -37,3 +37,15 @@ variable "max_allocated_storage_gb" {
   type        = number
   default     = 50
 }
+
+variable "multi_az" {
+  description = "Keep a synchronous standby in a second zone and fail over to it automatically. Doubles the database price."
+  type        = bool
+  default     = true
+}
+
+variable "backup_retention_days" {
+  description = "Days of automatic backups, restorable to any minute (RDS allows up to 35)."
+  type        = number
+  default     = 35
+}

@@ -1,0 +1,12 @@
+output "zone_id" {
+  value = aws_route53_zone.this.zone_id
+}
+
+output "name_servers" {
+  value = aws_route53_zone.this.name_servers
+}
+
+output "certificate_arn" {
+  description = "Available once the certificate is issued."
+  value       = aws_acm_certificate_validation.this.certificate_arn
+}

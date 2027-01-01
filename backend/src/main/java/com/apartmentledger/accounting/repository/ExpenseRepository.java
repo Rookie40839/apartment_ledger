@@ -14,7 +14,17 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface ExpenseRepository extends JpaRepository<Expense, UUID> {
+public interface ExpenseRepository extends JpaRepository<Expense, UUID>,
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<Expense> {
+    long countBySocietyIdAndDeletedFalse(UUID societyId);
+
+    @Query("select coalesce(sum(e.amountPaise), 0L) from Expense e where e.societyId = :societyId and e.deleted = false")
+    long sumLive(@Param("societyId") UUID societyId);
+
+    @Query("select coalesce(sum(e.amountPaise), 0L) from Expense e "
+            + "where e.societyId = :societyId and e.categoryId = :categoryId and e.deleted = false")
+    long sumLiveInCategory(@Param("societyId") UUID societyId, @Param("categoryId") UUID categoryId);
+
     /** Load an expense to delete it: two deletes at once must not both reverse it. */
     @Lock(LockModeType.PESSIMISTIC_WRITE)
     @Query("select e from Expense e where e.id = :id")

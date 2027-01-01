@@ -1,0 +1,22 @@
+# Production: behind the AWS load balancer, which holds the certificate and ends HTTPS. Mounted instead
+# of Caddyfile by docker-compose.lb.yml.
+{
+	auto_https off
+	servers {
+		# The load balancer passes the visitor's address in X-Forwarded-For. Only it is believed (the
+		# security group lets nothing else in). Without this every visitor would seem to have the load
+		# balancer's address and share one rate limit: 10 sign-in codes an hour for the whole country.
+		trusted_proxies static {$TRUSTED_PROXY_CIDR}
+		trusted_proxies_strict
+	}
+}
+
+# The load balancer's health check asks by IP address, so it matches none of the sites.
+http:// {
+	handle /actuator/health/traffic {
+		reverse_proxy backend:8080
+	}
+	respond 404
+}
+
+import /etc/caddy/sites.caddy

@@ -9,6 +9,7 @@ public class HelpdeskAnalyticsResponse {
     private UUID societyId;
     private long totalComplaints;
     private long openComplaints;
+    private long inProgressComplaints;
     private long resolvedComplaints;
     private long closedComplaints;
     private Map<UUID, Long> openComplaintsByCategory;

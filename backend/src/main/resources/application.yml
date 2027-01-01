@@ -20,6 +20,14 @@ spring:
       maximum-pool-size: 10
       minimum-idle: 5
       connection-timeout: 20000
+      # PostgreSQL driver settings, in seconds. When the database fails over to its standby, the old
+      # server can vanish without closing connections; without a socket timeout a query on one waits
+      # for many minutes. No single query may run longer than socketTimeout. Flyway is not affected:
+      # it has its own connection (SPRING_FLYWAY_URL).
+      data-source-properties:
+        connectTimeout: 5
+        socketTimeout: ${POSTGRES_SOCKET_TIMEOUT:60}
+        tcpKeepAlive: true
 
   # --- JPA ---
   jpa:
@@ -44,6 +52,17 @@ spring:
       port: ${REDIS_PORT:6379}
       password: ${REDIS_PASSWORD:alredis123}
       timeout: 5000
+      ssl:
+        # true for the managed Redis in production, which only accepts TLS.
+        enabled: ${REDIS_SSL:false}
+
+  # Notifications (emails, push) run in the background. On a deploy or a server replacement, finish
+  # the queued ones before stopping instead of dropping them.
+  task:
+    execution:
+      shutdown:
+        await-termination: true
+        await-termination-period: 30s
 
   # --- File Upload ---
   servlet:
@@ -144,6 +163,10 @@ management:
       group:
         readiness:
           include: readinessState,db,redis
+        # What the load balancer asks. Leaves the shared database and Redis out on purpose: if they
+        # fail, every server fails readiness at once and would be replaced for nothing.
+        traffic:
+          include: readinessState
   health:
     mail:
       enabled: false

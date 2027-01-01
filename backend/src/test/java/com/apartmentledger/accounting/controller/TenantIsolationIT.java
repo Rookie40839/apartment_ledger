@@ -68,6 +68,8 @@ public class TenantIsolationIT {
     @MockBean
     private ExcelExportService excelExportService;
     @MockBean
+    private com.apartmentledger.accounting.service.LedgerExportService ledgerExportService;
+    @MockBean
     private PdfReceiptService pdfReceiptService;
     @MockBean
     private com.apartmentledger.auth.repository.FlatRepository flatRepository;

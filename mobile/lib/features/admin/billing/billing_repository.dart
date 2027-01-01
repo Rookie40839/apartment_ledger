@@ -5,6 +5,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../../core/api_error.dart';
 import '../../../core/json.dart';
+import '../../../core/paging.dart';
 import '../../../core/providers.dart';
 import '../../resident/dues/dues_repository.dart';
 
@@ -123,9 +124,47 @@ class BillWriteOff {
       );
 }
 
+/// Which bills to show: [filter] is ALL, PAID, DUE, OVERDUE or VOID, [month] is yyyy-MM-01 or null for every month,
+/// and [search] is part of an apartment code.
+typedef BillQuery = ({String filter, String? month, String search, int page});
+
+/// Totals over every bill, or one month's, without void ones. [duePaise] includes what is overdue.
+class BillSummary {
+  const BillSummary({
+    this.count = 0,
+    this.billedPaise = 0,
+    this.collectedPaise = 0,
+    this.duePaise = 0,
+    this.overduePaise = 0,
+    this.months = const [],
+  });
+  final int count;
+  final int billedPaise;
+  final int collectedPaise;
+  final int duePaise;
+  final int overduePaise;
+
+  /// Every month that has bills (yyyy-MM-01), newest first.
+  final List<String> months;
+
+  factory BillSummary.fromJson(Map<String, dynamic> j) => BillSummary(
+        count: jsonInt(j, 'count'),
+        billedPaise: jsonInt(j, 'billedPaise'),
+        collectedPaise: jsonInt(j, 'collectedPaise'),
+        duePaise: jsonInt(j, 'duePaise'),
+        overduePaise: jsonInt(j, 'overduePaise'),
+        months: [for (final m in (j['months'] as List?) ?? const []) '$m'],
+      );
+}
+
 abstract class BillingRepository {
-  Future<List<Bill>> bills();
-  Future<List<Payment>> payments();
+  Future<PageOf<Bill>> billPage(BillQuery query);
+
+  /// [month] as in [BillQuery].
+  Future<BillSummary> billSummary({String? month});
+
+  /// Payments the committee has decided on. The ones still waiting are in [submittedPayments] and [flaggedPayments].
+  Future<PageOf<Payment>> paymentPage(int page);
   Future<GenerateResult> generate({required String billingMonth, String? description, bool confirmPastDue = false});
   Future<void> voidBill(String billId, String reason);
   Future<void> waiveLateFee(String billId, String reason);
@@ -184,11 +223,34 @@ class DioBillingRepository implements BillingRepository {
         return [for (final item in res.data!) parse(item as Map<String, dynamic>)];
       });
 
-  @override
-  Future<List<Bill>> bills() => _list('/bills', Bill.fromJson);
+  /// The server takes a month as yyyy-MM.
+  static String? _yearMonth(String? month) => month?.substring(0, 7);
 
   @override
-  Future<List<Payment>> payments() => _list('/payments', Payment.fromJson);
+  Future<PageOf<Bill>> billPage(BillQuery q) => _run(() async {
+        final month = _yearMonth(q.month);
+        final res = await _dio.get<Map<String, dynamic>>('$_base/bills/page', queryParameters: {
+          'filter': q.filter,
+          if (month != null) 'month': month,
+          if (q.search.isNotEmpty) 'q': q.search,
+          'page': q.page,
+        });
+        return PageOf.fromJson(res.data!, Bill.fromJson);
+      });
+
+  @override
+  Future<BillSummary> billSummary({String? month}) => _run(() async {
+        final res = await _dio.get<Map<String, dynamic>>('$_base/bills/summary',
+            queryParameters: {if (month != null) 'month': _yearMonth(month)});
+        return BillSummary.fromJson(res.data!);
+      });
+
+  @override
+  Future<PageOf<Payment>> paymentPage(int page) => _run(() async {
+        final res = await _dio
+            .get<Map<String, dynamic>>('$_base/payments/page', queryParameters: {'decidedOnly': true, 'page': page});
+        return PageOf.fromJson(res.data!, Payment.fromJson);
+      });
 
   @override
   Future<GenerateResult> generate({required String billingMonth, String? description, bool confirmPastDue = false}) => _run(() async {
@@ -283,13 +345,15 @@ class DioBillingRepository implements BillingRepository {
 final billingRepositoryProvider =
     Provider<BillingRepository>((ref) => DioBillingRepository(ref.watch(apiClientProvider).dio));
 
-final adminBillsProvider =
-    FutureProvider.autoDispose<List<Bill>>((ref) => ref.watch(billingRepositoryProvider).bills());
+final adminBillsProvider = FutureProvider.autoDispose
+    .family<PageOf<Bill>, BillQuery>((ref, query) => ref.watch(billingRepositoryProvider).billPage(query));
+final billSummaryProvider = FutureProvider.autoDispose
+    .family<BillSummary, String?>((ref, month) => ref.watch(billingRepositoryProvider).billSummary(month: month));
 final writeOffsProvider =
     FutureProvider.autoDispose<List<BillWriteOff>>((ref) => ref.watch(billingRepositoryProvider).writeOffs());
 final flaggedPaymentsProvider =
     FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).flaggedPayments());
 final submittedPaymentsProvider =
     FutureProvider.autoDispose<List<SubmittedPayment>>((ref) => ref.watch(billingRepositoryProvider).submittedPayments());
-final adminPaymentsProvider =
-    FutureProvider.autoDispose<List<Payment>>((ref) => ref.watch(billingRepositoryProvider).payments());
+final adminPaymentsProvider = FutureProvider.autoDispose
+    .family<PageOf<Payment>, int>((ref, page) => ref.watch(billingRepositoryProvider).paymentPage(page));

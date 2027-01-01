@@ -9,6 +9,8 @@ import com.apartmentledger.common.audit.Auditable;
 import com.apartmentledger.common.exception.BadRequestException;
 import com.apartmentledger.common.exception.ForbiddenException;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
+import com.apartmentledger.common.paging.PageResponse;
+import com.apartmentledger.common.paging.Paging;
 import com.apartmentledger.operations.dto.CreateComplaintRequest;
 import com.apartmentledger.operations.dto.HelpdeskAnalyticsResponse;
 import com.apartmentledger.operations.entity.Complaint;
@@ -19,13 +21,16 @@ import com.apartmentledger.operations.repository.ComplaintCategoryRepository;
 import com.apartmentledger.operations.repository.ComplaintRepository;
 import com.apartmentledger.operations.repository.ComplaintTimelineRepository;
 import com.apartmentledger.operations.repository.HelpdeskAttachmentRepository;
+import jakarta.persistence.criteria.Predicate;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.data.domain.Sort;
+import org.springframework.data.jpa.domain.Specification;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.time.OffsetDateTime;
-import java.time.Duration;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -171,8 +176,33 @@ public class ComplaintService {
         return complaintRepository.findByResidentIdOrderByCreatedAtDesc(residentId);
     }
 
+    /** Every complaint at once, for app versions from before {@link #findSocietyComplaints}. */
     public List<Complaint> getSocietyComplaints(UUID societyId) {
+        Paging.requireUnpagedSize(complaintRepository.countBySocietyId(societyId));
         return complaintRepository.findBySocietyIdOrderByCreatedAtDesc(societyId);
+    }
+
+    /** A page of them, newest first. {@code status} ACTIVE means open or in progress; {@code search} matches part of the apartment code. */
+    public PageResponse<Complaint> findSocietyComplaints(UUID societyId, String status, UUID categoryId, String search,
+                                                         int page, int size) {
+        Specification<Complaint> where = (complaint, query, cb) -> {
+            List<Predicate> all = new ArrayList<>();
+            all.add(cb.equal(complaint.get("societyId"), societyId));
+            if ("ACTIVE".equals(status)) {
+                all.add(complaint.get("status").in("OPEN", "IN_PROGRESS"));
+            } else if (Paging.given(status)) {
+                all.add(cb.equal(complaint.get("status"), status));
+            }
+            if (categoryId != null) all.add(cb.equal(complaint.get("categoryId"), categoryId));
+            if (Paging.given(search)) all.add(Paging.contains(cb, complaint.get("aptCode"), search));
+            return cb.and(all.toArray(new Predicate[0]));
+        };
+        return PageResponse.of(Paging.find(complaintRepository, where, page, size,
+                Sort.by(Sort.Order.desc("createdAt"), Sort.Order.asc("id"))));
+    }
+
+    public Complaint getSocietyComplaint(UUID societyId, UUID complaintId) {
+        return getComplaintOwnedBySociety(societyId, complaintId);
     }
 
     // Admin-facing: caller must belong to the same society as the complaint.
@@ -484,40 +514,21 @@ public class ComplaintService {
     }
 
     public HelpdeskAnalyticsResponse getAnalytics(UUID societyId) {
-        List<Complaint> allComplaints = complaintRepository.findBySocietyIdOrderByCreatedAtDesc(societyId);
-        
-        long total = allComplaints.size();
-        long open = allComplaints.stream().filter(c -> "OPEN".equals(c.getStatus())).count();
-        long resolved = allComplaints.stream().filter(c -> "RESOLVED".equals(c.getStatus())).count();
-        long closed = allComplaints.stream().filter(c -> "CLOSED".equals(c.getStatus())).count();
-        
-        Map<UUID, Long> openByCategory = allComplaints.stream()
-            .filter(c -> "OPEN".equals(c.getStatus()))
-            .collect(Collectors.groupingBy(Complaint::getCategoryId, Collectors.counting()));
-            
-        // Calculate average resolution time (hours). A complaint closed without being worked on carries the
-        // closing time as its resolvedAt (it starts the reopen window); it was never resolved, so it does not count.
-        List<Complaint> resolvedOrClosed = allComplaints.stream()
-            .filter(c -> c.getResolvedAt() != null && !c.getResolvedAt().equals(c.getClosedAt()))
-            .collect(Collectors.toList());
-            
-        double avgTime = 0.0;
-        if (!resolvedOrClosed.isEmpty()) {
-            long totalHours = 0;
-            for (Complaint c : resolvedOrClosed) {
-                totalHours += Duration.between(c.getCreatedAt(), c.getResolvedAt()).toHours();
-            }
-            avgTime = (double) totalHours / resolvedOrClosed.size();
-        }
-        
+        Map<String, Long> byStatus = complaintRepository.countByStatus(societyId).stream()
+                .collect(Collectors.toMap(ComplaintRepository.GroupCount::getGroupKey, ComplaintRepository.GroupCount::getGroupSize));
+        Map<UUID, Long> openByCategory = complaintRepository.countOpenByCategory(societyId).stream()
+                .collect(Collectors.toMap(ComplaintRepository.GroupCount::getGroupKey, ComplaintRepository.GroupCount::getGroupSize));
+        Double averageHours = complaintRepository.averageResolutionHours(societyId);
+
         HelpdeskAnalyticsResponse response = new HelpdeskAnalyticsResponse();
         response.setSocietyId(societyId);
-        response.setTotalComplaints(total);
-        response.setOpenComplaints(open);
-        response.setResolvedComplaints(resolved);
-        response.setClosedComplaints(closed);
+        response.setTotalComplaints(byStatus.values().stream().mapToLong(Long::longValue).sum());
+        response.setOpenComplaints(byStatus.getOrDefault("OPEN", 0L));
+        response.setInProgressComplaints(byStatus.getOrDefault("IN_PROGRESS", 0L));
+        response.setResolvedComplaints(byStatus.getOrDefault("RESOLVED", 0L));
+        response.setClosedComplaints(byStatus.getOrDefault("CLOSED", 0L));
         response.setOpenComplaintsByCategory(openByCategory);
-        response.setAverageResolutionTimeHours(avgTime);
+        response.setAverageResolutionTimeHours(averageHours == null ? 0.0 : averageHours);
         
         return response;
     }

@@ -1,8 +1,10 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useMemo } from 'react';
 import { PageHeader } from '../../components/ui/Design';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
+import type { Page } from '../../services/paging';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
 import { PaymentReview } from '../../components/PaymentReview';
@@ -13,8 +15,6 @@ import { todayInIndia } from '../../services/utrPayment';
 
 export const RecordPayment: React.FC = () => {
   const { societyId } = useAuth();
-  const [bills, setBills] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [waiting, setWaiting] = useState(false); // a resident already submitted this UTR
   
@@ -33,32 +33,14 @@ export const RecordPayment: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState('');
   const [review, setReview] = useState<ConfirmPreview | null>(null);
 
-  const fetchBills = async () => {
-    try {
-      const data = (await api.get('/admin/accounting/bills').catch(() => {
-        throw new Error('Failed to fetch bills');
-      })).data;
-      setBills(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
-  };
+  const flats = useLoad(async () => (await api.get<{ flatId: string; aptCode: string }[]>('/admin/accounting/bills/flats')).data, [societyId]);
+  const aptCodes = useMemo(() => [...new Set((flats.data ?? []).map((f) => f.aptCode))].sort(), [flats.data]);
 
-  useEffect(() => {
-    if (societyId) fetchBills();
-  }, [societyId]);
-
-  // Unique apt codes for autocomplete/dropdown
-  const aptCodes = useMemo(() => {
-    return Array.from(new Set(bills.map(b => b.aptCode))).sort();
-  }, [bills]);
-
-  // Bills for selected apt code
-  const residentBills = useMemo(() => {
-    return bills.filter(b => b.aptCode === selectedAptCode && (b.status === 'PENDING' || b.status === 'PARTIALLY_PAID' || b.status === 'OVERDUE'));
-  }, [bills, selectedAptCode]);
+  /** The unpaid bills of the chosen apartment. */
+  const unpaid = useLoad(async () => (selectedAptCode
+    ? (await api.get<Page<any>>('/admin/accounting/bills/page', { params: { filter: 'DUE', aptCode: selectedAptCode, size: 200 } })).data.items
+    : []), [selectedAptCode]);
+  const residentBills = unpaid.data ?? [];
 
   const payload = () => ({
     societyId,
@@ -100,8 +82,6 @@ export const RecordPayment: React.FC = () => {
       setFormData({ ...formData, amount: '', referenceId: '', notes: '' });
       setSelectedBillId('');
       setSelectedAptCode('');
-      // The bill just paid must not be offered again as it was.
-      await fetchBills();
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -115,9 +95,9 @@ export const RecordPayment: React.FC = () => {
     <div className="card al-enter overflow-hidden max-w-2xl">
 
       <div className="p-6">
-        {error && (
+        {(error || flats.error || unpaid.error) && (
           <div className="mb-6 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
-            {error}
+            {error || flats.error || unpaid.error}
             {waiting && <> <Link to={TO_CONFIRM_ROUTE} className="font-semibold underline">Open payments to confirm</Link></>}
           </div>
         )}
@@ -127,7 +107,7 @@ export const RecordPayment: React.FC = () => {
           </div>
         )}
 
-        {loading ? (
+        {flats.loading && !flats.data ? (
           <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
@@ -144,7 +124,7 @@ export const RecordPayment: React.FC = () => {
               >
                 <option value="">Select an Apartment</option>
                 {aptCodes.map(code => (
-                  <option key={code} value={code as string}>{code as string}</option>
+                  <option key={code} value={code}>{code}</option>
                 ))}
               </select>
             </div>
@@ -152,7 +132,9 @@ export const RecordPayment: React.FC = () => {
             {selectedAptCode && (
               <div>
                 <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Select Pending Bill</label>
-                {residentBills.length === 0 ? (
+                {unpaid.loading ? (
+                  <div className="text-sm text-[var(--color-neutral-500)]">Loading bills...</div>
+                ) : residentBills.length === 0 ? (
                   <div className="text-sm text-[var(--color-neutral-500)]">No pending bills for this apartment.</div>
                 ) : (
                   <select 

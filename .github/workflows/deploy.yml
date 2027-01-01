@@ -5,10 +5,17 @@
 # bucket, then runs deploy/start.sh on the server through SSM Run Command and waits for
 # https://<api host>/actuator/health/readiness to report UP (fails after 3 minutes).
 #
+# Production has several servers behind a load balancer, so there the last part differs: the image is
+# copied to ECR, s3://<bucket>/releases/current is pointed at the new release, and the Auto Scaling
+# group starts new servers on it and stops the old ones once the new ones are healthy. If they never
+# become healthy, the old servers keep running and the pointer is put back.
+#
 # AWS access is GitHub OIDC: no AWS keys are stored in GitHub. Each GitHub environment
 # (staging, prod) needs these variables, from `terraform output` in infra/envs/<env>:
 #   AWS_DEPLOY_ROLE_ARN  deploy_role_arn
-#   INSTANCE_ID          instance_id
+#   INSTANCE_ID          instance_id          (staging)
+#   ASG_NAME             asg_name             (production)
+#   ECR_REPOSITORY       ecr_repository_url   (production)
 #   RELEASE_BUCKET       bucket_name
 #   API_HOST             api.<domain> (or the staging name)
 # and, for the web build, the public VITE_FIREBASE_* identifiers (optional).
@@ -35,7 +42,7 @@ jobs:
     # Native arm64 runner: the image runs on Graviton, and Maven under emulation is very slow.
     runs-on: ubuntu-24.04-arm
     environment: ${{ inputs.env }}
-    timeout-minutes: 40
+    timeout-minutes: 70
     permissions:
       contents: read
       packages: write # push the image to GHCR
@@ -96,6 +103,10 @@ jobs:
           tar -czf release/deploy.tgz deploy
           tar -czf release/web.tgz -C frontend/dist .
           tar -czf release/site.tgz -C site .
+          # A production server takes the Compose plugin from here, so that it can start while GitHub is down.
+          # Same version and checksum as infra/modules/app_host/variables.tf.
+          curl -fsSL --retry 3 -o release/docker-compose https://github.com/docker/compose/releases/download/v5.8.1/docker-compose-linux-aarch64
+          echo "e169103deb35aa6633a78eca0a2a0658275d573dd689a33c839c71badfa00cce  release/docker-compose" | sha256sum -c -
           ls -l release
 
       - uses: aws-actions/configure-aws-credentials@v4
@@ -109,6 +120,7 @@ jobs:
         run: aws s3 cp release/ "s3://${BUCKET}/releases/${GITHUB_SHA}/" --recursive --only-show-errors
 
       - name: Start it on the server (SSM Run Command)
+        if: vars.ASG_NAME == ''
         env:
           BUCKET: ${{ vars.RELEASE_BUCKET }}
           INSTANCE_ID: ${{ vars.INSTANCE_ID }}
@@ -147,7 +159,25 @@ jobs:
           echo "status: $status"
           [ "$status" = "Success" ]
 
+      - name: Copy the image to ECR
+        if: vars.ASG_NAME != ''
+        env:
+          ECR: ${{ vars.ECR_REPOSITORY }}
+          IMAGE: ${{ steps.img.outputs.ref }}
+        run: |
+          aws ecr get-login-password | docker login --username AWS --password-stdin "${ECR%%/*}"
+          docker buildx imagetools create --tag "${ECR}:${GITHUB_SHA}" "$IMAGE"
+
+      - name: Roll the servers (Auto Scaling instance refresh)
+        if: vars.ASG_NAME != ''
+        env:
+          BUCKET: ${{ vars.RELEASE_BUCKET }}
+          ASG: ${{ vars.ASG_NAME }}
+          ECR: ${{ vars.ECR_REPOSITORY }}
+        run: bash deploy/roll-servers.sh
+
       - name: Wait for readiness (3 minutes)
+        if: env.NO_SERVERS != '1'
         env:
           API_HOST: ${{ vars.API_HOST }}
         run: |

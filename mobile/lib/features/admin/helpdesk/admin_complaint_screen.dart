@@ -19,14 +19,10 @@ class AdminComplaintScreen extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     return Scaffold(
       appBar: SubPageAppBar(title: const Text('Complaint')),
-      body: AsyncBody<List<Complaint>>(
-        value: ref.watch(adminComplaintsProvider),
-        onRetry: () => ref.invalidate(adminComplaintsProvider),
-        data: (list) {
-          final found = list.where((c) => c.id == complaintId);
-          if (found.isEmpty) return const Center(child: Text('Complaint not found.'));
-          return _Detail(complaint: found.first);
-        },
+      body: AsyncBody<Complaint>(
+        value: ref.watch(adminComplaintProvider(complaintId)),
+        onRetry: () => ref.invalidate(adminComplaintProvider(complaintId)),
+        data: (complaint) => _Detail(complaint: complaint),
       ),
     );
   }
@@ -51,7 +47,9 @@ class _DetailState extends ConsumerState<_Detail> {
 
   Future<void> _refresh() async {
     final id = widget.complaint.id;
+    ref.invalidate(adminComplaintProvider(id));
     ref.invalidate(adminComplaintsProvider);
+    ref.invalidate(helpdeskAnalyticsProvider);
     ref.invalidate(adminTimelineProvider(id));
     await ref.read(adminTimelineProvider(id).future);
   }

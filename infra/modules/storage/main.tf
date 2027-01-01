@@ -34,6 +34,14 @@ resource "aws_s3_bucket_server_side_encryption_configuration" "this" {
   }
 }
 
+resource "aws_s3_bucket_versioning" "this" {
+  count  = var.keep_deleted_files_days == null ? 0 : 1
+  bucket = aws_s3_bucket.this.id
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_s3_bucket_cors_configuration" "this" {
   bucket = aws_s3_bucket.this.id
   cors_rule {
@@ -59,14 +67,29 @@ resource "aws_s3_bucket_lifecycle_configuration" "this" {
     }
   }
 
-  rule {
-    id     = "releases"
-    status = "Enabled"
-    filter {
-      prefix = "releases/"
+  dynamic "rule" {
+    for_each = var.release_retention_days == null ? [] : [var.release_retention_days]
+    content {
+      id     = "releases"
+      status = "Enabled"
+      filter {
+        prefix = "releases/"
+      }
+      expiration {
+        days = rule.value
+      }
     }
-    expiration {
-      days = var.release_retention_days
+  }
+
+  dynamic "rule" {
+    for_each = var.keep_deleted_files_days == null ? [] : [var.keep_deleted_files_days]
+    content {
+      id     = "deleted-files"
+      status = "Enabled"
+      filter {}
+      noncurrent_version_expiration {
+        noncurrent_days = rule.value
+      }
     }
   }
 

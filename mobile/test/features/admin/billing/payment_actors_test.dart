@@ -1,3 +1,4 @@
+import 'package:apartment_ledger/core/paging.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/admin/billing/billing_repository.dart';
 import 'package:apartment_ledger/features/admin/billing/billing_screen.dart';
@@ -17,7 +18,9 @@ Payment _payment(String id, String status, Map<String, Object?> actors) => Payme
 
 class _Repo extends Fake implements BillingRepository {
   @override
-  Future<List<Bill>> bills() async => const [];
+  Future<PageOf<Bill>> billPage(BillQuery query) async => PageOf.single(const []);
+  @override
+  Future<BillSummary> billSummary({String? month}) async => const BillSummary();
   @override
   Future<List<Payment>> flaggedPayments() async => const [];
   @override
@@ -27,11 +30,11 @@ class _Repo extends Fake implements BillingRepository {
         }),
       ];
   @override
-  Future<List<Payment>> payments() async => [
+  Future<PageOf<Payment>> paymentPage(int page) async => PageOf.single([
         _payment('A-1', 'CONFIRMED', {'enteredBy': _asha, 'confirmedBy': _asha}),
         _payment('A-2', 'FAILED', {'enteredBy': {'name': 'System (online payment)'}, 'rejectedBy': _asha}),
         _payment('A-3', 'CONFIRMED', {'enteredBy': _asha}),
-      ];
+      ]);
 }
 
 void main() {
