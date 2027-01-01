@@ -1,5 +1,6 @@
 # DP1: production PostgreSQL 16 on RDS. Private subnets only, encrypted, deletion protection,
-# 14 days of automatic backups (DP3 adds AWS Backup for the 90-day requirement), master password
+# a live standby in a second zone that takes over by itself, automatic backups with restore to any
+# minute (DP3 adds AWS Backup for the 90-day requirement), master password
 # kept by RDS in Secrets Manager (never in Terraform state), TLS required.
 # After creating it: run deploy/db-roles.sql as the master user once, then never use it again.
 
@@ -52,10 +53,10 @@ resource "aws_db_instance" "this" {
   vpc_security_group_ids = [aws_security_group.db.id]
   parameter_group_name   = aws_db_parameter_group.this.name
   publicly_accessible    = false
-  multi_az               = false
+  multi_az               = var.multi_az
   ca_cert_identifier     = "rds-ca-rsa2048-g1"
 
-  backup_retention_period  = 14
+  backup_retention_period  = var.backup_retention_days
   backup_window            = "20:30-21:00"         # 02:00-02:30 IST
   maintenance_window       = "sun:21:30-sun:22:30" # Monday 03:00-04:00 IST
   copy_tags_to_snapshot    = true

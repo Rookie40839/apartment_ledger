@@ -13,6 +13,29 @@ variable "db_instance_class" {
   default = "db.t4g.micro"
 }
 
+variable "server_count" {
+  description = "App servers kept running: 2 (survives losing one without downtime) or 1 (cheaper, minutes of downtime). 0 before the first deploy."
+  type        = number
+  default     = 2
+}
+
+variable "replace_unhealthy_servers" {
+  description = "false during first set-up, so that servers are not replaced while the database is still empty."
+  type        = bool
+  default     = true
+}
+
+variable "db_standby" {
+  description = "Live database standby in a second zone, with automatic failover."
+  type        = bool
+  default     = true
+}
+
+variable "cache_node_count" {
+  type    = number
+  default = 2
+}
+
 variable "budget_amount_usd" {
   description = "Monthly budget for the alert, in USD."
   type        = number

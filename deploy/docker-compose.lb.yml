@@ -1,0 +1,20 @@
+# Added by start.sh on production servers, which stand behind a load balancer and share one managed
+# Redis (ElastiCache) and one database (RDS):
+#   docker compose -f docker-compose.yml -f docker-compose.lb.yml up -d
+services:
+  caddy:
+    ports: !override
+      - "80:80"
+    environment:
+      SITE_SCHEME: "http://"
+      TRUSTED_PROXY_CIDR: ${TRUSTED_PROXY_CIDR:?set TRUSTED_PROXY_CIDR to the VPC address range}
+    volumes:
+      - ./Caddyfile.lb:/etc/caddy/Caddyfile:ro
+
+  backend:
+    # REDIS_HOST, REDIS_PORT and REDIS_SSL come from app.env (SSM) instead.
+    environment: !reset {}
+    depends_on: !reset []
+
+  redis:
+    profiles: ["single-server"]

@@ -23,6 +23,23 @@ variable "bucket_arn" {
   type = string
 }
 
+variable "single_server" {
+  description = "true: one server, deployed to through SSM (needs instance_arn). false: an Auto Scaling group (needs asg_arn and ecr_repository_arn)."
+  type        = bool
+  default     = true
+}
+
 variable "instance_arn" {
-  type = string
+  type    = string
+  default = null
+}
+
+variable "asg_arn" {
+  type    = string
+  default = null
+}
+
+variable "ecr_repository_arn" {
+  type    = string
+  default = null
 }

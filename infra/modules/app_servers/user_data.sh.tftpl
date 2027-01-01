@@ -1,0 +1,61 @@
+#!/bin/bash
+# First boot of a production app server (Amazon Linux 2023, arm64): install Docker, fetch the
+# current release from S3 and start it. Everything comes from AWS. The log is in
+# /var/log/cloud-init-output.log.
+set -euxo pipefail
+
+dnf -y install docker amazon-cloudwatch-agent python3
+systemctl enable --now docker
+
+# 1 GB of swap so a memory spike slows the 2 GB server down instead of killing the JVM.
+dd if=/dev/zero of=/swapfile bs=1M count=1024
+chmod 600 /swapfile
+mkswap /swapfile
+echo '/swapfile none swap defaults 0 0' >> /etc/fstab
+swapon -a
+
+cat > /etc/apartmentledger.env <<'ENV'
+ENV_NAME=${env}
+AWS_REGION=${region}
+TRUSTED_PROXY_CIDR=${vpc_cidr}
+ENV
+
+cat > /etc/systemd/system/apartmentledger.service <<'UNIT'
+${service_unit}
+UNIT
+systemctl daemon-reload
+systemctl enable apartmentledger.service
+
+cat > /opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json <<'CW'
+{
+  "agent": { "metrics_collection_interval": 60 },
+  "metrics": {
+    "namespace": "ApartmentLedger",
+    "append_dimensions": { "AutoScalingGroupName": "$${aws:AutoScalingGroupName}", "InstanceId": "$${aws:InstanceId}" },
+    "aggregation_dimensions": [["AutoScalingGroupName"]],
+    "metrics_collected": {
+      "mem": { "measurement": ["mem_used_percent"] },
+      "disk": { "measurement": ["used_percent"], "resources": ["/"], "ignore_file_system_types": ["tmpfs", "devtmpfs", "overlay"] }
+    }
+  }
+}
+CW
+/opt/aws/amazon-cloudwatch-agent/bin/amazon-cloudwatch-agent-ctl -a fetch-config -m ec2 -s \
+  -c file:/opt/aws/amazon-cloudwatch-agent/etc/amazon-cloudwatch-agent.json || true
+
+# The current release: two lines, the release id and the backend image (written by deploy.yml).
+aws s3 cp --region ${region} "s3://${bucket}/releases/current" /tmp/current-release
+RELEASE="$(sed -n 1p /tmp/current-release)"
+IMAGE="$(sed -n 2p /tmp/current-release)"
+R="/opt/apartmentledger/releases/$RELEASE"
+install -d -m 755 "$R/web" "$R/site"
+aws s3 cp --region ${region} "s3://${bucket}/releases/$RELEASE/" "$R/" --recursive --only-show-errors
+install -d /usr/libexec/docker/cli-plugins
+install -m 755 "$R/docker-compose" /usr/libexec/docker/cli-plugins/docker-compose
+tar -xzf "$R/deploy.tgz" -C "$R"
+tar -xzf "$R/web.tgz" -C "$R/web"
+tar -xzf "$R/site.tgz" -C "$R/site"
+chmod 755 "$R/deploy/start.sh"
+ln -sfn "$R" /opt/apartmentledger/current
+set -a; . /etc/apartmentledger.env; set +a
+/opt/apartmentledger/current/deploy/start.sh ${env} "$IMAGE"
