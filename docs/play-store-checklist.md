@@ -17,7 +17,7 @@ Policy facts below were read from Google's pages on 2026-12-09. Re-check before 
 1. Create an upload key (keep a backup in two places; if you lose it you must ask Play to reset the upload key):
    `keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`
 2. Add four repository secrets: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload-keystore.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-3. Set repository variable `API_BASE_URL` (e.g. `https://api.yourdomain.in/api/v1`) and `ALLOW_CLEARTEXT=false` (for the APK workflow).
+3. Set repository variable `API_BASE_URL` (e.g. `https://api.yourdomain.in/api/v1`) and `ALLOW_CLEARTEXT=false` (for the APK workflow). Set `SITE_URL` (e.g. `https://yourdomain.in`) too: the app's privacy and terms links use it. Both are built into the app, so use the real domain from the first Play build; a DuckDNS name cannot move to a load balancer later.
 4. In Play Console enrol in **Play App Signing** (default for new apps). Google holds the app signing key; you only hold the upload key.
 5. Run the **mobile-release** workflow (Actions tab, or push a tag `v1.0.0`) and download the `apartment-ledger-aab` artifact.
 Never commit `key.properties`, `*.jks` or `*.keystore` (they are in `.gitignore`).
