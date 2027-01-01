@@ -1,5 +1,6 @@
 # DP1: the role .github/workflows/deploy.yml assumes with GitHub OIDC (no stored AWS keys).
-# It can only upload release bundles and run commands on this environment's server.
+# It can only upload release bundles and then either run commands on this environment's one server
+# (staging), or push the image and roll this environment's Auto Scaling group (production).
 
 data "aws_region" "current" {}
 data "aws_caller_identity" "current" {}
@@ -54,19 +55,78 @@ data "aws_iam_policy_document" "deploy" {
     resources = ["${var.bucket_arn}/releases/*"]
   }
 
-  statement {
-    sid     = "RunDeployCommand"
-    actions = ["ssm:SendCommand"]
-    resources = [
-      var.instance_arn,
-      "arn:aws:ssm:${data.aws_region.current.name}::document/AWS-RunShellScript",
-    ]
+  dynamic "statement" {
+    for_each = var.single_server ? [1] : []
+    content {
+      sid     = "RunDeployCommand"
+      actions = ["ssm:SendCommand"]
+      resources = [
+        var.instance_arn,
+        "arn:aws:ssm:${data.aws_region.current.name}::document/AWS-RunShellScript",
+      ]
+    }
   }
 
-  statement {
-    sid       = "ReadCommandResult"
-    actions   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
-    resources = ["*"]
+  dynamic "statement" {
+    for_each = var.single_server ? [1] : []
+    content {
+      sid       = "ReadCommandResult"
+      actions   = ["ssm:GetCommandInvocation", "ssm:ListCommandInvocations"]
+      resources = ["*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.single_server ? [] : [1]
+    content {
+      sid       = "ReadCurrentRelease"
+      actions   = ["s3:GetObject"]
+      resources = ["${var.bucket_arn}/releases/current"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.single_server ? [] : [1]
+    content {
+      sid       = "FindCurrentRelease" # without it a missing file looks like a permission error
+      actions   = ["s3:ListBucket"]
+      resources = [var.bucket_arn]
+      condition {
+        test     = "StringLike"
+        variable = "s3:prefix"
+        values   = ["releases/*"]
+      }
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.single_server ? [] : [1]
+    content {
+      sid       = "RollServers"
+      actions   = ["autoscaling:StartInstanceRefresh", "autoscaling:CancelInstanceRefresh"]
+      resources = [var.asg_arn]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.single_server ? [] : [1]
+    content {
+      sid       = "WatchServersAndEcrLogin" # these actions have no resource-level permissions
+      actions   = ["autoscaling:DescribeInstanceRefreshes", "autoscaling:DescribeAutoScalingGroups", "ecr:GetAuthorizationToken"]
+      resources = ["*"]
+    }
+  }
+
+  dynamic "statement" {
+    for_each = var.single_server ? [] : [1]
+    content {
+      sid = "PushImage"
+      actions = [
+        "ecr:BatchCheckLayerAvailability", "ecr:BatchGetImage", "ecr:CompleteLayerUpload", "ecr:GetDownloadUrlForLayer",
+        "ecr:InitiateLayerUpload", "ecr:PutImage", "ecr:UploadLayerPart",
+      ]
+      resources = [var.ecr_repository_arn]
+    }
   }
 }
 

@@ -3,7 +3,7 @@
 # in this file or in the repository.
 #
 #   staging: docker compose --profile staging-db up -d   (Postgres in a container)
-#   prod:    docker compose up -d                        (Postgres is RDS)
+#   prod:    with docker-compose.lb.yml added            (RDS, ElastiCache, a load balancer)
 #
 # Images are pinned by digest; to update one, `docker buildx imagetools inspect <tag>`.
 name: apartmentledger
@@ -28,6 +28,7 @@ services:
     volumes:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - ./csp.caddy:/etc/caddy/csp.caddy:ro
+      - ./sites.caddy:/etc/caddy/sites.caddy:ro
       - ${AL_RELEASE_DIR:-/opt/apartmentledger/current}/web:/srv/app:ro
       - ${AL_RELEASE_DIR:-/opt/apartmentledger/current}/site:/srv/site:ro
       - caddy_data:/data
@@ -47,8 +48,8 @@ services:
     environment:
       REDIS_HOST: redis
       REDIS_PORT: "6379"
-    # Graceful shutdown is 30 s in application.yml; give it a little more.
-    stop_grace_period: 40s
+    # application.yml allows 30 s for open requests, then 30 s for queued emails; a little more.
+    stop_grace_period: 70s
     depends_on:
       redis:
         condition: service_healthy

@@ -8,7 +8,9 @@
 #    decrypted) into env files in a root-only folder on tmpfs (/run is tmpfs on Amazon Linux 2023),
 #    so no secret is written to the repository or to normal disk. Rebooting wipes them; this script
 #    recreates them on boot.
-# 2. Runs `docker compose up -d` (with the staging-db profile on staging).
+# 2. Runs `docker compose up -d` (with the staging-db profile on staging). On production servers,
+#    where the boot script sets TRUSTED_PROXY_CIDR in /etc/apartmentledger.env, docker-compose.lb.yml
+#    is added: no local Redis, and plain HTTP behind the load balancer.
 #
 # Parameter names are the variable names (e.g. /apartmentledger/prod/JWT_SECRET). Values must be
 # one line and must not contain a single quote. A few are not given to the backend:
@@ -65,6 +67,8 @@ for key, value in params.items():
         sys.exit(f'{key}: values must be one line without single quotes')
 
 missing = [k for k in ('JWT_SECRET', 'REDIS_PASSWORD', 'POSTGRES_HOST', 'POSTGRES_PASSWORD', 'APP_DOMAIN', 'API_DOMAIN', 'SITE_DOMAIN') if not params.get(k)]
+if os.environ.get('TRUSTED_PROXY_CIDR'):
+    missing += [k for k in ('REDIS_HOST', 'REDIS_SSL') if not params.get(k)]
 if missing:
     sys.exit('missing parameters: ' + ', '.join(missing))
 
@@ -97,9 +101,15 @@ if [ -n "$TOKEN" ]; then
   printf '%s' "$TOKEN" | docker login ghcr.io -u "$OWNER" --password-stdin >/dev/null
 fi
 unset TOKEN
+case "$BACKEND_IMAGE" in
+  *.dkr.ecr.*.amazonaws.com/*)
+    aws ecr get-login-password --region "$REGION" | docker login --username AWS --password-stdin "${BACKEND_IMAGE%%/*}" >/dev/null ;;
+esac
 rm -f "$RAW"
 
 # --- start ------------------------------------------------------------------------------------
+FILES=(-f docker-compose.yml)
+[ -n "${TRUSTED_PROXY_CIDR:-}" ] && FILES+=(-f docker-compose.lb.yml)
 PROFILE=()
 [ "$ENV_NAME" = "staging" ] && PROFILE=(--profile staging-db)
 
@@ -119,8 +129,8 @@ if [ -n "$(docker ps -aq --filter label=com.docker.compose.project=deploy)" ]; t
   docker compose -p deploy -f docker-compose.yml --profile staging-db down
 fi
 
-docker compose -f docker-compose.yml "${PROFILE[@]}" pull --quiet
-docker compose -f docker-compose.yml "${PROFILE[@]}" up -d --remove-orphans
+docker compose "${FILES[@]}" "${PROFILE[@]}" pull --quiet
+docker compose "${FILES[@]}" "${PROFILE[@]}" up -d --remove-orphans
 docker image prune -f >/dev/null
 # prune leaves tagged images, and every deploy brings a new tag, so old backends would fill the disk. Keep the running
 # one and the newest other one; older ones can be pulled again. A failure here must not fail a deploy that has started.

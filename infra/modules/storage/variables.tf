@@ -15,7 +15,13 @@ variable "backup_retention_days" {
 }
 
 variable "release_retention_days" {
-  description = "Days to keep deploy bundles under releases/."
+  description = "Days to keep deploy bundles under releases/. null keeps them: a server started later than this needs its release."
   type        = number
   default     = 30
+}
+
+variable "keep_deleted_files_days" {
+  description = "Days a deleted or overwritten file can still be restored. null turns this off."
+  type        = number
+  default     = null
 }

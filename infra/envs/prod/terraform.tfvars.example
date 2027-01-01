@@ -1,4 +1,8 @@
 # Copy to terraform.tfvars (git-ignored) and fill in.
 domain            = "example.in"
-budget_amount_usd = 0 # your monthly amount (DP0)
+budget_amount_usd = 130 # an email when the month is heading above this
 budget_emails     = ["you@example.com"]
+
+# First set-up only (docs/production-high-availability.md says when to change them):
+server_count              = 0
+replace_unhealthy_servers = false
