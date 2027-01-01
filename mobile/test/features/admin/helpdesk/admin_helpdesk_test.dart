@@ -1,5 +1,4 @@
 import 'package:apartment_ledger/features/admin/helpdesk/admin_helpdesk_repository.dart';
-import 'package:apartment_ledger/features/admin/helpdesk/admin_helpdesk_screen.dart' show matchesFilter;
 import 'package:apartment_ledger/features/helpdesk/helpdesk_repository.dart';
 import 'package:flutter_test/flutter_test.dart';
 
@@ -42,13 +41,5 @@ void main() {
         expect(codes(s), isNot(contains(s)));
       }
     });
-  });
-
-  test('matchesFilter groups open and in-progress as active', () {
-    expect(matchesFilter(_c('OPEN'), 'ACTIVE'), isTrue);
-    expect(matchesFilter(_c('IN_PROGRESS'), 'ACTIVE'), isTrue);
-    expect(matchesFilter(_c('RESOLVED'), 'ACTIVE'), isFalse);
-    expect(matchesFilter(_c('CLOSED'), 'CLOSED'), isTrue);
-    expect(matchesFilter(_c('CLOSED'), 'ALL'), isTrue);
   });
 }

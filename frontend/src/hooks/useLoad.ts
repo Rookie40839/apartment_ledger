@@ -1,25 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { apiMessage } from '../services/errors';
 
-/** Loads data once (and again on `reload`), keeping the user-facing error text. */
+/** Loads data once (and again on `reload`), keeping the user-facing error text. The latest load wins if several overlap. */
 export const useLoad = <T,>(load: () => Promise<T>, deps: readonly unknown[] = []) => {
   const [data, setData] = useState<T | null>(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
+  const latest = useRef(0);
   const loadRef = useRef(load);
   useEffect(() => {
     loadRef.current = load;
   });
 
   const reload = useCallback(async () => {
+    const mine = ++latest.current;
     setLoading(true);
     try {
-      setData(await loadRef.current());
+      const loaded = await loadRef.current();
+      if (mine !== latest.current) return;
+      setData(loaded);
       setError('');
     } catch (e) {
-      setError(apiMessage(e, 'Could not load this page.'));
+      if (mine === latest.current) setError(apiMessage(e, 'Could not load this page.'));
     } finally {
-      setLoading(false);
+      if (mine === latest.current) setLoading(false);
     }
   }, []);
 

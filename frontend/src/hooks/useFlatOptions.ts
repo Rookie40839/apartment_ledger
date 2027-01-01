@@ -22,7 +22,7 @@ export const useFlatOptions = () => {
       admin
         ? api.get<{ id: string; flatNumber: string; block?: string | null }[]>('/admin/flats').then((r) => r.data).catch(() => [])
         : [],
-      api.get<{ flatId: string; aptCode?: string }[]>('/admin/accounting/bills').then((r) => r.data).catch(() => []),
+      api.get<{ flatId: string; aptCode?: string }[]>('/admin/accounting/bills/flats').then((r) => r.data).catch(() => []),
     ]);
     const byId = new Map<string, FlatOption>();
     for (const f of flats) byId.set(f.id, { id: f.id, code: `${f.block ? `${f.block}-` : ''}${f.flatNumber}`, block: f.block ?? '' });

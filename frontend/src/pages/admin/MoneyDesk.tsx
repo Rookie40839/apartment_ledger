@@ -6,7 +6,7 @@ import { PaymentReview } from '../../components/PaymentReview';
 import { ToConfirm, type SubmittedPayment } from '../../components/ToConfirm';
 import { type ConfirmPreview, confirmBody, needsReview } from '../../services/confirmPreview';
 import { Button } from '../../components/ui/Button';
-import { Alert, Empty, Field, Loading, Panel, Pill, ReasonDialog, Table, Tabs, Td, Th } from '../../components/ui/Kit';
+import { Alert, Empty, Field, Loading, Pager, Panel, Pill, ReasonDialog, Table, Tabs, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
 import { useAuth } from '../../contexts/AuthContext';
 import { useFlatOptions } from '../../hooks/useFlatOptions';
@@ -16,6 +16,7 @@ import type { components } from '../../api/types';
 import { rupees } from '../../services/dues';
 import { apiMessage } from '../../services/errors';
 import { toPaise } from '../../services/money';
+import type { Page } from '../../services/paging';
 import { canSeeCredit, canWriteAccounts } from '../../services/permissions';
 
 /** W2: payments to confirm. FT2 and FT6 parity: flagged payments, credit and refunds, manual journal, special charges, waivers. */
@@ -112,12 +113,14 @@ const Flagged: React.FC<{ write: boolean }> = ({ write }) => {
 
 /** V3: every payment, read only, with who entered it and who confirmed or rejected it. */
 const AllPayments: React.FC = () => {
-  const list = useLoad(async () => (await api.get<AdminPayment[]>(`${base}/payments`)).data);
-  if (list.loading) return <Loading />;
+  const [page, setPage] = useState(0);
+  const list = useLoad(async () => (await api.get<Page<AdminPayment>>(`${base}/payments/page`, { params: { page } })).data, [page]);
+  if (list.loading && !list.data) return <Loading />;
   if (list.error) return <Alert>{list.error}</Alert>;
-  return !list.data?.length ? <Empty>No payments yet.</Empty> : (
+  return !list.data?.items.length ? <Empty>No payments yet.</Empty> : (
+    <>
     <Table head={<><Th>Date</Th><Th>Flat</Th><Th right>Amount</Th><Th>Method</Th><Th>Reference</Th><Th>Status</Th><Th>Entered by</Th><Th>Confirmed by</Th></>}>
-      {list.data.map((p) => (
+      {list.data.items.map((p) => (
         <tr key={p.id}>
           <Td>{p.paymentDate ? new Date(p.paymentDate).toLocaleDateString('en-IN') : '-'}</Td>
           <Td>{p.aptCode ?? '-'}</Td>
@@ -130,6 +133,8 @@ const AllPayments: React.FC = () => {
         </tr>
       ))}
     </Table>
+    <Pager page={list.data} busy={list.loading} onPage={setPage} />
+    </>
   );
 };
 

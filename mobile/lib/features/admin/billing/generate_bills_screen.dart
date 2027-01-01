@@ -54,6 +54,7 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
             confirmPastDue: confirmPastDue,
           );
       ref.invalidate(adminBillsProvider);
+      ref.invalidate(billSummaryProvider);
       if (mounted) {
         setState(() => _result = r.created == 0 && r.skippedExisting > 0
             ? 'Bills for this month already exist (${r.skippedExisting} flats). Nothing new was created.'
@@ -98,9 +99,7 @@ class _GenerateBillsScreenState extends ConsumerState<GenerateBillsScreen> {
     final canFix = ref.watch(sessionProvider).valueOrNull?.role.canEditPaymentDetails ?? false;
     final settings = ref.watch(billingSettingsProvider).valueOrNull;
     final monthKey = DateFormat('yyyy-MM-dd').format(_month);
-    final existing = (ref.watch(adminBillsProvider).valueOrNull ?? const [])
-        .where((b) => b.billingMonth == monthKey && b.status != 'VOID' && b.status != 'CANCELLED')
-        .length;
+    final existing = ref.watch(billSummaryProvider(monthKey)).valueOrNull?.count ?? 0;
     const muted = TextStyle(fontSize: 12, color: AppColors.textMuted);
 
     final Widget body = switch (_step) {

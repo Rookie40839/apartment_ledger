@@ -1,3 +1,4 @@
+import 'package:apartment_ledger/core/paging.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/admin/helpdesk/admin_helpdesk_repository.dart';
 import 'package:apartment_ledger/features/admin/helpdesk/admin_helpdesk_screen.dart';
@@ -14,7 +15,7 @@ class _Repo extends Fake implements AdminHelpdeskRepository {
   @override
   Future<List<ComplaintCategory>> categories() async => cats;
   @override
-  Future<List<Complaint>> complaints() async => const [];
+  Future<PageOf<Complaint>> complaintPage(ComplaintQuery query) async => PageOf.single(const []);
   @override
   Future<HelpdeskAnalytics> analytics() async =>
       const HelpdeskAnalytics(total: 0, open: 0, resolved: 0, closed: 0, openByCategory: {});

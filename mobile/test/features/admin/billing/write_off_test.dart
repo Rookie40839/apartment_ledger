@@ -1,3 +1,4 @@
+import 'package:apartment_ledger/core/paging.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/admin/billing/billing_repository.dart';
 import 'package:apartment_ledger/features/admin/billing/billing_screen.dart';
@@ -19,9 +20,11 @@ class _Repo extends Fake implements BillingRepository {
   final done = <Object>[];
 
   @override
-  Future<List<Bill>> bills() async => [bill];
+  Future<PageOf<Bill>> billPage(BillQuery query) async => PageOf.single([bill]);
   @override
-  Future<List<Payment>> payments() async => const [];
+  Future<BillSummary> billSummary({String? month}) async => const BillSummary(count: 1, months: ['2026-10-01']);
+  @override
+  Future<PageOf<Payment>> paymentPage(int page) async => PageOf.single(const []);
   @override
   Future<List<Payment>> flaggedPayments() async => const [];
   @override

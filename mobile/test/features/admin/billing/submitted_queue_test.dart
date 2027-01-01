@@ -1,3 +1,4 @@
+import 'package:apartment_ledger/core/paging.dart';
 import 'package:apartment_ledger/core/api_error.dart';
 import 'package:apartment_ledger/core/role.dart';
 import 'package:apartment_ledger/features/admin/billing/billing_repository.dart';
@@ -22,12 +23,18 @@ class _Repo extends Fake implements BillingRepository {
   final rejected = <(String, String)>[];
 
   @override
-  Future<List<Bill>> bills() async => const [];
+  Future<PageOf<Bill>> billPage(BillQuery query) async => PageOf.single(const []);
   @override
-  Future<List<Payment>> payments() async => [
+  Future<BillSummary> billSummary({String? month}) async => const BillSummary();
+  /// The server leaves out the ones still waiting for the committee.
+  @override
+  Future<PageOf<Payment>> paymentPage(int page) async => PageOf.single([
+        for (final p in [
         for (final p in waiting) Payment(id: p.id, billId: 'b', amountPaise: p.amountPaise, status: 'SUBMITTED', aptCode: p.aptCode),
         const Payment(id: 'p1', billId: 'b1', amountPaise: 5000, status: 'CONFIRMED', paymentDate: '2026-12-10', aptCode: 'A-102'),
-      ];
+        ])
+          if (p.status != 'FLAGGED' && p.status != 'SUBMITTED') p,
+      ]);
   @override
   Future<List<Payment>> flaggedPayments() async => const [];
   @override

@@ -245,6 +245,7 @@ public class ExpenseService {
     }
 
     public List<Expense> getExpenses(UUID societyId) {
+        com.apartmentledger.common.paging.Paging.requireUnpagedSize(expenseRepository.countBySocietyIdAndDeletedFalse(societyId));
         return expenseRepository.findBySocietyIdAndDeletedFalseOrderByExpenseDateDesc(societyId);
     }
 }

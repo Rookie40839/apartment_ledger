@@ -20,6 +20,7 @@ import '../../../shared/motion.dart';
 import '../../../shared/page_header.dart';
 import '../../../shared/segmented_tabs.dart';
 import '../../../shared/amount_text.dart';
+import '../../../shared/pager.dart';
 
 /// Human text for the monthly schedule we create, e.g. "0 0 0 5 * *" -> "Monthly on day 5".
 String scheduleLabel(String cron) {
@@ -83,83 +84,86 @@ class _SpentTab extends ConsumerStatefulWidget {
 
 class _SpentTabState extends ConsumerState<_SpentTab> {
   String? _category;
+  int _page = 0;
 
   @override
   Widget build(BuildContext context) {
     final categories = ref.watch(expenseCategoriesProvider).valueOrNull ?? const <ExpenseCategory>[];
     final names = {for (final c in categories) c.id: c.name};
-    return AsyncBody<List<Expense>>(
-      value: ref.watch(expensesProvider),
-      onRetry: () => ref.invalidate(expensesProvider),
-      data: (all) {
-        final list = [for (final e in all) if (_category == null || e.categoryId == _category) e];
-        final total = list.fold<int>(0, (t, e) => t + e.amountPaise);
-        return RefreshIndicator(
-          onRefresh: () async {
-            ref.invalidate(expensesProvider);
-            ref.invalidate(expenseCategoriesProvider);
-            await ref.read(expensesProvider.future);
-          },
-          child: ListView(
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-            children: staggered([
-              ...widget.header,
-              if (widget.canWrite) ...[const AddExpenseScreen(embedded: true), const SizedBox(height: 16)],
-              Row(children: [
-                const Expanded(
-                  child: Text('History',
-                      style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text)),
-                ),
-                SizedBox(
-                  width: 150,
-                  child: DropdownButtonFormField<String?>(
-                    initialValue: _category,
-                    isExpanded: true,
-                    isDense: true,
-                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: AppColors.text),
-                    items: [
-                      const DropdownMenuItem(value: null, child: Text('All categories')),
-                      for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
-                    ],
-                    onChanged: (v) => setState(() => _category = v),
-                  ),
-                ),
-              ]),
-              const SizedBox(height: 10),
-              if (list.isEmpty)
-                const AppCard(child: Text('No expenses recorded.', style: TextStyle(color: AppColors.textMuted)))
-              else
-                AppCard(
-                  padding: EdgeInsets.zero,
-                  child: SingleChildScrollView(
-                    scrollDirection: Axis.horizontal,
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      const _ExpenseRow.header(),
-                      for (final e in list)
-                        _ExpenseRow(
-                          date: shortDayLabel(e.expenseDate),
-                          category: names[e.categoryId] ?? 'Expense',
-                          recurring: e.recurring,
-                          vendor: e.vendor ?? '',
-                          amount: e.amountPaise,
-                          onInvoice: e.hasInvoice ? () => _openInvoice(context, ref, e) : null,
-                          onLongPress: widget.canWrite ? () => _delete(context, ref, e) : null,
-                        ),
-                      _ExpenseRow.total(total),
-                    ]),
-                  ),
-                ),
-              const SizedBox(height: 8),
-              if (widget.canWrite)
-                const Text('Long-press an expense to delete it with a reason.',
-                    style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
-              const SizedBox(height: 12),
-              const AdStrip(placement: AdPlacement.bottom, screen: 'EXPENSES'),
-            ]),
-          ),
-        );
+    final query = (categoryId: _category, page: _page);
+    return RefreshIndicator(
+      onRefresh: () async {
+        ref.invalidate(expensesProvider);
+        ref.invalidate(expenseCategoriesProvider);
+        await ref.read(expensesProvider(query).future);
       },
+      child: ListView(
+        physics: const AlwaysScrollableScrollPhysics(),
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        children: staggered([
+          ...widget.header,
+          if (widget.canWrite) ...[const AddExpenseScreen(embedded: true), const SizedBox(height: 16)],
+          Row(children: [
+            const Expanded(
+              child: Text('History',
+                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: AppColors.text)),
+            ),
+            SizedBox(
+              width: 150,
+              child: DropdownButtonFormField<String?>(
+                initialValue: _category,
+                isExpanded: true,
+                isDense: true,
+                style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontSize: 12.5, color: AppColors.text),
+                items: [
+                  const DropdownMenuItem(value: null, child: Text('All categories')),
+                  for (final c in categories) DropdownMenuItem(value: c.id, child: Text(c.name)),
+                ],
+                onChanged: (v) => setState(() {
+                  _category = v;
+                  _page = 0;
+                }),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          AsyncBodyInline<ExpensePage>(
+            value: ref.watch(expensesProvider(query)),
+            onRetry: () => ref.invalidate(expensesProvider),
+            data: (found) => found.rows.items.isEmpty
+                ? const AppCard(child: Text('No expenses recorded.', style: TextStyle(color: AppColors.textMuted)))
+                : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+                    AppCard(
+                      padding: EdgeInsets.zero,
+                      child: SingleChildScrollView(
+                        scrollDirection: Axis.horizontal,
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          const _ExpenseRow.header(),
+                          for (final e in found.rows.items)
+                            _ExpenseRow(
+                              date: shortDayLabel(e.expenseDate),
+                              category: names[e.categoryId] ?? 'Expense',
+                              recurring: e.recurring,
+                              vendor: e.vendor ?? '',
+                              amount: e.amountPaise,
+                              onInvoice: e.hasInvoice ? () => _openInvoice(context, ref, e) : null,
+                              onLongPress: widget.canWrite ? () => _delete(context, ref, e) : null,
+                            ),
+                          _ExpenseRow.total(found.totalPaise),
+                        ]),
+                      ),
+                    ),
+                    Pager(page: found.rows, onPage: (p) => setState(() => _page = p)),
+                  ]),
+          ),
+          const SizedBox(height: 8),
+          if (widget.canWrite)
+            const Text('Long-press an expense to delete it with a reason.',
+                style: TextStyle(fontSize: 12, color: AppColors.textMuted)),
+          const SizedBox(height: 12),
+          const AdStrip(placement: AdPlacement.bottom, screen: 'EXPENSES'),
+        ]),
+      ),
     );
   }
 

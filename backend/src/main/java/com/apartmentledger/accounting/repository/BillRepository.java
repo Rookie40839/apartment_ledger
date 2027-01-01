@@ -3,6 +3,7 @@ package com.apartmentledger.accounting.repository;
 import com.apartmentledger.accounting.entity.Bill;
 import jakarta.persistence.LockModeType;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.JpaSpecificationExecutor;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -12,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface BillRepository extends JpaRepository<Bill, UUID> {
+public interface BillRepository extends JpaRepository<Bill, UUID>, JpaSpecificationExecutor<Bill> {
     List<Bill> findBySocietyIdOrderByBillingMonthDesc(UUID societyId);
     List<Bill> findByFlatIdOrderByBillingMonthDesc(UUID flatId);
     List<Bill> findBySocietyId(UUID societyId);
@@ -39,6 +40,48 @@ public interface BillRepository extends JpaRepository<Bill, UUID> {
     @Query("select b.id from Bill b where b.flatId = :flatId and b.status in ('PENDING', 'PARTIALLY_PAID', 'OVERDUE') "
             + "order by b.dueDate, b.billingMonth, b.id")
     List<UUID> findOpenBillIds(@Param("flatId") UUID flatId);
+
+    interface BillTotals {
+        long getBillCount();
+
+        long getBilledPaise();
+
+        long getCollectedPaise();
+
+        long getDuePaise();
+
+        long getOverduePaise();
+    }
+
+    /** Bills with a month in [from, to), without void ones. Due and overdue as in AccountingListService.matches. */
+    @Query("""
+            select count(b) as billCount,
+                   coalesce(sum(b.totalPaise), 0L) as billedPaise,
+                   coalesce(sum(b.amountPaidPaise), 0L) as collectedPaise,
+                   coalesce(sum(case when b.status <> 'PAID' and b.totalPaise - b.amountPaidPaise - b.writtenOffPaise > 0
+                                then b.totalPaise - b.amountPaidPaise - b.writtenOffPaise else 0L end), 0L) as duePaise,
+                   coalesce(sum(case when b.status <> 'PAID' and b.totalPaise - b.amountPaidPaise - b.writtenOffPaise > 0
+                                      and (b.status = 'OVERDUE' or b.dueDate < :today)
+                                then b.totalPaise - b.amountPaidPaise - b.writtenOffPaise else 0L end), 0L) as overduePaise
+              from Bill b
+             where b.societyId = :societyId and b.status not in ('VOID', 'CANCELLED')
+               and b.billingMonth >= :from and b.billingMonth < :to""")
+    BillTotals summarize(@Param("societyId") UUID societyId, @Param("from") LocalDate from, @Param("to") LocalDate to,
+                         @Param("today") LocalDate today);
+
+    @Query("select distinct b.billingMonth from Bill b where b.societyId = :societyId order by b.billingMonth desc")
+    List<LocalDate> findBillingMonths(@Param("societyId") UUID societyId);
+
+    @Query("select new com.apartmentledger.accounting.dto.BilledFlatDto(b.flatId, b.aptCode) from Bill b "
+            + "where b.societyId = :societyId group by b.flatId, b.aptCode order by max(b.billingMonth) desc, b.aptCode")
+    List<com.apartmentledger.accounting.dto.BilledFlatDto> findBilledFlats(@Param("societyId") UUID societyId);
+
+    long countBySocietyId(UUID societyId);
+
+    /** What the society's bills past their due date still owe. */
+    @Query("select coalesce(sum(b.totalPaise - b.amountPaidPaise - b.writtenOffPaise), 0L) from Bill b "
+            + "where b.societyId = :societyId and b.status not in ('PAID', 'VOID') and b.dueDate < :today")
+    long sumOverdue(@Param("societyId") UUID societyId, @Param("today") LocalDate today);
 
     @Query("select b.flatId from Bill b where b.id = :id")
     Optional<UUID> findFlatId(@Param("id") UUID id);

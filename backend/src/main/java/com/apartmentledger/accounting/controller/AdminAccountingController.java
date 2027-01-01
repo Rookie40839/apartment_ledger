@@ -11,11 +11,11 @@ import com.apartmentledger.accounting.dto.ConfirmPreviewDto;
 import com.apartmentledger.accounting.dto.FlatLedgerEntryDto;
 import com.apartmentledger.accounting.dto.GenerateBillsResponse;
 import com.apartmentledger.accounting.dto.ProfitAndLossResponse;
-import com.apartmentledger.accounting.entity.LedgerEntry;
 import com.apartmentledger.accounting.service.PdfReceiptService;
 import com.apartmentledger.auth.entity.Flat;
 import com.apartmentledger.auth.repository.FlatRepository;
 import com.apartmentledger.common.exception.ForbiddenException;
+import com.apartmentledger.common.paging.Paging;
 import com.apartmentledger.common.exception.ResourceNotFoundException;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.security.core.context.SecurityContextHolder;
@@ -30,7 +30,6 @@ import com.apartmentledger.accounting.dto.TrialBalanceResponse;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.repository.BillRepository;
-import com.apartmentledger.accounting.repository.LedgerEntryRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
 import com.apartmentledger.accounting.service.BillingService;
 import com.apartmentledger.accounting.service.LedgerService;
@@ -81,7 +80,6 @@ public class AdminAccountingController {
     private final com.apartmentledger.accounting.service.SubmittedPaymentService submittedPaymentService;
     private final LedgerService ledgerService;
     private final AdvanceService advanceService;
-    private final LedgerEntryRepository ledgerEntryRepository;
     private final BillRepository billRepository;
     private final PaymentRepository paymentRepository;
     private final ExpenseService expenseService;
@@ -89,6 +87,7 @@ public class AdminAccountingController {
     private final ManualJournalService manualJournalService;
     private final ReportService reportService;
     private final ExcelExportService excelExportService;
+    private final com.apartmentledger.accounting.service.LedgerExportService ledgerExportService;
     private final ReportPdfService reportPdfService;
     private final com.apartmentledger.auth.repository.SocietyRepository societyRepository;
     private final PdfReceiptService pdfReceiptService;
@@ -110,10 +109,12 @@ public class AdminAccountingController {
         return ResponseEntity.ok(billingService.generateBills(request, principal.userId()));
     }
 
+    /** Every bill at once, for app versions from before /bills/page. */
     @GetMapping("/bills")
     public ResponseEntity<List<Bill>> getBills(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                @RequestParam(required = false) UUID societyId) {
         SecurityUtils.validateSocietyAccess(principal, societyId);
+        Paging.requireUnpagedSize(billRepository.countBySocietyId(principal.societyId()));
         return ResponseEntity.ok(billRepository.findBySocietyIdOrderByBillingMonthDesc(principal.societyId()));
     }
 
@@ -255,10 +256,12 @@ public class AdminAccountingController {
         return ResponseEntity.ok(new PaymentReviewResponse(id, "FAILED"));
     }
 
+    /** Every payment at once, for app versions from before /payments/page. */
     @GetMapping("/payments")
     public ResponseEntity<List<AdminPaymentDto>> getPayments(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                      @RequestParam(required = false) UUID societyId) {
         SecurityUtils.validateSocietyAccess(principal, societyId);
+        Paging.requireUnpagedSize(paymentRepository.countBySocietyId(principal.societyId()));
         return ResponseEntity.ok(withActors(paymentRepository.findBySocietyIdOrderByPaymentDateDesc(principal.societyId())));
     }
 
@@ -316,21 +319,15 @@ public class AdminAccountingController {
     }
 
     @GetMapping(value = "/ledger/export", produces = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")
-    public ResponseEntity<byte[]> exportLedger(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
-        try {
-            List<LedgerEntry> entries = ledgerEntryRepository.findBySocietyIdOrderByCreatedAtDesc(principal.societyId());
-            byte[] excelContent = excelExportService.generateLedgerExcel(entries);
-
-            HttpHeaders headers = new HttpHeaders();
-            headers.setContentType(MediaType.parseMediaType("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"));
-            headers.setContentDispositionFormData("attachment", "ledger_report.xlsx");
-            
-            return ResponseEntity.ok()
-                    .headers(headers)
-                    .body(excelContent);
-        } catch (Exception e) {
-            return ResponseEntity.internalServerError().build();
-        }
+    public ResponseEntity<org.springframework.core.io.Resource> exportLedger(
+            @AuthenticationPrincipal ApartmentLedgerPrincipal principal) throws java.io.IOException {
+        java.nio.file.Path file = ledgerExportService.export(principal.societyId());
+        HttpHeaders headers = new HttpHeaders();
+        headers.setContentDispositionFormData("attachment", "ledger_report.xlsx");
+        headers.setContentLength(java.nio.file.Files.size(file));
+        // The file goes away when the download ends, also when the person closes the page halfway.
+        return ResponseEntity.ok().headers(headers).body(new org.springframework.core.io.InputStreamResource(
+                java.nio.file.Files.newInputStream(file, java.nio.file.StandardOpenOption.DELETE_ON_CLOSE)));
     }
 
     // EXPENSE CATEGORIES

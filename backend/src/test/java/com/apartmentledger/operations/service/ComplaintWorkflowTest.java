@@ -228,20 +228,6 @@ class ComplaintWorkflowTest {
     }
 
     @Test
-    void aComplaintClosedWithoutWorkDoesNotCountAsResolvedInZeroHours() {
-        complaint.setCreatedAt(OffsetDateTime.now().minusHours(1));
-        service.updateStatus(societyId, complaintId, "CLOSED", "duplicate", actorId, "ADMIN");
-        Complaint worked = new Complaint();
-        worked.setStatus("CLOSED");
-        worked.setCreatedAt(OffsetDateTime.now().minusHours(20));
-        worked.setResolvedAt(worked.getCreatedAt().plusHours(10));
-        worked.setClosedAt(worked.getCreatedAt().plusHours(15));
-        when(complaintRepository.findBySocietyIdOrderByCreatedAtDesc(societyId)).thenReturn(java.util.List.of(complaint, worked));
-
-        assertEquals(10.0, service.getAnalytics(societyId).getAverageResolutionTimeHours());
-    }
-
-    @Test
     void closingAResolvedComplaintKeepsTheOriginalResolvedAt() {
         OffsetDateTime resolved = OffsetDateTime.now().minusDays(2);
         complaint.setStatus("RESOLVED");

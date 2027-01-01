@@ -7,7 +7,9 @@ import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 
-public interface PaymentRepository extends JpaRepository<Payment, UUID> {
+public interface PaymentRepository extends JpaRepository<Payment, UUID>,
+        org.springframework.data.jpa.repository.JpaSpecificationExecutor<Payment> {
+    long countBySocietyId(UUID societyId);
     List<Payment> findBySocietyIdOrderByPaymentDateDesc(UUID societyId);
     List<Payment> findByFlatIdOrderByPaymentDateDesc(UUID flatId);
     List<Payment> findByBillIdOrderByPaymentDateDesc(UUID billId);

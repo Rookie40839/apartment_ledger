@@ -1812,6 +1812,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/helpdesk/complaints/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getComplaint"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/helpdesk/complaints/{id}/timeline": {
         parameters: {
             query?: never;
@@ -1836,6 +1852,22 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getAttachments_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/helpdesk/complaints/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["getComplaintPage"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2260,6 +2292,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/payments/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["payments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounting/payments/offline/preview": {
         parameters: {
             query?: never;
@@ -2372,6 +2420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/expenses/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["expenses"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounting/expenses/invoice-upload-url": {
         parameters: {
             query?: never;
@@ -2412,6 +2476,54 @@ export interface paths {
             cookie?: never;
         };
         get: operations["getBills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounting/bills/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billSummary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounting/bills/page": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["bills"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/accounting/bills/flats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["billedFlats"];
         put?: never;
         post?: never;
         delete?: never;
@@ -2929,8 +3041,8 @@ export interface components {
             /** Format: date-time */
             uploadedAt?: string;
             visibility?: string;
-            pinned?: boolean;
             archived?: boolean;
+            pinned?: boolean;
         };
         InviteEmailCodeRequest: {
             otp: string;
@@ -2963,9 +3075,9 @@ export interface components {
             createdAt?: string;
             /** Format: date-time */
             updatedAt?: string;
+            removed?: boolean;
             pinned?: boolean;
             closed?: boolean;
-            removed?: boolean;
         };
         ReplyRequest: {
             body: string;
@@ -3656,6 +3768,15 @@ export interface components {
             linkUrl?: string;
             placement?: string;
         };
+        PageResponseComplaint: {
+            items?: components["schemas"]["Complaint"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
         HelpdeskAnalyticsResponse: {
             /** Format: uuid */
             societyId?: string;
@@ -3663,6 +3784,8 @@ export interface components {
             totalComplaints?: number;
             /** Format: int64 */
             openComplaints?: number;
+            /** Format: int64 */
+            inProgressComplaints?: number;
             /** Format: int64 */
             resolvedComplaints?: number;
             /** Format: int64 */
@@ -3892,6 +4015,15 @@ export interface components {
             /** Format: int64 */
             lateFeeAddedPaise?: number;
         };
+        PageResponseAdminPaymentDto: {
+            items?: components["schemas"]["AdminPaymentDto"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
         TrialBalanceResponse: {
             /** Format: uuid */
             societyId?: string;
@@ -3918,6 +4050,44 @@ export interface components {
             waivedBy?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        ExpensePageResponse: {
+            items?: components["schemas"]["Expense"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+            /** Format: int64 */
+            totalPaise?: number;
+        };
+        BillSummaryResponse: {
+            /** Format: int64 */
+            count?: number;
+            /** Format: int64 */
+            billedPaise?: number;
+            /** Format: int64 */
+            collectedPaise?: number;
+            /** Format: int64 */
+            duePaise?: number;
+            /** Format: int64 */
+            overduePaise?: number;
+            months?: string[];
+        };
+        PageResponseBill: {
+            items?: components["schemas"]["Bill"][];
+            /** Format: int32 */
+            page?: number;
+            /** Format: int32 */
+            size?: number;
+            /** Format: int64 */
+            total?: number;
+        };
+        BilledFlatDto: {
+            /** Format: uuid */
+            flatId?: string;
+            aptCode?: string;
         };
         AdvanceBalanceDto: {
             /** Format: uuid */
@@ -6983,6 +7153,28 @@ export interface operations {
             };
         };
     };
+    getComplaint: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["Complaint"];
+                };
+            };
+        };
+    };
     getTimeline_1: {
         parameters: {
             query?: never;
@@ -7025,6 +7217,32 @@ export interface operations {
                     "application/json": {
                         [key: string]: unknown;
                     }[];
+                };
+            };
+        };
+    };
+    getComplaintPage: {
+        parameters: {
+            query?: {
+                status?: string;
+                categoryId?: string;
+                q?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseComplaint"];
                 };
             };
         };
@@ -7618,6 +7836,30 @@ export interface operations {
             };
         };
     };
+    payments: {
+        parameters: {
+            query?: {
+                decidedOnly?: boolean;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseAdminPaymentDto"];
+                };
+            };
+        };
+    };
     previewOfflinePayment: {
         parameters: {
             query: {
@@ -7770,6 +8012,30 @@ export interface operations {
             };
         };
     };
+    expenses: {
+        parameters: {
+            query?: {
+                categoryId?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ExpensePageResponse"];
+                };
+            };
+        };
+    };
     getInvoiceUploadUrl: {
         parameters: {
             query: {
@@ -7834,6 +8100,75 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Bill"][];
+                };
+            };
+        };
+    };
+    billSummary: {
+        parameters: {
+            query?: {
+                month?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BillSummaryResponse"];
+                };
+            };
+        };
+    };
+    bills: {
+        parameters: {
+            query?: {
+                filter?: "ALL" | "PAID" | "PENDING" | "PARTIALLY_PAID" | "OVERDUE" | "DUE" | "VOID";
+                month?: string;
+                q?: string;
+                aptCode?: string;
+                page?: number;
+                size?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PageResponseBill"];
+                };
+            };
+        };
+    };
+    billedFlats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BilledFlatDto"][];
                 };
             };
         };

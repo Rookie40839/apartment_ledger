@@ -1,6 +1,6 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState } from 'react';
 import { Button } from '../../components/ui/Button';
-import { Alert, Empty, Field, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
+import { Alert, Empty, Field, Pager, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
 import { Link } from 'react-router-dom';
 import { FilePlus2 } from 'lucide-react';
 import { AptTag, Chips, PageHeader, SearchField, StatTile, Surface, FootNote } from '../../components/ui/Design';
@@ -12,15 +12,18 @@ type Filter = 'ALL' | 'PAID' | 'PENDING' | 'OVERDUE' | 'PARTIALLY_PAID';
 const FILTERS: ReadonlyArray<readonly [Filter, string]> = [['ALL', 'All'], ['PAID', 'Paid'], ['PENDING', 'Pending'], ['OVERDUE', 'Overdue'], ['PARTIALLY_PAID', 'Partial']];
 import { inputCls } from '../../components/ui/styles';
 import { useAuth } from '../../contexts/AuthContext';
+import { useDebounced } from '../../hooks/useDebounced';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
 import type { components } from '../../api/types';
 import { rupees } from '../../services/dues';
 import { toPaise } from '../../services/money';
+import type { Page } from '../../services/paging';
 import { canWriteAccounts, canWriteOff } from '../../services/permissions';
-import { isOverdue, isPayable, outstandingPaise, paiseToInput, shownStatus } from '../../services/utrPayment';
+import { isPayable, outstandingPaise, paiseToInput, shownStatus } from '../../services/utrPayment';
 
 type WriteOff = components['schemas']['BillWriteOffDto'];
+type Summary = Required<components['schemas']['BillSummaryResponse']>;
 type Kind = 'void' | 'waive' | 'writeOff' | 'reverse';
 
 const ACTIONS: Record<Kind, { title: string; button: string; path: string; done: string; danger?: boolean }> = {
@@ -38,42 +41,29 @@ export const ManageBills: React.FC = () => {
   const writeOff = canWriteOff(role);
   const writeOffs = useLoad(async () => (await api.get<WriteOff[]>('/admin/accounting/write-offs')).data);
   const [notice, setNotice] = useState('');
-  const [bills, setBills] = useState<any[]>([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
   const [query, setQuery] = useState('');
   const [month, setMonth] = useState('');
 
-  const fetchBills = async () => {
-    try {
-      const data = (await api.get('/admin/accounting/bills').catch(() => {
-        throw new Error('Failed to fetch bills');
-      })).data;
-      setBills(data);
-    } catch (err: any) {
-      setError(err.message);
-    } finally {
-      setLoading(false);
-    }
+  const [page, setPage] = useState(0);
+  const search = useDebounced(query.trim());
+
+  const bills = useLoad(async () => (await api.get<Page<any>>('/admin/accounting/bills/page', {
+    params: { filter, month: month || undefined, q: search || undefined, page },
+  })).data, [societyId, filter, month, search, page]);
+  const summary = useLoad(async () => (await api.get<Summary>('/admin/accounting/bills/summary')).data, [societyId]);
+
+  /** A new filter starts at the first page. */
+  const first = <T,>(set: (v: T) => void) => (v: T) => {
+    set(v);
+    setPage(0);
   };
 
-  useEffect(() => {
-    if (societyId) {
-      fetchBills();
-    }
-  }, [societyId]);
-
-  const live = bills.filter((b) => b.status !== 'VOID');
-  const sum = (f: (b: any) => number) => live.reduce((t: number, b: any) => t + f(b), 0);
-  const billed = sum((b) => b.totalPaise ?? 0);
-  const paid = sum((b) => b.amountPaidPaise ?? 0);
-  const overdue = sum((b) => (isOverdue(b) ? outstandingPaise(b) : 0));
-  const pending = sum((b) => (isPayable(b) && !isOverdue(b) ? outstandingPaise(b) : 0));
-  const months = [...new Set(bills.map((b) => String(b.billingMonth).slice(0, 7)))].sort().reverse();
-  const q = query.trim().toLowerCase();
-  const shown = bills.filter((b) =>
-    (filter === 'ALL' || (filter === 'PARTIALLY_PAID' ? b.status : shownStatus(b)) === filter) && (!month || String(b.billingMonth).startsWith(month)) && (!q || String(b.aptCode ?? '').toLowerCase().includes(q)));
+  const { billedPaise: billed = 0, collectedPaise: paid = 0, duePaise: due = 0, overduePaise: overdue = 0 } = summary.data ?? {};
+  const pending = due - overdue;
+  const months = (summary.data?.months ?? []).map((m) => m.slice(0, 7));
+  const error = bills.error || summary.error;
+  const shown = bills.data?.items ?? [];
 
   return (
     <div className="space-y-5">
@@ -110,7 +100,7 @@ export const ManageBills: React.FC = () => {
             await orThrowMessage(api.post(url, null, { params: { reason } }));
           }
           setNotice(ACTIONS[kind].done);
-          await Promise.all([fetchBills(), writeOffs.reload()]);
+          await Promise.all([bills.reload(), summary.reload(), writeOffs.reload()]);
         }}
       >
         {action?.kind === 'writeOff' && (
@@ -133,19 +123,19 @@ export const ManageBills: React.FC = () => {
       </div>
 
       <div className="flex flex-col sm:flex-row gap-3">
-        <SearchField className="flex-1" placeholder="Search apt code" value={query} onChange={(e) => setQuery(e.target.value)} aria-label="Search apartment code" />
-        <select className={`${inputCls} sm:w-48 h-12`} value={month} onChange={(e) => setMonth(e.target.value)} aria-label="Month">
+        <SearchField className="flex-1" placeholder="Search apt code" value={query} onChange={(e) => first(setQuery)(e.target.value)} aria-label="Search apartment code" />
+        <select className={`${inputCls} sm:w-48 h-12`} value={month} onChange={(e) => first(setMonth)(e.target.value)} aria-label="Month">
           <option value="">All months</option>
           {months.map((m) => <option key={m} value={m}>{new Date(`${m}-01`).toLocaleDateString('en-IN', { month: 'short', year: 'numeric' })}</option>)}
         </select>
       </div>
-      <Chips value={filter} onChange={setFilter} options={FILTERS} />
+      <Chips value={filter} onChange={first(setFilter)} options={FILTERS} />
 
       <Surface padded={false} i={5}>
-        {loading ? (
+        {bills.loading && !bills.data ? (
           <Empty>Loading bills...</Empty>
         ) : shown.length === 0 ? (
-          <Empty>{bills.length === 0 ? 'No bills found.' : 'No bills match.'}</Empty>
+          <Empty>{summary.data?.months.length === 0 ? 'No bills found.' : 'No bills match.'}</Empty>
         ) : (
           <div className="px-4">
             <Table head={<><Th>Apt code</Th><Th>Period</Th><Th right>Total</Th><Th right>Paid</Th><Th>Status</Th>{write && <Th />}</>}>
@@ -188,6 +178,7 @@ export const ManageBills: React.FC = () => {
                   </tr>
               ))}
             </Table>
+            <div className="pb-4"><Pager page={bills.data} busy={bills.loading} onPage={setPage} /></div>
           </div>
         )}
       </Surface>

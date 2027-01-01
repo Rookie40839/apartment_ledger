@@ -35,22 +35,15 @@ public class DashboardService {
         res.setActiveResidents(residentRepository.countBySocietyIdAndStatus(societyId, "ACTIVE"));
         
         // Count open complaints
-        res.setOpenComplaints(complaintRepository.findBySocietyIdOrderByCreatedAtDesc(societyId).stream()
-                .filter(c -> "OPEN".equals(c.getStatus()) || "IN_PROGRESS".equals(c.getStatus()))
-                .count());
+        res.setOpenComplaints(complaintRepository.countBySocietyIdAndStatusIn(societyId, java.util.List.of("OPEN", "IN_PROGRESS")));
 
         // Sum overdue amount in paise (bills with status PENDING or OVERDUE and past due date)
-        long totalOverduePaise = billRepository.findBySocietyId(societyId).stream()
-                .filter(b -> (!"PAID".equals(b.getStatus()) && !"VOID".equals(b.getStatus())))
-                .filter(b -> b.getDueDate().isBefore(com.apartmentledger.common.AppTime.today()))
-                .mapToLong(b -> b.outstandingPaise())
-                .sum();
-        res.setTotalOverdueAmount(totalOverduePaise);
+        res.setTotalOverdueAmount(billRepository.sumOverdue(societyId, com.apartmentledger.common.AppTime.today()));
         
         // FT5/FT6: what the approvals queue shows, residents and invited admins waiting for approval.
         res.setPendingApprovalCount(
-                residentRepository.findBySocietyIdAndStatusOrderByCreatedAtAsc(societyId, "PENDING_APPROVAL").size()
-                + adminRepository.findBySocietyIdAndStatusOrderByCreatedAtAsc(societyId, "PENDING_APPROVAL").size());
+                residentRepository.countBySocietyIdAndStatus(societyId, "PENDING_APPROVAL")
+                + adminRepository.countBySocietyIdAndStatus(societyId, "PENDING_APPROVAL"));
 
         // DS4: hero, trend, ageing, expenses against budget and pending actions.
         adminDashboardQueries.fill(res, societyId, com.apartmentledger.common.AppTime.today());

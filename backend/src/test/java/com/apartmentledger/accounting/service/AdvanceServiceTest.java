@@ -310,10 +310,22 @@ public class AdvanceServiceTest {
                     .thenAnswer(i -> ledger.stream()
                             .anyMatch(e -> i.getArgument(0).equals(e.getRazorpayPaymentId())
                                     && i.getArgument(1).equals(e.getAccountType())));
-            lenient().when(repo.findBySocietyIdOrderByCreatedAtDesc(any()))
-                    .thenAnswer(i -> newestFirst(ledger).stream()
+            lenient().when(repo.sumByAccount(any()))
+                    .thenAnswer(i -> ledger.stream()
                             .filter(e -> e.getSocietyId().equals(i.getArgument(0)))
+                            .map(LedgerEntry::getAccountType).distinct()
+                            .map(account -> new Totals(account, sum(ledger, i.getArgument(0), account, "DEBIT"),
+                                    sum(ledger, i.getArgument(0), account, "CREDIT")))
                             .toList());
+        }
+
+        private record Totals(String getAccount, long getDebitPaise, long getCreditPaise)
+                implements LedgerEntryRepository.AccountTotals {
+        }
+
+        private static long sum(List<LedgerEntry> ledger, UUID societyId, String account, String type) {
+            return ledger.stream().filter(e -> e.getSocietyId().equals(societyId) && e.getAccountType().equals(account)
+                    && e.getEntryType().equals(type)).mapToLong(LedgerEntry::getAmountPaise).sum();
         }
 
         /** A FlatRepository whose row lock finds any flat id as a flat of [societyId]. */
