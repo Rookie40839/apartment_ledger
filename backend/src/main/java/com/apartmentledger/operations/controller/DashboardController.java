@@ -2,6 +2,7 @@ package com.apartmentledger.operations.controller;
 
 import com.apartmentledger.config.security.ApartmentLedgerPrincipal;
 import com.apartmentledger.operations.dto.AdminDashboardResponse;
+import com.apartmentledger.operations.dto.FlatLight;
 import com.apartmentledger.operations.dto.ResidentDashboardResponse;
 import com.apartmentledger.operations.service.DashboardService;
 import lombok.RequiredArgsConstructor;
@@ -12,6 +13,7 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
@@ -25,6 +27,13 @@ public class DashboardController {
     @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
     public ResponseEntity<AdminDashboardResponse> getAdminDashboard(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         return ResponseEntity.ok(dashboardService.getAdminDashboard(principal.societyId()));
+    }
+
+    /** Staff only: a resident must never see which neighbours have paid. */
+    @GetMapping("/admin/flats")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'AUDITOR')")
+    public ResponseEntity<List<FlatLight>> getFlatLights(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return ResponseEntity.ok(dashboardService.getFlatLights(principal.societyId()));
     }
 
     @GetMapping("/resident")

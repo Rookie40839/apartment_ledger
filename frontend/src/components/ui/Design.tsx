@@ -75,7 +75,7 @@ export const SectionHeader: React.FC<{ title: React.ReactNode; trailing?: React.
 /** White card with the prototype's soft shadow. */
 export const Surface: React.FC<{ className?: string; children: React.ReactNode; i?: number; padded?: boolean }> = ({ className = '', children, i, padded = true }) => {
   const inner = <div className={`card ${padded ? 'p-4 sm:p-5' : 'overflow-hidden'} ${className}`}>{children}</div>;
-  return i === undefined ? inner : <Entrance i={i}>{inner}</Entrance>;
+  return i === undefined ? inner : <Entrance i={i} className={className.includes('h-full') ? 'h-full' : ''}>{inner}</Entrance>;
 };
 
 /** A small figure card: label, big value, caption, optional bar. */
@@ -108,7 +108,7 @@ export const StatTile: React.FC<{
   return <Entrance i={i} className="h-full">{to ? <Link to={to} className="block h-full">{body}</Link> : body}</Entrance>;
 };
 
-/** The forest (or maroon, when overdue) card at the top of a home page. */
+/** The night (or maroon, when overdue) card at the top of a page. `aside` sits on its right on wide cards. */
 export const HeroCard: React.FC<{
   eyebrow: React.ReactNode;
   amount: React.ReactNode;
@@ -118,44 +118,34 @@ export const HeroCard: React.FC<{
   link?: { label: string; to: string };
   overdue?: boolean;
   children?: React.ReactNode;
+  aside?: React.ReactNode;
   i?: number;
-}> = ({ eyebrow, amount, trailing, sub, progress, link, overdue, children, i = 0 }) => {
-  const [a, b] = overdue ? ['#6E2318', 'var(--color-overdue)'] : ['var(--color-forest)', 'var(--color-forest-dark)'];
-  return (
-    <Entrance i={i}>
-      <div
-        className="relative overflow-hidden rounded-[18px] p-5 sm:p-6 text-white"
-        style={{ background: `linear-gradient(135deg, ${a}, ${b})`, boxShadow: overdue ? '0 8px 18px rgb(79 21 19 / 0.35)' : '0 8px 18px rgb(20 56 44 / 0.35)' }}
-      >
-        <span aria-hidden="true" className="absolute -right-[70px] -top-[40px] w-[230px] h-[230px] rounded-full border border-white/15" />
-        <span
-          aria-hidden="true"
-          className="absolute -right-[26px] -bottom-[34px] w-[140px] h-[120px] rounded-[28px] -rotate-[20deg]"
-          style={{ background: overdue ? 'linear-gradient(90deg, rgb(224 160 112 / 0.2), rgb(224 160 112 / 0.06))' : 'linear-gradient(90deg, rgb(217 194 122 / 0.18), rgb(217 194 122 / 0.04))' }}
-        />
-        <div className="relative">
-          <p className="mono text-[11px] font-medium tracking-[1.4px] uppercase text-white/75">{eyebrow}</p>
-          <p className="mt-2 flex items-baseline gap-2 flex-wrap">
-            <span className="text-[36px] sm:text-[40px] font-bold leading-none tnum tracking-[0.5px]">{amount}</span>
-            {trailing && <span className="text-sm text-white/75">{trailing}</span>}
-          </p>
-          {progress !== undefined && (
-            <div className="mt-4 max-w-xl">
-              <AnimatedBar value={progress} height={6} color="var(--color-warning)" track="rgb(255 255 255 / 0.18)" i={i} />
-            </div>
-          )}
-          {sub && <p className="mt-2.5 text-[13px] text-white/80">{sub}</p>}
-          {children}
-          {link && (
-            <Link to={link.to} className="mt-3 inline-flex items-center gap-1 text-[13px] font-semibold text-[var(--color-warning)] hover:underline">
-              {link.label} <ChevronRight size={15} />
-            </Link>
-          )}
-        </div>
+}> = ({ eyebrow, amount, trailing, sub, progress, link, overdue, children, aside, i = 0 }) => (
+  <Entrance i={i} className="h-full">
+    <div className={`lw-dark flex h-full flex-wrap items-end justify-between gap-6 rounded-[18px] p-5 sm:p-7 text-white ${overdue ? 'bg-[var(--color-overdue)]' : 'bg-[var(--lw-night)]'}`}>
+      <div className="min-w-0 flex-1 basis-56">
+        <p className="text-[15px] text-white/75">{eyebrow}</p>
+        <p className="mt-1.5 flex items-baseline gap-2 flex-wrap">
+          <span className="text-[40px] sm:text-[48px] font-bold leading-none tnum tracking-[-0.03em]">{amount}</span>
+          {trailing && <span className="text-sm text-white/75">{trailing}</span>}
+        </p>
+        {progress !== undefined && (
+          <div className="mt-4 max-w-xl">
+            <AnimatedBar value={progress} height={6} color="var(--lw-lit)" track="rgb(255 255 255 / 0.18)" i={i} />
+          </div>
+        )}
+        {sub && <p className="mt-3 text-[15px] text-white/80">{sub}</p>}
+        {children}
+        {link && (
+          <Link to={link.to} className="mt-3 inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--lw-lit)] hover:underline">
+            {link.label} <ChevronRight size={15} />
+          </Link>
+        )}
       </div>
-    </Entrance>
-  );
-};
+      {aside}
+    </div>
+  </Entrance>
+);
 
 /** Two or three choices in a grey track; the chosen one is a white pill. */
 export function Segmented<T extends string>({ value, onChange, options, className = '' }: {

@@ -80,8 +80,8 @@ export const AppShell: React.FC<{
   const sideLink = ({ isActive }: { isActive: boolean }) =>
     `flex items-center gap-3 px-3 py-2.5 rounded-[var(--radius-input)] text-sm transition-colors duration-150 ${
       isActive
-        ? 'bg-[var(--color-ink)] text-white font-semibold shadow-[0_4px_10px_rgb(16_36_29/0.18)]'
-        : 'text-[var(--color-text-muted)] hover:bg-[var(--color-page)] hover:text-[var(--color-text)]'
+        ? 'bg-[var(--lw-wall)] text-white font-semibold [&>svg]:text-[var(--lw-lit)]'
+        : 'text-[#B9CAC1] hover:bg-[var(--lw-wall)]/60 hover:text-white'
     }`;
 
   const navList = (
@@ -94,10 +94,10 @@ export const AppShell: React.FC<{
           </NavLink>
         ))}
       </nav>
-      <div className="p-3 border-t border-[var(--color-border)]">
+      <div className="p-3 border-t border-[var(--lw-wall)]">
         <button
           onClick={handleLogout}
-          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-[var(--radius-input)] text-sm text-[var(--color-text-muted)] hover:text-[var(--color-danger)] hover:bg-[var(--color-danger-soft)] transition-colors"
+          className="flex items-center gap-3 w-full px-3 py-2.5 rounded-[var(--radius-input)] text-sm text-[#B9CAC1] hover:text-white hover:bg-[#5A231B] transition-colors"
         >
           <Icon paths={LOGOUT_ICON} />
           Sign out
@@ -106,12 +106,12 @@ export const AppShell: React.FC<{
     </>
   );
 
-  const brand = (
+  const brand = (dark: boolean) => (
     <div className="flex items-center gap-2.5 min-w-0">
       <span className="w-9 h-9 shrink-0 rounded-[10px] bg-[var(--color-forest)] p-[3px] shadow-[0_3px_8px_rgb(20_56_44/0.3)]"><LogoMark /></span>
       <span className="min-w-0">
-        <span className="block font-bold text-[17px] leading-tight text-[var(--color-text)] truncate">ApartmentLedger</span>
-        {subtitle && <span className="block eyebrow text-[10px] truncate">{subtitle}</span>}
+        <span className={`block font-bold text-[17px] leading-tight truncate ${dark ? 'text-white' : 'text-[var(--color-text)]'}`}>ApartmentLedger</span>
+        {subtitle && <span className={`block text-[12px] truncate ${dark ? 'text-[#B9CAC1]' : 'text-[var(--color-text-muted)]'}`}>{subtitle}</span>}
       </span>
     </div>
   );
@@ -119,8 +119,8 @@ export const AppShell: React.FC<{
   return (
     <div className="min-h-screen bg-[var(--color-page)] lg:flex">
       {/* Wide screens: fixed sidebar */}
-      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 bg-[#E4EBE6] border-r border-[var(--color-border)] h-screen sticky top-0">
-        <div className="h-16 px-4 flex items-center">{brand}</div>
+      <aside className="hidden lg:flex lg:flex-col w-64 shrink-0 lw-dark bg-[var(--lw-night)] h-screen sticky top-0">
+        <div className="h-16 px-4 flex items-center">{brand(true)}</div>
         {navList}
       </aside>
 
@@ -128,10 +128,10 @@ export const AppShell: React.FC<{
       {menuOpen && (
         <div className="lg:hidden fixed inset-0 z-40" role="dialog" aria-modal="true" aria-label="Menu">
           <div className="absolute inset-0 bg-[var(--color-ink)]/50" onClick={() => setMenuOpen(false)} />
-          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] bg-[var(--color-surface)] flex flex-col shadow-xl pt-[env(safe-area-inset-top)]">
-            <div className="h-16 px-4 flex items-center justify-between border-b border-[var(--color-border)]">
-              {brand}
-              <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="p-2 rounded-lg text-[var(--color-text-muted)] hover:bg-[var(--color-page)]">
+          <aside className="absolute inset-y-0 left-0 w-72 max-w-[85%] lw-dark bg-[var(--lw-night)] flex flex-col shadow-xl pt-[env(safe-area-inset-top)]">
+            <div className="h-16 px-4 flex items-center justify-between border-b border-[var(--lw-wall)]">
+              {brand(true)}
+              <button onClick={() => setMenuOpen(false)} aria-label="Close menu" className="p-2 rounded-lg text-[#B9CAC1] hover:text-white">
                 <Icon paths={CLOSE_ICON} />
               </button>
             </div>
@@ -146,7 +146,7 @@ export const AppShell: React.FC<{
             <button onClick={() => setMenuOpen(true)} aria-label="Open menu" className="lg:hidden p-2 -ml-1 rounded-lg text-[var(--color-text)] hover:bg-[var(--color-page)]">
               <Icon paths={MENU_ICON} className="h-6 w-6" />
             </button>
-            <div className="lg:hidden min-w-0 flex-1">{brand}</div>
+            <div className="lg:hidden min-w-0 flex-1">{brand(false)}</div>
             <div className="hidden lg:block flex-1" />
             <div className="flex items-center gap-2 sm:gap-3 shrink-0">
               {pill(me)}

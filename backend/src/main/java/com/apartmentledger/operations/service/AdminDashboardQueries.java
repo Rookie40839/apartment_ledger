@@ -1,6 +1,8 @@
 package com.apartmentledger.operations.service;
 
+import com.apartmentledger.auth.entity.Flat;
 import com.apartmentledger.operations.dto.AdminDashboardResponse;
+import com.apartmentledger.operations.dto.FlatLight;
 import java.time.LocalDate;
 import java.util.ArrayList;
 import java.util.List;
@@ -119,6 +121,29 @@ public class AdminDashboardQueries {
         res.setSubmittedPayments(count("""
                 SELECT COUNT(*) FROM payment_submissions ps WHERE ps.society_id = :s AND ps.status = 'SUBMITTED'
                 """, p));
+    }
+
+    /** Every flat with its payment state, for the building on the dashboard. The caller orders them. */
+    public List<FlatLight> flats(UUID societyId, LocalDate today) {
+        MapSqlParameterSource p = new MapSqlParameterSource()
+                .addValue("s", societyId)
+                .addValue("today", today)
+                .addValue("month", today.withDayOfMonth(1));
+        return jdbc.query("""
+                SELECT f.id, f.flat_number, f.block, f.floor,
+                  CASE WHEN o.late THEN 'BEHIND' WHEN o.owes THEN 'DUE' WHEN o.billed THEN 'PAID' ELSE 'NO_BILL' END AS state, o.apt_code
+                FROM flats f LEFT JOIN (
+                  SELECT b.flat_id, BOOL_OR(%1$s) AS owes, BOOL_OR(%1$s AND b.due_date < :today) AS late,
+                    BOOL_OR(b.billing_month = :month) AS billed, MAX(b.apt_code) AS apt_code
+                  FROM bills b
+                  WHERE b.society_id = :s AND b.status <> 'VOID' AND (b.billing_month = :month OR %1$s)
+                  GROUP BY b.flat_id) o ON o.flat_id = f.id
+                WHERE f.society_id = :s
+                """.formatted("(" + UNPAID + ")"), p, (rs, i) -> new FlatLight(
+                        rs.getObject("id", UUID.class),
+                        Flat.builder().flatNumber(rs.getString("flat_number")).block(rs.getString("block")).build().label(),
+                        rs.getString("block"), rs.getObject("floor", Integer.class), rs.getString("state"),
+                        rs.getString("apt_code")));
     }
 
     private long count(String sql, MapSqlParameterSource p) {

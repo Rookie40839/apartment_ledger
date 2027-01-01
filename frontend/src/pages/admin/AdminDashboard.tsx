@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  AlertTriangle, BadgeCheck, CalendarPlus, CreditCard, FilePlus2, FileText, Megaphone, Receipt, UserCog, Wallet, Wrench,
+  AlertTriangle, BadgeCheck, CalendarPlus, ChevronRight, CreditCard, FilePlus2, FileText, Megaphone, Receipt, UserCog, Wallet, Wrench,
 } from 'lucide-react';
 import type { components } from '../../api/types';
 import api from '../../services/api';
@@ -11,8 +11,10 @@ import type { PaymentDetails } from '../../services/paymentDetails';
 import { canEditPaymentDetails, canManageCommunity, canWriteAccounts } from '../../services/permissions';
 import { compactRupees, wholeRupees } from '../../services/format';
 import { AnimatedBar, CountUp, Entrance } from '../../components/ui/motion';
-import { ActionRow, HeroCard, PageHeader, QuickAction, SectionHeader, StatTile, Surface } from '../../components/ui/Design';
+import { ActionRow, PageHeader, QuickAction, SectionHeader, StatTile, Surface } from '../../components/ui/Design';
 import { Alert } from '../../components/ui/Kit';
+import { FlatBuilding } from '../../components/FlatBuilding';
+import type { FlatLight } from '../../services/building';
 
 type AdminDashboardData = components['schemas']['AdminDashboardResponse'];
 
@@ -26,7 +28,7 @@ interface ExpenseCategory {
 
 const shortMonth = (iso?: string) => (iso ? new Date(iso).toLocaleDateString('en-IN', { month: 'short' }) : '');
 
-/** Expected (light) and collected (dark) bars for the last six months, growing in on load. */
+/** Expected (green) and collected (gold) bars for the last six months, growing in on load. */
 const TrendBars: React.FC<{ points: NonNullable<AdminDashboardData['collectionTrend']> }> = ({ points }) => {
   const max = Math.max(1, ...points.map((p) => Math.max(p.expectedPaise ?? 0, p.collectedPaise ?? 0)));
   return (
@@ -35,7 +37,7 @@ const TrendBars: React.FC<{ points: NonNullable<AdminDashboardData['collectionTr
         {points.map((p, i) => (
           <div key={p.month} className="flex-1 flex flex-col items-center gap-2 h-full justify-end">
             <div className="w-full flex items-end justify-center gap-1 h-full">
-              {[['expectedPaise', 'bg-[var(--color-primary-200)]'], ['collectedPaise', 'bg-[var(--color-forest)]']].map(([k, cls], j) => (
+              {[['expectedPaise', 'bg-[var(--color-primary-200)]'], ['collectedPaise', 'bg-[var(--lw-lit)]']].map(([k, cls], j) => (
                 <span
                   key={k}
                   className={`w-full max-w-[18px] rounded-t-[5px] ${cls} al-bar-y`}
@@ -50,7 +52,7 @@ const TrendBars: React.FC<{ points: NonNullable<AdminDashboardData['collectionTr
       </div>
       <div className="mt-3 flex gap-4 text-xs text-[var(--color-text-muted)]">
         <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--color-primary-200)]" /> Expected</span>
-        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--color-forest)]" /> Collected</span>
+        <span className="inline-flex items-center gap-1.5"><span className="w-2.5 h-2.5 rounded-sm bg-[var(--lw-lit)]" /> Collected</span>
       </div>
     </div>
   );
@@ -115,6 +117,8 @@ export const AdminDashboard: React.FC = () => {
   const [cats, setCats] = useState<ExpenseCategory[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // null until it loads, and if it fails: the figures beside it still show.
+  const [lights, setLights] = useState<FlatLight[] | null>(null);
   const [noPaymentDetails, setNoPaymentDetails] = useState(false);
 
   useEffect(() => {
@@ -143,6 +147,7 @@ export const AdminDashboard: React.FC = () => {
     if (token) {
       fetchDashboardData();
       fetchPaymentDetails();
+      api.get<FlatLight[]>('/dashboard/admin/flats').then((r) => setLights(r.data)).catch((err) => console.error('Failed to fetch flats', err));
       api.get<ExpenseCategory[]>('/admin/accounting/expenses/categories').then((r) => setCats(r.data)).catch(() => {});
     }
   }, [token]);
@@ -172,13 +177,14 @@ export const AdminDashboard: React.FC = () => {
     (data.pendingApprovalCount ?? 0) > 0 && { icon: UserCog, tone: 'blue' as const, title: `${data.pendingApprovalCount} registration${data.pendingApprovalCount === 1 ? '' : 's'} to approve`, sub: 'New residents waiting', to: '/admin/approvals' },
   ].filter(Boolean) as { icon: typeof FileText; tone: 'green' | 'amber' | 'red' | 'blue'; title: string; sub: string; to: string }[];
 
+  const flatsIn = (state: FlatLight['state']) => (lights ?? []).filter((f) => f.state === state).length.toLocaleString('en-IN');
+
   const lastMonth = data.expensesLastMonthPaise ?? 0;
   const thisMonth = data.expensesThisMonthPaise ?? 0;
 
   return (
     <div className="space-y-6">
       <PageHeader
-        eyebrow="Dashboard · Admin"
         title="Dashboard"
         subtitle="Collections, dues, expenses and what needs you today."
         actions={canWriteAccounts(role) ? (
@@ -199,42 +205,62 @@ export const AdminDashboard: React.FC = () => {
         </div>
       )}
 
-      <div className="grid gap-4 xl:grid-cols-[1.25fr_1fr]">
-        <HeroCard
-          eyebrow={`${month} · Collections`}
-          amount={<CountUp value={collected} format={(n) => compactRupees(n)} />}
-          trailing={`of ${compactRupees(billed)}`}
-          progress={billed > 0 ? collected / billed : 0}
-          sub={`${pct}% collected · ${data.flatsBehind ?? 0} flat${data.flatsBehind === 1 ? ' is' : 's are'} behind`}
-          link={{ label: 'Open collection report', to: '/admin/accounting/reports' }}
+      <Entrance>
+        <section aria-label={`${month} collections`} className="lw-dark grid items-center gap-7 rounded-[18px] bg-[var(--lw-night)] p-5 text-white sm:p-7 lg:grid-cols-2 lg:gap-10">
+          <div>
+            <p className="text-[15px] text-[#C4D3CB]">Collected for {month}</p>
+            <p className="mt-1 text-[44px] sm:text-[56px] font-bold leading-none tracking-[-0.03em] tnum"><CountUp value={collected} format={(n) => compactRupees(n)} /></p>
+            <p className="mt-2 text-[15px] text-[#C4D3CB]">{billed > 0 ? `${pct}% of ${compactRupees(billed)} billed` : 'No bills for this month yet'}</p>
+            <div className="mt-4"><AnimatedBar value={billed > 0 ? collected / billed : 0} height={8} color="var(--lw-lit)" track="var(--lw-wall)" /></div>
+            {lights && lights.length > 0 && (
+              <p className="mt-5 text-[19px] font-semibold">{flatsIn('PAID')} of {lights.length.toLocaleString('en-IN')} flats paid, {flatsIn('BEHIND')} behind</p>
+            )}
+            <Link to="/admin/accounting/reports" className="mt-3 inline-flex items-center gap-1 text-[14px] font-semibold text-[var(--lw-lit)] hover:underline">
+              Open collection report <ChevronRight size={15} />
+            </Link>
+          </div>
+          {lights && lights.length > 0
+            ? <FlatBuilding flats={lights} />
+            : lights && <p className="rounded-[10px] bg-[var(--lw-wall)] p-6 text-[15px] text-[#D3E0D9]">Add your flats and each one appears here as a window that lights up when it has paid.</p>}
+        </section>
+      </Entrance>
+
+      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
+        <StatTile i={1} label="Overdue" tone="red" value={<CountUp value={data.totalOverdueAmount ?? 0} format={(n) => compactRupees(n)} />} caption={`${data.flatsBehind ?? 0} flats behind`} to="/admin/billing/manage" />
+        <StatTile i={2} label="Open complaints" value={<CountUp value={data.openComplaints ?? 0} />} caption={`${data.unassignedComplaints ?? 0} unassigned`} to="/admin/helpdesk" />
+        <StatTile i={3} label="Total residents" value={<CountUp value={data.activeResidents ?? 0} />} caption={`${data.totalFlats ?? 0} flats`} to={canManageCommunity(role) ? '/admin/flats' : undefined} />
+        <StatTile
+          i={4}
+          label={`Expenses · ${new Date().toLocaleDateString('en-IN', { month: 'short' })}`}
+          value={<CountUp value={thisMonth} format={(n) => compactRupees(n)} />}
+          caption={`Last month ${compactRupees(lastMonth)}`}
+          to="/admin/accounting/expenses"
         />
-        <div className="grid grid-cols-2 gap-3">
-          <StatTile i={1} label="Overdue" tone="red" value={<CountUp value={data.totalOverdueAmount ?? 0} format={(n) => compactRupees(n)} />} caption={`${data.flatsBehind ?? 0} flats behind`} to="/admin/billing/manage" />
-          <StatTile i={2} label="Open complaints" value={<CountUp value={data.openComplaints ?? 0} />} caption={`${data.unassignedComplaints ?? 0} unassigned`} to="/admin/helpdesk" />
-          <StatTile i={3} label="Total residents" value={<CountUp value={data.activeResidents ?? 0} />} caption={`${data.totalFlats ?? 0} flats`} to={canManageCommunity(role) ? '/admin/flats' : undefined} />
-          <StatTile
-            i={4}
-            label={`Expenses · ${new Date().toLocaleDateString('en-IN', { month: 'short' })}`}
-            value={<CountUp value={thisMonth} format={(n) => compactRupees(n)} />}
-            caption={`Last month ${compactRupees(lastMonth)}`}
-            to="/admin/accounting/expenses"
-          />
-        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Surface i={5}>
+        <Surface i={5} className="h-full">
+          <SectionHeader title="Pending actions" trailing={pending.length ? `${pending.length}` : undefined} />
+          {pending.length === 0 ? (
+            <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">Nothing waiting. You're up to date.</p>
+          ) : (
+            <div className="divide-y divide-[var(--color-border)]">
+              {pending.map((p) => <ActionRow key={p.title} icon={p.icon} tone={p.tone} title={p.title} sub={p.sub} to={p.to} />)}
+            </div>
+          )}
+        </Surface>
+        <Surface i={6} className="h-full">
           <SectionHeader title="Collection trend" trailing="6 months" />
           {(data.collectionTrend?.length ?? 0) > 0 ? <TrendBars points={data.collectionTrend!} /> : <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">No data yet</p>}
         </Surface>
-        <Surface i={6}>
-          <SectionHeader title="Outstanding by ageing" trailing={compactRupees(data.totalOverdueAmount ?? 0)} />
-          {data.ageing ? <AgeingDonut ageing={data.ageing} /> : <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">No data yet</p>}
-        </Surface>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">
-        <Surface i={7}>
+        <Surface i={7} className="h-full">
+          <SectionHeader title="Outstanding by ageing" trailing={compactRupees(data.totalOverdueAmount ?? 0)} />
+          {data.ageing ? <AgeingDonut ageing={data.ageing} /> : <p className="py-10 text-center text-sm text-[var(--color-text-muted)]">No data yet</p>}
+        </Surface>
+        <Surface i={8} className="h-full">
           <div className="flex items-center justify-between gap-3 mb-3">
             <h2 className="text-[16px] font-bold">Expenses this month</h2>
             {over && (
@@ -257,17 +283,6 @@ export const AdminDashboard: React.FC = () => {
                 </li>
               ))}
             </ul>
-          )}
-        </Surface>
-
-        <Surface i={8}>
-          <SectionHeader title="Pending actions" trailing={pending.length ? `${pending.length}` : undefined} />
-          {pending.length === 0 ? (
-            <p className="py-8 text-center text-sm text-[var(--color-text-muted)]">Nothing waiting. You're up to date.</p>
-          ) : (
-            <div className="divide-y divide-[var(--color-border)]">
-              {pending.map((p) => <ActionRow key={p.title} icon={p.icon} tone={p.tone} title={p.title} sub={p.sub} to={p.to} />)}
-            </div>
           )}
         </Surface>
       </div>

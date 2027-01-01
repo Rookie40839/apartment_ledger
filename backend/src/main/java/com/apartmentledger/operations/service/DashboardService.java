@@ -50,6 +50,10 @@ public class DashboardService {
         return res;
     }
 
+    public java.util.List<com.apartmentledger.operations.dto.FlatLight> getFlatLights(UUID societyId) {
+        return adminDashboardQueries.flats(societyId, com.apartmentledger.common.AppTime.today());
+    }
+
     public ResidentDashboardResponse getResidentDashboard(UUID societyId, UUID flatId, UUID residentId) {
         ResidentDashboardResponse res = new ResidentDashboardResponse();
         

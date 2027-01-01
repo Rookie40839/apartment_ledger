@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Pager, ReasonDialog, Table, Td, Th } from '../../components/ui/Kit';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { FilePlus2 } from 'lucide-react';
 import { AptTag, Chips, PageHeader, SearchField, StatTile, Surface, FootNote } from '../../components/ui/Design';
 import { CountUp } from '../../components/ui/motion';
@@ -42,7 +42,8 @@ export const ManageBills: React.FC = () => {
   const writeOffs = useLoad(async () => (await api.get<WriteOff[]>('/admin/accounting/write-offs')).data);
   const [notice, setNotice] = useState('');
   const [filter, setFilter] = useState<Filter>('ALL');
-  const [query, setQuery] = useState('');
+  const [params] = useSearchParams(); // ?q= comes from a window on the dashboard
+  const [query, setQuery] = useState(params.get('q') ?? '');
   const [month, setMonth] = useState('');
 
   const [page, setPage] = useState(0);

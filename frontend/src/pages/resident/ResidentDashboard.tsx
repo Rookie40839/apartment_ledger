@@ -10,6 +10,7 @@ import { apiMessage } from '../../services/errors';
 import { useMe } from '../../hooks/useMe';
 import { CountUp, Entrance } from '../../components/ui/motion';
 import { HeroCard, IconTile, QuickAction, SectionHeader, Surface } from '../../components/ui/Design';
+import { MyWindow } from '../../components/MyWindow';
 import { Alert, Pill } from '../../components/ui/Kit';
 
 interface ResidentDashboardData {
@@ -153,7 +154,8 @@ export const ResidentDashboard: React.FC = () => {
           <HeroCard
             overdue
             i={1}
-            eyebrow="Overdue · pay today"
+            eyebrow="Overdue, please pay today"
+            aside={<MyWindow label={data.flatLabel} paid={false} />}
             amount={<CountUp value={data.overdueAmountPaise ?? 0} format={(n) => wholeRupees(n)} />}
             sub={
               oldest
@@ -163,8 +165,8 @@ export const ResidentDashboard: React.FC = () => {
                 : undefined
             }
           >
-            <Link to="/resident/dues" className="mt-4 inline-flex items-center h-11 px-5 rounded-[var(--radius-button)] bg-white text-[var(--color-overdue)] text-[15px] font-semibold hover:bg-white/90 transition-colors">
-              Pay now
+            <Link to="/resident/dues" className="mt-4 inline-flex items-center h-12 px-5 rounded-[var(--radius-button)] bg-[var(--lw-lit)] text-[var(--color-ink)] text-[15px] font-bold hover:bg-[#FFD77A] transition-colors">
+              {data.flatLabel ? `Pay and light up ${data.flatLabel}` : 'Pay now'}
             </Link>
           </HeroCard>
         ) : (
@@ -172,7 +174,8 @@ export const ResidentDashboard: React.FC = () => {
             i={1}
             eyebrow="Amount due"
             amount={<CountUp value={data.totalUnpaidAmount} format={(n) => wholeRupees(n)} />}
-            sub={data.totalUnpaidAmount > 0 ? 'Not overdue yet.' : "You're all paid up."}
+            sub={data.totalUnpaidAmount > 0 ? 'Not overdue yet.' : "You're all paid up, so your light is on."}
+            aside={<MyWindow label={data.flatLabel} paid={data.totalUnpaidAmount <= 0} />}
             link={data.totalUnpaidAmount > 0 ? { label: 'View dues', to: '/resident/dues' } : undefined}
           />
         )}
@@ -182,12 +185,10 @@ export const ResidentDashboard: React.FC = () => {
             <button
               type="button"
               onClick={copyCode}
-              className="relative w-full h-full text-left overflow-hidden rounded-[18px] p-5 sm:p-6 text-white card-hover"
-              style={{ background: 'linear-gradient(135deg, #1A3D31, var(--color-ink))', boxShadow: '0 8px 18px rgb(16 36 29 / 0.3)' }}
+              className="lw-dark w-full h-full text-left rounded-[18px] bg-[var(--lw-wall)] p-5 sm:p-7 text-white card-hover"
             >
-              <span aria-hidden="true" className="absolute -right-10 -bottom-12 w-40 h-40 rounded-full border border-white/10" />
-              <p className="mono text-[11px] tracking-[1.4px] uppercase text-white/75">Your apartment code</p>
-              <p className="mt-3 mono text-[30px] sm:text-[34px] text-[var(--color-warning)] tracking-[2px]">{data.aptCode}</p>
+              <p className="text-[15px] text-white/75">Your apartment code</p>
+              <p className="mt-3 mono text-[30px] sm:text-[34px] text-[var(--lw-lit)] tracking-[2px]">{data.aptCode}</p>
               {data.flatLabel && <p className="mt-1 text-sm text-white/80">Flat {data.flatLabel}</p>}
               <p className="mt-4 inline-flex items-center gap-1.5 text-xs text-white/70">
                 <Copy size={13} /> {copied ? 'Copied' : 'Tap to copy your code'}

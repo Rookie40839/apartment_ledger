@@ -198,4 +198,38 @@ class AdminDashboardIT extends PostgresRedisIT {
                 .andExpect(jsonPath("$.billsNotGenerated").value(1)) // the one flat has no bill yet
                 .andExpect(jsonPath("$.flaggedPayments").value(0));
     }
+
+    @Test
+    void everyFlatHasItsPaymentState_forStaffOfThatSocietyOnly() throws Exception {
+        Tenant t = fixtures.tenant();
+        Tenant other = fixtures.tenant();
+        LocalDate today = AppTime.today();
+        LocalDate m = today.withDayOfMonth(1);
+        UUID paid = flat(t, "201");
+        UUID due = flat(t, "202");
+        UUID behind = flat(t, "203");
+        UUID paidButOldDebt = flat(t, "204");
+        UUID onlyVoid = flat(t, "205");
+        bill(t, paid, m, "MAINTENANCE", 300000, 300000, "PAID", today.minusDays(1));
+        bill(t, due, m, "MAINTENANCE", 300000, 100000, "PARTIALLY_PAID", today);
+        bill(t, behind, m, "MAINTENANCE", 300000, 0, "OVERDUE", today.minusDays(1));
+        bill(t, paidButOldDebt, m, "MAINTENANCE", 300000, 300000, "PAID", today.plusDays(5));
+        bill(t, paidButOldDebt, m.minusMonths(3), "MAINTENANCE", 300000, 0, "OVERDUE", today.minusDays(80));
+        bill(t, onlyVoid, m, "MAINTENANCE", 300000, 0, "VOID", today.minusDays(1));
+
+        String staff = jwtService.generateAccessToken(t.admin().getId(), t.id(), List.of("AUDITOR"), "ADMIN", null);
+        ResultActions r = mockMvc.perform(get("/api/v1/dashboard/admin/flats").header("Authorization", "Bearer " + staff))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(6)))
+                .andExpect(jsonPath("$[?(@.flatId=='" + other.flat().getId() + "')]", hasSize(0)));
+        for (var e : java.util.Map.of(paid, "PAID", due, "DUE", behind, "BEHIND", paidButOldDebt, "BEHIND",
+                onlyVoid, "NO_BILL", t.flat().getId(), "NO_BILL").entrySet()) {
+            r.andExpect(jsonPath("$[?(@.flatId=='" + e.getKey() + "' && @.state=='" + e.getValue() + "')]", hasSize(1)));
+        }
+        r.andExpect(jsonPath("$[?(@.label=='A-201' && @.aptCode=='" + t.resident().getAptCode() + "')]", hasSize(1)));
+
+        String resident = jwtService.generateAccessToken(t.resident().getId(), t.id(), List.of("RESIDENT"), "RESIDENT", t.flat().getId());
+        mockMvc.perform(get("/api/v1/dashboard/admin/flats").header("Authorization", "Bearer " + resident))
+                .andExpect(status().isForbidden());
+    }
 }
