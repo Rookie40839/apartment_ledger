@@ -204,7 +204,8 @@ class SchedulerTriggerScopeTest {
         t.setCreatedBy(UUID.randomUUID());
         t.setAmountPaise(100_000L);
         t.setCronExpression("0 0 1 1 * *");
-        t.setNextRunAt(ZonedDateTime.now().minusDays(1));
+        // Just due. A day ago would be due twice on the 1st of a month, when the 01:00 run has passed too.
+        t.setNextRunAt(ZonedDateTime.now().minusSeconds(1));
         t.setActive(true);
         return t;
     }
