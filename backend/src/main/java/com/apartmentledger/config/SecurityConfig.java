@@ -44,6 +44,8 @@ public class SecurityConfig {
             "/api/v1/admin/register",
             "/api/v1/residents/register",
             "/api/v1/payments/webhook",
+            // The website's demo form
+            "/api/v1/demo-requests",
             // App info (public)
             "/api/v1/app/version-check",
             "/api/v1/app/config",
