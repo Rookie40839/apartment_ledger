@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../../core/api_error.dart';
+import '../../../shared/legal_links.dart';
 import '../auth_widgets.dart';
 import 'email_verification.dart';
 import 'gps_capture.dart';
@@ -210,6 +211,7 @@ class _SocietyRegisterScreenState extends ConsumerState<SocietyRegisterScreen> {
                 ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2))
                 : const Text('Register society'),
           ),
+          const LegalLinks(agree: true),
         ]),
       ),
     ]);

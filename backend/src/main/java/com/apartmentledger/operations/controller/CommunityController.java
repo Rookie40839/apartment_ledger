@@ -41,6 +41,9 @@ public class CommunityController {
 
     public record ReplyRequest(@NotBlank String body) {}
 
+    /** {@code replyId} is null when the discussion itself is reported. */
+    public record ReportRequest(UUID replyId, @NotBlank @Size(max = 500) String reason) {}
+
     // --- Notices ---
 
     @GetMapping("/notices")
@@ -216,6 +219,22 @@ public class CommunityController {
     public ResponseEntity<Void> removeDiscussion(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
                                                  @PathVariable UUID id) {
         communityService.removeDiscussion(principal.societyId(), id);
+        return ResponseEntity.noContent().build();
+    }
+
+    @PostMapping("/discussions/{id}/report")
+    public ResponseEntity<Void> reportContent(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                              @PathVariable UUID id,
+                                              @Valid @RequestBody ReportRequest request) {
+        communityService.reportContent(principal.societyId(), principal.userId(), id, request.replyId(), request.reason());
+        return ResponseEntity.noContent().build();
+    }
+
+    @DeleteMapping("/admin/discussions/{id}/replies/{replyId}")
+    @PreAuthorize("hasAnyRole('SUPER_ADMIN', 'ADMIN')")
+    public ResponseEntity<Void> removeReply(@AuthenticationPrincipal ApartmentLedgerPrincipal principal,
+                                            @PathVariable UUID id, @PathVariable UUID replyId) {
+        communityService.removeReply(principal.societyId(), id, replyId);
         return ResponseEntity.noContent().build();
     }
 

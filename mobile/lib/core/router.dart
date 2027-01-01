@@ -61,6 +61,7 @@ String? routeForLink(String? link) {
     ['admin', 'helpdesk'] => '/admin/helpdesk',
     ['admin', 'helpdesk', final id] => '/admin/helpdesk/c/${Uri.encodeComponent(id)}',
     ['admin', 'approvals'] => '/admin/more/approvals',
+    ['admin', 'community', 'discussions'] => '/admin/more/community?tab=discussions', // a reported post
     _ => null,
   };
 }
@@ -189,7 +190,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                   routes: [
                     GoRoute(path: 'expenses', builder: (_, __) => const ExpensesScreen()),
                     GoRoute(path: 'invites', builder: (_, __) => const InvitesScreen()),
-                    GoRoute(path: 'community', builder: (_, __) => const CommunityScreen()),
+                    GoRoute(path: 'community', builder: (_, s) => CommunityScreen(tab: s.uri.queryParameters['tab'])),
                     GoRoute(path: 'documents', builder: (_, __) => const DocumentsScreen()),
                     GoRoute(path: 'settings', builder: (_, __) => const BillingSettingsScreen()),
                     GoRoute(path: 'payment-details', builder: (_, __) => const PaymentDetailsScreen()),

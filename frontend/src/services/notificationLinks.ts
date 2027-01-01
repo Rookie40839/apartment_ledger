@@ -25,6 +25,7 @@ export const webRouteFor = (link: string | null | undefined, resident: boolean):
   if (seg[0] === 'admin' && seg[1] === 'helpdesk') return seg[2] ? `/admin/helpdesk/${seg[2]}` : '/admin/helpdesk';
   if (path === '/admin/accounting/payments/submitted') return TO_CONFIRM_ROUTE;
   if (seg[0] === 'admin' && seg[1] === 'approvals') return '/admin/approvals';
+  if (path === '/admin/community/discussions') return '/admin/community?tab=discussions';
   if (seg[0] === 'community') return '/admin/community';
   return home;
 };

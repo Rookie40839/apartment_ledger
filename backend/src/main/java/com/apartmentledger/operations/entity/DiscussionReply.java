@@ -31,6 +31,11 @@ public class DiscussionReply {
     @Column(name = "body", nullable = false)
     private String body;
 
+    /** Taken down by an admin: kept for the record, hidden from lists. */
+    @Builder.Default
+    @Column(name = "is_removed", nullable = false)
+    private boolean isRemoved = false;
+
     @Column(name = "created_at", nullable = false, updatable = false)
     private OffsetDateTime createdAt;
 

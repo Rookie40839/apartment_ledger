@@ -38,6 +38,7 @@ jobs:
             sed -i 's|<application|<application android:usesCleartextTraffic="true"|' $M
           fi
           sed -i 's|minSdk = flutter.minSdkVersion|minSdk = 24|; s|minSdkVersion flutter.minSdkVersion|minSdkVersion 24|' android/app/build.gradle* || true
+          python3 tool/strip_media_permissions.py
       # Each step below copies the tail of its output into a run annotation, visible without signing in.
       - name: Pub get
         run: |

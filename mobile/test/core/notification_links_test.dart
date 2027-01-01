@@ -31,6 +31,7 @@ const _admin = {
   '/admin/accounting/advances': '/admin/ledger',
   '/admin/accounting/payments/submitted': '/admin/billing?tab=payments',
   '/admin/helpdesk/c1': '/admin/helpdesk/c/c1',
+  '/admin/community/discussions': '/admin/more/community?tab=discussions',
 };
 
 class _Repo extends Fake implements NotificationsRepository {

@@ -3,6 +3,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { Input } from '../../components/ui/Input';
 import { PasswordInput } from '../../components/ui/PasswordInput';
 import { Button } from '../../components/ui/Button';
+import { LegalLine } from '../../components/LegalLine';
 import { GPSCapture } from '../../components/GPSCapture';
 import { EmailVerifyBox, type Verified } from '../../components/VerifyBoxes';
 import api from '../../services/api';
@@ -151,6 +152,7 @@ export const SocietyRegistration: React.FC = () => {
             <button type="button" onClick={() => setStep(1)} className="text-sm font-medium text-[var(--color-neutral-600)] hover:text-[var(--color-neutral-900)]">Back</button>
             <Button type="submit" isLoading={loading}>Complete Registration</Button>
           </div>
+          <LegalLine />
         </form>
       )}
     </div>

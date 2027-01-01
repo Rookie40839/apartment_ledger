@@ -10,14 +10,14 @@ Policy facts below were read from Google's pages on 2026-12-09. Re-check before 
 ## 2. Build requirements
 - **Target API level 36 or higher** for new apps and updates (required since 31 Aug 2026). Source: https://support.google.com/googleplay/android-developer/answer/11926878 . `mobile/tool/patch_android_release.py` pins `targetSdk = 36`.
 - Upload an **.aab**, not an .apk. The `mobile-release` workflow builds a signed one.
-- `versionCode` comes from `--build-number=${{ github.run_number }}`, so it always increases. `versionName` comes from `version:` in `mobile/pubspec.yaml` (currently 0.1.0; set 1.0.0 before the first release).
+- `versionCode` comes from `--build-number=${{ github.run_number }}`, so it always increases. `versionName` comes from `version:` in `mobile/pubspec.yaml` (currently 1.0.0).
 - Release builds are HTTPS only. The workflow fails unless the repo variable `API_BASE_URL` starts with `https://`.
 
 ## 3. One-time signing setup
 1. Create an upload key (keep a backup in two places; if you lose it you must ask Play to reset the upload key):
    `keytool -genkeypair -v -keystore upload-keystore.jks -keyalg RSA -keysize 2048 -validity 10000 -alias upload`
 2. Add four repository secrets: `ANDROID_KEYSTORE_BASE64` (`base64 -w0 upload-keystore.jks`), `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`.
-3. Set repository variable `API_BASE_URL` (e.g. `https://api.yourdomain.in/api/v1`) and `ALLOW_CLEARTEXT=false` (for the APK workflow).
+3. Set repository variable `API_BASE_URL` (e.g. `https://api.yourdomain.in/api/v1`) and `ALLOW_CLEARTEXT=false` (for the APK workflow). Set `SITE_URL` (e.g. `https://yourdomain.in`) too: the app's privacy and terms links use it. Both are built into the app, so use the real domain from the first Play build; a DuckDNS name cannot move to a load balancer later.
 4. In Play Console enrol in **Play App Signing** (default for new apps). Google holds the app signing key; you only hold the upload key.
 5. Run the **mobile-release** workflow (Actions tab, or push a tag `v1.0.0`) and download the `apartment-ledger-aab` artifact.
 Never commit `key.properties`, `*.jks` or `*.keystore` (they are in `.gitignore`).
@@ -25,14 +25,15 @@ Never commit `key.properties`, `*.jks` or `*.keystore` (they are in `.gitignore`
 ## 4. Account deletion (required)
 Apps that let users create an account must offer deletion **in the app and on the web**, and the web URL goes in the Data safety form. Source: https://support.google.com/googleplay/android-developer/answer/13327111
 - In app: Settings > Delete account (see backend/app task A5).
-- Web: `frontend/public/delete-account.html` is served at `/delete-account.html` on your web domain. **Before submitting, replace `__SUPPORT_EMAIL__` in that file with a real mailbox you monitor** and put the page URL in the Data safety form.
+- Web: `frontend/public/delete-account.html` is served at `/delete-account.html` on your web domain. The live page is `https://apartment-ledger.duckdns.org/delete-account.html`; put that URL in the Data safety form.
 - Backend: `POST /api/v1/auth/delete-account` anonymizes the account (see `AccountDeletionService`). Complaint photos and posts written by the user are not removed; the page and the in-app text say so. Decide whether that is acceptable before launch.
 - When deleting, personal data must go; accounting records are kept in anonymized form. Say so on the page.
 
 ## 5. Store listing and App content forms
 - [ ] App name, short description (80 chars), full description, 512x512 icon, 1024x500 feature graphic, 2+ phone screenshots.
 - [ ] **Privacy policy URL** (public page). Required because the app handles personal data.
-- [ ] Content rating questionnaire (IARC).
+- [ ] Content rating questionnaire (IARC). Answer **yes** to users interacting / user-generated content: Community has discussions.
+- User-generated content policy (read 2026-12-31): https://support.google.com/googleplay/android-developer/answer/9876937 . People accept the terms when they create an account, can report a discussion or reply, and admins can remove either. Without this, review can reject the app.
 - [ ] Target audience: adults only (not for children).
 - [ ] Ads declaration: **the listing must declare "Contains ads"**. The app shows house ads from our own backend (DS2: `GET /api/v1/ads`, managed by platform admins), labelled "AD", never on payment, receipt, registration, OTP or delete-account screens. No ad network or ad SDK is used, so no advertising ID is collected.
 - [ ] **Data safety form.** Answer from what the code actually does (verify each against the code before submitting):
@@ -44,9 +45,11 @@ Apps that let users create an account must offer deletion **in the app and on th
 | Photos | Yes, only when a user attaches one to a complaint | Helpdesk | No |
 | Payment info | No payments in the app; residents enter a bank reference | Matching a payment to a bill | No |
 | Documents / files | Yes, uploaded by admins | Society documents | No |
-| Device or other IDs | Not intentionally; confirm no analytics SDK is added | | |
+| Messages / other user content (discussion posts, complaints) | Yes | Community, helpdesk | No |
+| Device or other IDs | Yes when push is on: the Firebase notification token. No analytics or ad SDK, no advertising ID | Notifications | No |
 
   Data is encrypted in transit (HTTPS). Users can request deletion (section 4).
+- [x] Photo and video permissions: `open_filex` adds READ_MEDIA_*; `mobile/tool/strip_media_permissions.py` removes them and `mobile-release` fails if they come back. No declaration needed.
 - [ ] Declare permissions: location is used only during registration. If the manifest keeps ACCESS_FINE_LOCATION, be ready to justify it in review.
 
 ## 6. Pre-launch checks
