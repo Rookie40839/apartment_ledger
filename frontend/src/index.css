@@ -61,17 +61,21 @@
   .card-hover:active {
     transform: scale(0.985);
   }
-  /* The floating navigation: see-through only where the browser can blur what is behind it. */
+  /*
+   * The floating navigation is clear glass: what scrolls behind it stays visible, softly blurred.
+   * contrast + brightness lift dark content just enough for the dark labels to stay readable on it.
+   * Browsers that cannot blur get a nearly solid pill.
+   */
   .nav-pill {
     background: rgb(255 255 255 / 0.94);
-    border: 1px solid rgb(255 255 255 / 0.8);
-    box-shadow: 0 10px 30px rgb(16 36 29 / 0.14), 0 1px 2px rgb(16 36 29 / 0.06);
+    border: 1px solid rgb(255 255 255 / 0.3);
+    box-shadow: 0 6px 20px rgb(16 36 29 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.35);
   }
   @supports (backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px)) {
     .nav-pill {
-      background: rgb(255 255 255 / 0.6);
-      -webkit-backdrop-filter: blur(18px) saturate(1.7);
-      backdrop-filter: blur(18px) saturate(1.7);
+      background: rgb(255 255 255 / 0.3);
+      -webkit-backdrop-filter: blur(3.5px) contrast(0.45) brightness(1.35) saturate(1.6);
+      backdrop-filter: blur(3.5px) contrast(0.45) brightness(1.35) saturate(1.6);
     }
   }
   .mono {
