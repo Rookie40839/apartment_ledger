@@ -135,7 +135,7 @@ export const PaymentDetailsSettings: React.FC = () => {
   }, [loaded, hash]);
 
   return (
-    <div ref={section} id="payment-details">
+    <div ref={section} id="payment-details" className="scroll-mt-24">
       <Panel title="Payment details" actions={!write && <Pill tone="blue">Read only</Pill>}>
         {details.error ? <Alert>{details.error}</Alert> : !details.data ? <Loading /> : (
           <Form saved={details.data} write={write} onSaved={details.setData} />
