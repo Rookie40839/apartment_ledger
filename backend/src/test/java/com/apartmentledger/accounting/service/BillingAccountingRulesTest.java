@@ -119,6 +119,7 @@ class BillingAccountingRulesTest {
         when(billingConfigRepository.findBySocietyId(societyId)).thenReturn(Optional.of(config));
 
         Flat flat = new Flat();
+        flat.setFlatNumber("101");
         flat.setId(flatId);
         flat.setSocietyId(societyId);
         when(flatRepository.findBySocietyId(societyId)).thenReturn(List.of(flat));

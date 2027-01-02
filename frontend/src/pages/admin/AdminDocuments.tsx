@@ -33,13 +33,15 @@ export const AdminDocuments = () => {
   const [category, setCategory] = useState('');
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState('');
+  const [listError, setListError] = useState('');
 
   const fetchDocuments = async () => {
     try {
       const response = await api.get('/operations/documents');
       setDocuments(response.data);
+      setListError('');
     } catch (error) {
-      console.error('Failed to fetch documents', error);
+      setListError(apiMessage(error, 'Could not load the documents. Reload the page to try again.'));
     } finally {
       setLoading(false);
     }
@@ -141,6 +143,9 @@ export const AdminDocuments = () => {
         </form>
       </div>}
 
+      {listError && (
+        <div role="alert" className="p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">{listError}</div>
+      )}
       <div className="card al-enter overflow-hidden">
         <div className="overflow-x-auto">
           <table className="min-w-full">
@@ -166,15 +171,20 @@ export const AdminDocuments = () => {
                   </td>
                   <td className="px-5 py-3.5 whitespace-nowrap text-sm font-medium">
                     <button onClick={async () => {
-                      const res = await api.get(`/operations/documents/${d.id}/download`);
-                      window.open(res.data.url, '_blank');
+                      try {
+                        const res = await api.get(`/operations/documents/${d.id}/download`);
+                        window.open(res.data.url, '_blank');
+                        setListError('');
+                      } catch (error) {
+                        setListError(apiMessage(error, 'Could not open the document.'));
+                      }
                     }} className="font-semibold text-[var(--color-action)] hover:underline">
                       Download
                     </button>
                   </td>
                 </tr>
               ))}
-              {documents.length === 0 && (
+              {documents.length === 0 && !listError && (
                 <tr>
                   <td colSpan={5} className="px-6 py-4 text-center text-sm text-[var(--color-text-muted)]">
                     No documents found.

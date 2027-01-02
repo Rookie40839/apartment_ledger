@@ -76,10 +76,12 @@ public class BillingServiceTest {
         config.setDueDayOfMonth(10); // Prevent NPE from auto-unboxing null Integer
 
         Flat flat1 = new Flat();
+        flat1.setFlatNumber("101");
         flat1.setId(UUID.randomUUID());
         flat1.setSocietyId(societyId);
 
         Flat flat2 = new Flat();
+        flat2.setFlatNumber("101");
         flat2.setId(UUID.randomUUID());
         flat2.setSocietyId(societyId);
 
@@ -126,6 +128,7 @@ public class BillingServiceTest {
                 flatRepository, residentRepository, realLedger, realAdvance, null, paymentDetailsService, paymentRepo, eventPublisher);
 
         Flat flat = new Flat();
+        flat.setFlatNumber("101");
         flat.setId(UUID.randomUUID());
         flat.setSocietyId(societyId);
         realAdvance.recordAdvance(societyId, flat.getId(), "A101", 200000L, "ADVANCE", null, "credit", null);
@@ -167,6 +170,7 @@ public class BillingServiceTest {
         config.setDefaultMaintenancePaise(500000L);
         config.setDueDayOfMonth(10);
         Flat flat = new Flat();
+        flat.setFlatNumber("101");
         flat.setId(UUID.randomUUID());
         flat.setSocietyId(societyId);
 
@@ -197,15 +201,18 @@ public class BillingServiceTest {
     }
 
     @Test
-    void generateBills_aptCodeFallsBackToAnyResidentThenUnassigned() {
+    void generateBills_aptCodeFallsBackToAnyResidentThenTheFlatsOwnLabel() {
         BillingConfig config = new BillingConfig();
         config.setSocietyId(societyId);
         config.setDefaultMaintenancePaise(500000L);
         config.setDueDayOfMonth(10);
         Flat withFormer = new Flat();
+        withFormer.setFlatNumber("101");
         withFormer.setId(UUID.randomUUID());
         Flat empty = new Flat();
         empty.setId(UUID.randomUUID());
+        empty.setBlock("Tower C");
+        empty.setFlatNumber("1204");
         when(residentRepository.findByFlatIdAndStatus(any(), eq("ACTIVE"))).thenReturn(List.of());
         when(residentRepository.findByFlatId(withFormer.getId()))
                 .thenReturn(List.of(resident(withFormer.getId(), "INACTIVE", "B-202")));
@@ -220,7 +227,7 @@ public class BillingServiceTest {
         var bills = billingService.generateBills(request, UUID.randomUUID()).bills();
 
         assertEquals("B-202", bills.get(0).getAptCode());
-        assertEquals("UNASSIGNED", bills.get(1).getAptCode());
+        assertEquals("Tower C-1204", bills.get(1).getAptCode());
         verify(eventPublisher, never()).publishEvent(any());
     }
 

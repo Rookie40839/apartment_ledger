@@ -5,12 +5,16 @@ import com.apartmentledger.accounting.dto.BillFilter;
 import com.apartmentledger.accounting.dto.BillSummaryResponse;
 import com.apartmentledger.accounting.dto.BilledFlatDto;
 import com.apartmentledger.accounting.dto.ExpensePageResponse;
+import com.apartmentledger.accounting.dto.FlatOptionDto;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.entity.Expense;
 import com.apartmentledger.accounting.entity.Payment;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.repository.ExpenseRepository;
 import com.apartmentledger.accounting.repository.PaymentRepository;
+import com.apartmentledger.auth.entity.Resident;
+import com.apartmentledger.auth.repository.FlatRepository;
+import com.apartmentledger.auth.repository.ResidentRepository;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.common.paging.PageResponse;
 import com.apartmentledger.common.paging.Paging;
@@ -21,7 +25,9 @@ import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Sort;
@@ -42,10 +48,12 @@ public class AccountingListService {
     private final PaymentRepository paymentRepository;
     private final ExpenseRepository expenseRepository;
     private final PaymentAuditTrail paymentAuditTrail;
+    private final FlatRepository flatRepository;
+    private final ResidentRepository residentRepository;
 
     /** {@code search} matches part of the apartment code; {@code aptCode} matches all of it. */
     public PageResponse<Bill> bills(UUID societyId, BillFilter filter, YearMonth month, String search, String aptCode,
-                                    int page, int size) {
+                                    UUID flatId, int page, int size) {
         LocalDate today = AppTime.today();
         Specification<Bill> where = (bill, query, cb) -> {
             List<Predicate> all = new ArrayList<>();
@@ -56,6 +64,7 @@ public class AccountingListService {
             }
             if (Paging.given(search)) all.add(Paging.contains(cb, bill.get("aptCode"), search));
             if (Paging.given(aptCode)) all.add(cb.equal(bill.get("aptCode"), aptCode));
+            if (flatId != null) all.add(cb.equal(bill.get("flatId"), flatId));
             all.add(matches(filter, bill, cb, today));
             return cb.and(all.toArray(new Predicate[0]));
         };
@@ -87,6 +96,16 @@ public class AccountingListService {
                 month == null ? LAST_DAY : month.plusMonths(1).atDay(1), AppTime.today());
         return new BillSummaryResponse(t.getBillCount(), t.getBilledPaise(), t.getCollectedPaise(), t.getDuePaise(),
                 t.getOverduePaise(), billRepository.findBillingMonths(societyId));
+    }
+
+    /** Every flat of the society, so a form can say why one cannot be used instead of leaving it out. */
+    public List<FlatOptionDto> flats(UUID societyId) {
+        Map<UUID, String> codes = residentRepository.findBySocietyIdAndStatus(societyId, "ACTIVE").stream()
+                .filter(r -> r.getFlatId() != null && r.getAptCode() != null)
+                .collect(Collectors.toMap(Resident::getFlatId, Resident::getAptCode, (first, other) -> first));
+        return flatRepository.findBySocietyId(societyId).stream()
+                .map(f -> new FlatOptionDto(f.getId(), f.label(), f.getBlock(), codes.get(f.getId())))
+                .toList();
     }
 
     /** Flats that have bills; for a flat billed under several codes, the newest first. */

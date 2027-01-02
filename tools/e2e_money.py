@@ -228,7 +228,7 @@ def main():
             "amountPaise": overpay_bill["totalPaise"] + 1,
             "paymentMethod": "CASH",
             "paymentDate": today_str,
-            "referenceId": "OVERPAY-TEST",
+            "notes": "OVERPAY-TEST",
         },
     )
     assert status_over == 400, f"Expected 400 on overpay, got {status_over}"
@@ -271,7 +271,7 @@ def main():
             "amountPaise": 1000,
             "paymentMethod": "CASH",
             "paymentDate": today_str,
-            "referenceId": "VOID-PAY-TEST",
+            "notes": "VOID-PAY-TEST",
         },
     )
     assert status_void_pay == 400, f"Expected 400 on VOID bill offline payment, got {status_void_pay}"

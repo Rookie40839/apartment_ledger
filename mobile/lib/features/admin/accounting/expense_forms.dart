@@ -61,7 +61,9 @@ class _CategoryField extends ConsumerWidget {
     return AsyncBodyInline<List<ExpenseCategory>>(
       value: ref.watch(expenseCategoriesProvider),
       onRetry: () => ref.invalidate(expenseCategoriesProvider),
-      data: (cats) => DropdownButtonFormField<String>(
+      data: (cats) => cats.isEmpty
+          ? const Text('No expense categories are set up yet.')
+          : DropdownButtonFormField<String>(
         key: ValueKey(value == null),
         initialValue: value,
         isExpanded: true,

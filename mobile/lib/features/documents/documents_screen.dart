@@ -30,7 +30,7 @@ class DocumentsScreen extends ConsumerWidget {
     return Scaffold(
       floatingActionButton: admin
           ? DarkPillFab(
-              onPressed: () => _upload(context, ref, cats.valueOrNull ?? const []),
+              onPressed: () => _upload(context, ref, cats),
               icon: LucideIcons.upload,
               label: 'Upload',
             )
@@ -53,7 +53,14 @@ class DocumentsScreen extends ConsumerWidget {
     );
   }
 
-  Future<void> _upload(BuildContext context, WidgetRef ref, List<DocumentCategory> cats) async {
+  Future<void> _upload(BuildContext context, WidgetRef ref, AsyncValue<List<DocumentCategory>> loaded) async {
+    final cats = loaded.valueOrNull;
+    if (cats == null) {
+      // Loading or failed is not the same as none set up.
+      if (loaded.hasError) ref.invalidate(documentCategoriesProvider);
+      ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('The document categories have not loaded yet. Try again in a moment.')));
+      return;
+    }
     if (cats.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(const SnackBar(content: Text('No document categories are set up yet.')));
       return;

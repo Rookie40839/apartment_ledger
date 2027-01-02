@@ -420,6 +420,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/demo-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/resident/polls/{id}/vote": {
         parameters: {
             query?: never;
@@ -484,6 +500,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/community/discussions/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["reportContent"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/community/discussions/{id}/replies": {
         parameters: {
             query?: never;
@@ -509,7 +541,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        post: operations["create_1"];
+        post: operations["create_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1476,6 +1508,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/platform/demo-requests": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["latest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/operations/notifications": {
         parameters: {
             query?: never;
@@ -2404,6 +2452,22 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/accounting/flats": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["flats"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/accounting/expenses/{expenseId}/invoice-url": {
         parameters: {
             query?: never;
@@ -2607,6 +2671,22 @@ export interface paths {
         put?: never;
         post?: never;
         delete: operations["removeDiscussion"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/community/admin/discussions/{id}/replies/{replyId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removeReply"];
         options?: never;
         head?: never;
         patch?: never;
@@ -3055,6 +3135,14 @@ export interface components {
             token?: string;
             platform?: string;
         };
+        DemoRequestForm: {
+            name: string;
+            mobile: string;
+            societyName: string;
+            city: string;
+            /** Format: int32 */
+            flatCount: number;
+        };
         DiscussionRequest: {
             /** Format: uuid */
             societyId?: string;
@@ -3079,6 +3167,11 @@ export interface components {
             pinned?: boolean;
             closed?: boolean;
         };
+        ReportRequest: {
+            /** Format: uuid */
+            replyId?: string;
+            reason: string;
+        };
         ReplyRequest: {
             body: string;
         };
@@ -3093,6 +3186,7 @@ export interface components {
             body?: string;
             /** Format: date-time */
             createdAt?: string;
+            removed?: boolean;
         };
         CreatePollRequest: {
             title?: string;
@@ -3608,6 +3702,18 @@ export interface components {
             adminEmail?: string;
             adminMobile?: string;
         };
+        DemoRequest: {
+            /** Format: uuid */
+            id?: string;
+            name?: string;
+            mobile?: string;
+            societyName?: string;
+            city?: string;
+            /** Format: int32 */
+            flatCount?: number;
+            /** Format: date-time */
+            createdAt?: string;
+        };
         Notification: {
             /** Format: uuid */
             id?: string;
@@ -4050,6 +4156,13 @@ export interface components {
             waivedBy?: string;
             /** Format: date-time */
             createdAt?: string;
+        };
+        FlatOptionDto: {
+            /** Format: uuid */
+            flatId?: string;
+            label?: string;
+            block?: string;
+            aptCode?: string;
         };
         ExpensePageResponse: {
             items?: components["schemas"]["Expense"][];
@@ -4942,6 +5055,28 @@ export interface operations {
             };
         };
     };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DemoRequestForm"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     vote: {
         parameters: {
             query?: never;
@@ -5062,6 +5197,30 @@ export interface operations {
             };
         };
     };
+    reportContent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     getDiscussionReplies: {
         parameters: {
             query?: never;
@@ -5110,7 +5269,7 @@ export interface operations {
             };
         };
     };
-    create_1: {
+    create_2: {
         parameters: {
             query?: never;
             header?: never;
@@ -6688,6 +6847,26 @@ export interface operations {
             };
         };
     };
+    latest: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DemoRequest"][];
+                };
+            };
+        };
+    };
     getNotifications: {
         parameters: {
             query?: {
@@ -7988,6 +8167,26 @@ export interface operations {
             };
         };
     };
+    flats: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FlatOptionDto"][];
+                };
+            };
+        };
+    };
     getInvoiceDownloadUrl: {
         parameters: {
             query?: never;
@@ -8133,6 +8332,7 @@ export interface operations {
                 month?: string;
                 q?: string;
                 aptCode?: string;
+                flatId?: string;
                 page?: number;
                 size?: number;
             };
@@ -8259,6 +8459,27 @@ export interface operations {
             header?: never;
             path: {
                 id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    removeReply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                replyId: string;
             };
             cookie?: never;
         };

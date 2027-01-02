@@ -27,6 +27,7 @@ interface Flat {
 export const InviteManagement: React.FC = () => {
   const [invites, setInvites] = useState<Invite[]>([]);
   const [flats, setFlats] = useState<Flat[]>([]);
+  const [flatsLoaded, setFlatsLoaded] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState('');
@@ -43,6 +44,7 @@ export const InviteManagement: React.FC = () => {
       ]);
       setInvites(invitesRes.data);
       setFlats(flatsRes.data);
+      setFlatsLoaded(true);
     } catch (err) {
       setError(apiMessage(err, 'Failed to load data.'));
     } finally {
@@ -169,7 +171,7 @@ export const InviteManagement: React.FC = () => {
                     <option key={f.id} value={f.id}>{flatLabel(f)}</option>
                   ))}
                 </select>
-                {flats.length === 0 && (
+                {!loading && flatsLoaded && flats.length === 0 && (
                   <p className="text-red-500 text-xs mt-1">Please add flats in the Flat Management section first.</p>
                 )}
               </div>

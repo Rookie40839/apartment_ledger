@@ -138,7 +138,7 @@ class ConcurrentPaymentsIT extends PostgresRedisIT {
         r.setSocietyId(t.id());
         r.setBillId(bill.getId());
         r.setAmountPaise(paise);
-        r.setPaymentMethod("CASH");
+        r.setPaymentMethod("CHEQUE");
         r.setPaymentDate(LocalDate.now(com.apartmentledger.common.AppTime.ZONE));
         r.setReferenceId(ref);
         return r;

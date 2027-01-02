@@ -73,7 +73,13 @@ public class PaymentService {
 
         SubmittedPaymentService.checkDate(request.getPaymentDate(), bill);
 
-        String utr = SubmittedPaymentService.offlineUtr(request.getPaymentMethod(), request.getReferenceId());
+        String reference = request.getReferenceId() == null || request.getReferenceId().isBlank()
+                ? null : request.getReferenceId().trim();
+        if (reference != null && "CASH".equals(request.getPaymentMethod())) {
+            throw new BadRequestException("A cash payment has no transaction ID. Leave it empty; a receipt number can go in the notes.");
+        }
+
+        String utr = SubmittedPaymentService.offlineUtr(request.getPaymentMethod(), reference);
         if (utr != null) {
             submissionRepository.findFirstBySocietyIdAndUtrNormalizedAndStatusIn(
                     request.getSocietyId(), utr, SubmittedPaymentService.ACTIVE).ifPresent(s -> {
@@ -94,7 +100,7 @@ public class PaymentService {
         payment.setAmountPaise(request.getAmountPaise());
         payment.setPaymentMethod(request.getPaymentMethod());
         payment.setPaymentDate(request.getPaymentDate());
-        payment.setReferenceId(request.getReferenceId());
+        payment.setReferenceId(reference);
         payment.setUtrNormalized(utr);
         payment.setNotes(request.getNotes());
         payment.setStatus("CONFIRMED");

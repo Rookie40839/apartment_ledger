@@ -33,6 +33,9 @@ export const PAYMENT_METHODS = [
   ['CHEQUE', 'Cheque'],
 ] as const;
 
+/** Cash has no cheque number, UTR or transaction ID; the server refuses one. */
+export const hasReference = (method: string): boolean => method !== 'CASH';
+
 export const MAX_PENDING_PER_BILL = 3;
 export const MAX_NOTE = 500;
 const MAX_DAYS_BEFORE_PERIOD = 180;

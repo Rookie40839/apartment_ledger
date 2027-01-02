@@ -1,24 +1,25 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState } from 'react';
 import { PageHeader } from '../../components/ui/Design';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../../contexts/AuthContext';
+import { useFlatOptions } from '../../hooks/useFlatOptions';
 import { useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
 import type { Page } from '../../services/paging';
 import { Button } from '../../components/ui/Button';
 import { Input } from '../../components/ui/Input';
+import { FlatsNotice } from '../../components/FlatsNotice';
 import { PaymentReview } from '../../components/PaymentReview';
 import { type ConfirmPreview, confirmBody, needsReview } from '../../services/confirmPreview';
 import { TO_CONFIRM_ROUTE } from '../../services/notificationLinks';
-import { outstandingPaise } from '../../services/utrPayment';
-import { todayInIndia } from '../../services/utrPayment';
+import { hasReference, outstandingPaise, todayInIndia } from '../../services/utrPayment';
 
 export const RecordPayment: React.FC = () => {
   const { societyId } = useAuth();
   const [error, setError] = useState('');
   const [waiting, setWaiting] = useState(false); // a resident already submitted this UTR
   
-  const [selectedAptCode, setSelectedAptCode] = useState('');
+  const [selectedFlatId, setSelectedFlatId] = useState('');
   const [selectedBillId, setSelectedBillId] = useState('');
   
   const [formData, setFormData] = useState({
@@ -33,13 +34,12 @@ export const RecordPayment: React.FC = () => {
   const [successMessage, setSuccessMessage] = useState('');
   const [review, setReview] = useState<ConfirmPreview | null>(null);
 
-  const flats = useLoad(async () => (await api.get<{ flatId: string; aptCode: string }[]>('/admin/accounting/bills/flats')).data, [societyId]);
-  const aptCodes = useMemo(() => [...new Set((flats.data ?? []).map((f) => f.aptCode))].sort(), [flats.data]);
+  const flats = useFlatOptions();
 
   /** The unpaid bills of the chosen apartment. */
-  const unpaid = useLoad(async () => (selectedAptCode
-    ? (await api.get<Page<any>>('/admin/accounting/bills/page', { params: { filter: 'DUE', aptCode: selectedAptCode, size: 200 } })).data.items
-    : []), [selectedAptCode]);
+  const unpaid = useLoad(async () => (selectedFlatId
+    ? (await api.get<Page<any>>('/admin/accounting/bills/page', { params: { filter: 'DUE', flatId: selectedFlatId, size: 200 } })).data.items
+    : []), [selectedFlatId]);
   const residentBills = unpaid.data ?? [];
 
   const payload = () => ({
@@ -48,7 +48,7 @@ export const RecordPayment: React.FC = () => {
     amountPaise: Math.round(parseFloat(formData.amount) * 100),
     paymentMethod: formData.paymentMethod,
     paymentDate: formData.paymentDate,
-    referenceId: formData.referenceId,
+    referenceId: hasReference(formData.paymentMethod) ? formData.referenceId.trim() : '',
     notes: formData.notes
   });
 
@@ -81,7 +81,7 @@ export const RecordPayment: React.FC = () => {
       setSuccessMessage('Payment recorded successfully!');
       setFormData({ ...formData, amount: '', referenceId: '', notes: '' });
       setSelectedBillId('');
-      setSelectedAptCode('');
+      setSelectedFlatId('');
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -95,9 +95,9 @@ export const RecordPayment: React.FC = () => {
     <div className="card al-enter overflow-hidden max-w-2xl">
 
       <div className="p-6">
-        {(error || flats.error || unpaid.error) && (
+        {(error || unpaid.error) && (
           <div className="mb-6 p-3 text-sm bg-[var(--color-danger-soft)] text-[var(--color-danger)] border border-[#F2C9C4] rounded-[var(--radius-input)]">
-            {error || flats.error || unpaid.error}
+            {error || unpaid.error}
             {waiting && <> <Link to={TO_CONFIRM_ROUTE} className="font-semibold underline">Open payments to confirm</Link></>}
           </div>
         )}
@@ -107,35 +107,39 @@ export const RecordPayment: React.FC = () => {
           </div>
         )}
 
-        {flats.loading && !flats.data ? (
-          <div className="text-center text-[var(--color-neutral-500)] py-8">Loading bills...</div>
+        <FlatsNotice options={flats} />
+        {flats.loading && !flats.loaded ? (
+          <div className="text-center text-[var(--color-neutral-500)] py-8">Loading flats...</div>
         ) : (
           <form onSubmit={handleSubmit} className="space-y-5">
             <div>
               <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Apt Code</label>
               <select 
                 className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
-                value={selectedAptCode}
+                value={selectedFlatId}
                 onChange={(e) => {
-                  setSelectedAptCode(e.target.value);
+                  setSelectedFlatId(e.target.value);
                   setSelectedBillId('');
                 }}
                 required
               >
                 <option value="">Select an Apartment</option>
-                {aptCodes.map(code => (
-                  <option key={code} value={code}>{code}</option>
+                {flats.flats.map(f => (
+                  <option key={f.id} value={f.id}>{f.name}</option>
                 ))}
               </select>
             </div>
             
-            {selectedAptCode && (
+            {selectedFlatId && !unpaid.error && (
               <div>
                 <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Select Pending Bill</label>
                 {unpaid.loading ? (
                   <div className="text-sm text-[var(--color-neutral-500)]">Loading bills...</div>
                 ) : residentBills.length === 0 ? (
-                  <div className="text-sm text-[var(--color-neutral-500)]">No pending bills for this apartment.</div>
+                  <div className="text-sm text-[var(--color-neutral-500)]">
+                    This apartment has no unpaid bill, and a payment is recorded against a bill.{' '}
+                    <Link to="/admin/billing/generate" className="font-semibold underline">Generate bills</Link>
+                  </div>
                 ) : (
                   <select 
                     className="w-full rounded-[var(--radius-input)] border border-[var(--color-border)] px-3.5 py-3 text-[15px] text-[var(--color-text)] bg-[var(--color-surface)] placeholder-[var(--color-text-hint)] focus:outline-none focus:ring-2 focus:ring-[var(--color-action)]"
@@ -156,7 +160,7 @@ export const RecordPayment: React.FC = () => {
                       const month = new Date(bill.billingMonth).toLocaleDateString(undefined, { month: 'long', year: 'numeric' });
                       return (
                         <option key={bill.id} value={bill.id}>
-                          {month} - Due: ₹{due} ({bill.status})
+                          {month}{bill.billType === 'SPECIAL_CHARGE' ? ` (${bill.description || 'special charge'})` : ''} - Due: ₹{due} ({bill.status})
                         </option>
                       );
                     })}
@@ -204,7 +208,7 @@ export const RecordPayment: React.FC = () => {
               />
             </div>
             
-            <div>
+            {hasReference(formData.paymentMethod) && <div>
               <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Reference ID (Cheque / Txn No)</label>
               <Input
                 type="text"
@@ -212,7 +216,7 @@ export const RecordPayment: React.FC = () => {
                 value={formData.referenceId}
                 onChange={(e) => setFormData({ ...formData, referenceId: e.target.value })}
               />
-            </div>
+            </div>}
             
             <div>
               <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Notes</label>

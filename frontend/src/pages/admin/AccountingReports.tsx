@@ -3,6 +3,7 @@ import { PageHeader } from '../../components/ui/Design';
 import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Panel, Table, Tabs, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
+import { FlatsNotice } from '../../components/FlatsNotice';
 import { useFlatOptions } from '../../hooks/useFlatOptions';
 import { useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
@@ -74,7 +75,8 @@ export const AccountingReports: React.FC = () => {
   const [to, setTo] = useState(todayInIndia());
   const [categoryId, setCategoryId] = useState('');
 
-  const { flats } = useFlatOptions();
+  const options = useFlatOptions();
+  const { flats } = options;
   const categories = useLoad(async () => (await api.get<{ id: string; name: string }[]>(`${base}/expenses/categories`)).data);
   const blocks = useMemo(() => [...new Set(flats.map((f) => f.block).filter(Boolean))].sort(), [flats]);
 
@@ -135,6 +137,7 @@ export const AccountingReports: React.FC = () => {
       case 'collections':
         return (
           <>
+            <FlatsNotice options={options} />
             {flatFilters}
             <Downloads path={`${base}/reports/collections`} name="collections" params={flatFilter} onError={setError} />
             {!d?.length ? <Empty>No collections yet.</Empty> : (
@@ -149,6 +152,7 @@ export const AccountingReports: React.FC = () => {
       case 'defaulters':
         return (
           <>
+            <FlatsNotice options={options} />
             {flatFilters}
             <Downloads path={`${base}/reports/defaulters`} name="defaulters" params={flatFilter} onError={setError} />
             {!d?.length ? <Empty>No flat has unpaid bills.</Empty> : (
@@ -203,6 +207,7 @@ export const AccountingReports: React.FC = () => {
                 </select>
               </Field>,
             )}
+            {categories.error && <Alert>{categories.error}</Alert>}
             <Downloads path={`${base}/reports/expenses`} name="expenses" params={{ ...range, categoryId: categoryId || undefined }} onError={setError} />
             {d && (d.categories?.length ? (
               <div className="space-y-6">
@@ -241,6 +246,7 @@ export const AccountingReports: React.FC = () => {
       case 'flat':
         return (
           <>
+            <FlatsNotice options={options} />
             <div className="grid gap-3 sm:grid-cols-3">
               <Field label="Flat">
                 <select className={inputCls} value={flatId} onChange={(e) => setFlatId(e.target.value)}>
