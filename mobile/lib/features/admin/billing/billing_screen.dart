@@ -191,7 +191,12 @@ class _BillsTabState extends ConsumerState<_BillsTab> {
               ref.invalidate(adminBillsProvider);
             },
             data: (found) => found.items.isEmpty
-                ? const AppCard(child: Text('No bills match.', style: TextStyle(color: AppColors.textMuted)))
+                ? AppCard(
+                    child: Text(
+                        summary != null && summary.months.isEmpty
+                            ? 'No bills yet. Payments are recorded against a bill, so generate bills first.'
+                            : 'No bills match.',
+                        style: const TextStyle(color: AppColors.textMuted)))
                 : Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
                     AppCard(
                       padding: EdgeInsets.zero,

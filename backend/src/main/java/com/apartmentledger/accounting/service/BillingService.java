@@ -35,6 +35,8 @@ public class BillingService {
 
     /** A bill made after its own due date gets no late fee for this long. */
     static final int PAST_DUE_GRACE_DAYS = 30;
+    /** bills.apt_code is VARCHAR(12). */
+    private static final int APT_CODE_LENGTH = 12;
 
     private final BillRepository billRepository;
     private final BillingConfigRepository billingConfigRepository;
@@ -101,9 +103,7 @@ public class BillingService {
                     .orElse(config.getDefaultMaintenancePaise());
 
             List<Resident> activeResidents = residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE");
-            String aptCode = activeResidents.stream().map(Resident::getAptCode).findFirst()
-                    .or(() -> residentRepository.findByFlatId(flat.getId()).stream().map(Resident::getAptCode).findFirst())
-                    .orElse("UNASSIGNED");
+            String aptCode = aptCodeFor(flat, activeResidents);
 
             Bill bill = new Bill();
             bill.setSocietyId(request.getSocietyId());
@@ -172,6 +172,13 @@ public class BillingService {
         return new GenerateBillsResponse(created.size(), skipped.size(), created, skipped);
     }
 
+    /** The residents' apartment code. A flat nobody has joined yet is billed under its own label, so its bills can be told apart. */
+    private String aptCodeFor(Flat flat, List<Resident> activeResidents) {
+        return activeResidents.stream().map(Resident::getAptCode).findFirst()
+                .or(() -> residentRepository.findByFlatId(flat.getId()).stream().map(Resident::getAptCode).findFirst())
+                .orElseGet(() -> flat.label().substring(0, Math.min(flat.label().length(), APT_CODE_LENGTH)));
+    }
+
     /**
      * MB-004: a one-off charge to one flat, as its own bill (bill_type SPECIAL_CHARGE):
      * Dr ACCOUNTS_RECEIVABLE / Cr SPECIAL_CHARGE. Like a maintenance bill, any credit the flat
@@ -189,9 +196,7 @@ public class BillingService {
         }
         String title = request.title().trim();
         List<Resident> activeResidents = residentRepository.findByFlatIdAndStatus(flat.getId(), "ACTIVE");
-        String aptCode = activeResidents.stream().map(Resident::getAptCode).findFirst()
-                .or(() -> residentRepository.findByFlatId(flat.getId()).stream().map(Resident::getAptCode).findFirst())
-                .orElse("UNASSIGNED");
+        String aptCode = aptCodeFor(flat, activeResidents);
 
         Bill bill = new Bill();
         bill.setSocietyId(societyId);

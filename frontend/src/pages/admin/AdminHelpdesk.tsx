@@ -144,7 +144,8 @@ export const AdminHelpdesk: React.FC = () => {
   if (complaintId) {
     return (
       <Panel title="Complaint" actions={<Link className="text-sm text-[var(--color-primary-600)]" to="/admin/helpdesk">Back to all complaints</Link>}>
-        {one.loading && !selected ? <Loading /> : !selected ? (
+        {assignees.error && <Alert>The list of people to assign did not load: {assignees.error} <button type="button" className="font-semibold underline" onClick={assignees.reload}>Try again</button></Alert>}
+        {one.loading && !selected ? <Loading /> : one.error ? <Alert>{one.error}</Alert> : !selected ? (
           <Alert kind="warning">This complaint is no longer available.</Alert>
         ) : (
           <Detail complaint={selected} admin={admin} assignees={assignees.data ?? []} onChanged={refresh} />

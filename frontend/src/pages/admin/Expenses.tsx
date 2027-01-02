@@ -50,6 +50,7 @@ export const Expenses: React.FC = () => {
         throw new Error('Failed to fetch expense categories');
       })).data;
       setCategories(data);
+      setError('');
       setFormData(prev => (prev.categoryId ? prev : { ...prev, categoryId: data[0]?.id || '' }));
     } catch (err: any) {
       setError(err.message);
@@ -196,6 +197,12 @@ export const Expenses: React.FC = () => {
         <form onSubmit={handleSubmit} className="space-y-4">
           {formError && (
             <div role="alert" className="p-3 bg-red-50 text-red-800 border border-red-200 rounded-lg text-sm">{formError}</div>
+          )}
+          {categories.length === 0 && (
+            <div role="alert" className="p-3 bg-amber-50 text-amber-900 border border-amber-200 rounded-lg text-sm">
+              The expense categories did not load, so none can be chosen.{' '}
+              <button type="button" className="font-semibold underline" onClick={fetchCategories}>Try again</button>
+            </div>
           )}
           <div>
             <label className="block text-[12.5px] font-medium text-[var(--color-text-muted)] mb-1.5">Category</label>

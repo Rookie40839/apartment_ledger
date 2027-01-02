@@ -76,6 +76,7 @@ const NewComplaint: React.FC<{ onCreated: () => Promise<void>; aptCode?: string 
     <form onSubmit={submit} className="space-y-4" noValidate>
       {error && <Alert>{error}</Alert>}
       {done && <Alert kind="success">{done}</Alert>}
+      {categories.error && <Alert>{categories.error} <button type="button" className="font-semibold underline" onClick={categories.reload}>Try again</button></Alert>}
       {categories.data && categories.data.length === 0 && (
         <Alert kind="warning">Your committee has not set up complaint categories yet, so complaints cannot be raised. Please ask them to add some.</Alert>
       )}

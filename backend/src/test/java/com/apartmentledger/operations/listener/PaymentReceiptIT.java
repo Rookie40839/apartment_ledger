@@ -126,7 +126,6 @@ class PaymentReceiptIT extends PostgresRedisIT {
         r.setAmountPaise(paise);
         r.setPaymentMethod("CASH");
         r.setPaymentDate(AppTime.today());
-        r.setReferenceId("CASH-1");
         return r;
     }
 

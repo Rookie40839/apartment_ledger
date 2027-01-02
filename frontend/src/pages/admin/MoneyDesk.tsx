@@ -9,6 +9,7 @@ import { Button } from '../../components/ui/Button';
 import { Alert, Empty, Field, Loading, Pager, Panel, Pill, ReasonDialog, Table, Tabs, Td, Th } from '../../components/ui/Kit';
 import { inputCls } from '../../components/ui/styles';
 import { useAuth } from '../../contexts/AuthContext';
+import { FlatsNotice } from '../../components/FlatsNotice';
 import { useFlatOptions } from '../../hooks/useFlatOptions';
 import { orThrowMessage, useLoad } from '../../hooks/useLoad';
 import api from '../../services/api';
@@ -286,7 +287,8 @@ const Journal: React.FC<{ write: boolean }> = ({ write }) => {
 };
 
 const SpecialCharge: React.FC = () => {
-  const { flats } = useFlatOptions();
+  const options = useFlatOptions();
+  const { flats } = options;
   const [flatId, setFlatId] = useState('');
   const [title, setTitle] = useState('');
   const [amount, setAmount] = useState('');
@@ -320,6 +322,7 @@ const SpecialCharge: React.FC = () => {
   return (
     <form onSubmit={submit} className="space-y-3 max-w-2xl">
       <p className="text-sm text-[var(--color-neutral-600)]">A one-off bill for one flat, outside the monthly maintenance. The resident pays it like any bill.</p>
+      <FlatsNotice options={options} />
       {error && <Alert>{error}</Alert>}
       {done && <Alert kind="success">{done}</Alert>}
       <div className="grid gap-3 sm:grid-cols-2">

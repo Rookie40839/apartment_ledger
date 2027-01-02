@@ -4,6 +4,7 @@ import com.apartmentledger.accounting.dto.AdminPaymentDto;
 import com.apartmentledger.accounting.dto.BillFilter;
 import com.apartmentledger.accounting.dto.BillSummaryResponse;
 import com.apartmentledger.accounting.dto.BilledFlatDto;
+import com.apartmentledger.accounting.dto.FlatOptionDto;
 import com.apartmentledger.accounting.dto.ExpensePageResponse;
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.service.AccountingListService;
@@ -38,9 +39,10 @@ public class AccountingListController {
                                     @RequestParam(required = false) @DateTimeFormat(pattern = "yyyy-MM") YearMonth month,
                                     @RequestParam(required = false) String q,
                                     @RequestParam(required = false) String aptCode,
+                                    @RequestParam(required = false) UUID flatId,
                                     @RequestParam(defaultValue = "0") int page,
                                     @RequestParam(defaultValue = "50") int size) {
-        return lists.bills(principal.societyId(), filter, month, q, aptCode, page, size);
+        return lists.bills(principal.societyId(), filter, month, q, aptCode, flatId, page, size);
     }
 
     @GetMapping("/bills/summary")
@@ -49,7 +51,13 @@ public class AccountingListController {
         return lists.billSummary(principal.societyId(), month);
     }
 
-    /** The flats that have bills, for forms that pick one. */
+    /** Every flat, billed or not, for forms that pick one. /admin/flats is for admins only; accountants need this too. */
+    @GetMapping("/flats")
+    public List<FlatOptionDto> flats(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
+        return lists.flats(principal.societyId());
+    }
+
+    /** Only the flats that have bills. Kept for website tabs opened before /flats existed. */
     @GetMapping("/bills/flats")
     public List<BilledFlatDto> billedFlats(@AuthenticationPrincipal ApartmentLedgerPrincipal principal) {
         return lists.billedFlats(principal.societyId());

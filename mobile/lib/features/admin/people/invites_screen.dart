@@ -159,7 +159,8 @@ class _CreateInviteDialogState extends ConsumerState<_CreateInviteDialog> {
         ],
       );
     }
-    final flats = ref.watch(flatsProvider).valueOrNull ?? const <Flat>[];
+    final flatsValue = ref.watch(flatsProvider);
+    final flats = flatsValue.valueOrNull ?? const <Flat>[];
     return AlertDialog(
       title: const Text('Invite someone'),
       content: SingleChildScrollView(
@@ -192,6 +193,18 @@ class _CreateInviteDialogState extends ConsumerState<_CreateInviteDialog> {
                 ),
               ),
             ),
+            // An empty list says why, instead of a field that does not open.
+            if (flats.isEmpty && !flatsValue.isLoading) ...[
+              const SizedBox(height: 6),
+              if (flatsValue.hasError)
+                TextButton(
+                  onPressed: () => ref.invalidate(flatsProvider),
+                  child: const Text('The flats did not load. Try again'),
+                )
+              else
+                const Text('No flats have been added yet. Add them under Residents first.',
+                    style: TextStyle(color: AppColors.neutral500, fontSize: 12)),
+            ],
           ],
           if (_error != null)
             Padding(

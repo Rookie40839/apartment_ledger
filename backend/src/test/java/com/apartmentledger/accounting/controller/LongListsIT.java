@@ -13,6 +13,8 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import com.apartmentledger.accounting.entity.Bill;
 import com.apartmentledger.accounting.repository.BillRepository;
 import com.apartmentledger.accounting.service.LedgerService;
+import com.apartmentledger.auth.entity.Flat;
+import com.apartmentledger.auth.repository.FlatRepository;
 import com.apartmentledger.common.AppTime;
 import com.apartmentledger.config.security.JwtService;
 import com.apartmentledger.operations.email.EmailSender;
@@ -53,6 +55,7 @@ class LongListsIT extends PostgresRedisIT {
     @Autowired private JwtService jwtService;
     @Autowired private JdbcTemplate jdbc;
     @Autowired private BillRepository billRepository;
+    @Autowired private FlatRepository flatRepository;
     @Autowired private LedgerService ledgerService;
     @Autowired private ObjectMapper json;
     @MockBean private EmailSender emailSender;
@@ -173,13 +176,37 @@ class LongListsIT extends PostgresRedisIT {
             read(b, BASE + path).andExpect(jsonPath("$.total").value(0)).andExpect(jsonPath("$.items", hasSize(0)));
         }
         read(b, BASE + "/bills/flats").andExpect(jsonPath("$", hasSize(0)));
+        read(b, BASE + "/flats").andExpect(jsonPath("$", hasSize(1)))
+                .andExpect(jsonPath("$[0].flatId").value(b.flat().getId().toString()));
+        read(b, BASE + "/bills/page?flatId=" + a.flat().getId()).andExpect(jsonPath("$.total").value(0));
         read(b, HELPDESK + "/complaints/page").andExpect(jsonPath("$.total").value(0));
         mockMvc.perform(get(HELPDESK + "/complaints/" + complaint).header("Authorization", token(b, "ADMIN")))
                 .andExpect(status().is4xxClientError());
-        for (String path : List.of(BASE + "/bills/page", BASE + "/bills/summary", BASE + "/bills/flats", BASE + "/payments/page",
+        for (String path : List.of(BASE + "/bills/page", BASE + "/bills/summary", BASE + "/bills/flats", BASE + "/flats", BASE + "/payments/page",
                 BASE + "/expenses/page", HELPDESK + "/complaints/page", HELPDESK + "/complaints/" + complaint)) {
             mockMvc.perform(get(path).header("Authorization", token(a, "RESIDENT"))).andExpect(status().isForbidden());
         }
+    }
+
+    /** The bug: a society that had not billed yet got an empty list, so no apartment could be picked. */
+    @Test
+    void everyFlatCanBePickedEvenOneWithoutBills() throws Exception {
+        Tenant t = fixtures.tenant();
+        String label = t.flat().label();
+        Flat vacant = asSystem(() -> flatRepository.saveAndFlush(Flat.builder().societyId(t.id()).block("Z").flatNumber("909")
+                .status("VACANT").build()));
+        JsonNode flats = body(t, BASE + "/flats");
+        assertEquals(2, flats.size());
+        for (JsonNode f : flats) {
+            boolean lived = f.get("flatId").asText().equals(t.flat().getId().toString());
+            assertEquals(lived ? label : "Z-909", f.get("label").asText());
+            assertEquals(lived ? t.resident().getAptCode() : "null", f.get("aptCode").asText());
+        }
+        read(t, BASE + "/bills/flats").andExpect(jsonPath("$", hasSize(0)));
+
+        bill(t, 0, AppTime.today().plusDays(5), "PENDING", 0, 0, "UNASSIGNED");
+        read(t, BASE + "/bills/page?filter=DUE&flatId=" + t.flat().getId()).andExpect(jsonPath("$.total").value(1));
+        read(t, BASE + "/bills/page?filter=DUE&flatId=" + vacant.getId()).andExpect(jsonPath("$.total").value(0));
     }
 
     @Test

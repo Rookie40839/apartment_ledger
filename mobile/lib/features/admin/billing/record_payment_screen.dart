@@ -100,7 +100,7 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
             amountPaise: check.amountPaise!,
             method: _method,
             paymentDate: paymentDate,
-            referenceId: _reference.text.trim().isEmpty ? null : _reference.text.trim(),
+            referenceId: _method == 'CASH' || _reference.text.trim().isEmpty ? null : _reference.text.trim(),
             notes: _notes.text.trim().isEmpty ? null : _notes.text.trim(),
             shown: preview,
           );
@@ -178,9 +178,12 @@ class _RecordPaymentScreenState extends ConsumerState<RecordPaymentScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              const FieldLabel('Reference / cheque no.', hint: '(optional)'),
-              TextField(controller: _reference),
-              const SizedBox(height: 12),
+              // Cash has no cheque number, UTR or transaction ID; the server refuses one.
+              if (_method != 'CASH') ...[
+                const FieldLabel('Reference / cheque no.', hint: '(optional)'),
+                TextField(key: const Key('reference'), controller: _reference),
+                const SizedBox(height: 12),
+              ],
               const FieldLabel('Notes', hint: '(optional)'),
               TextField(controller: _notes),
             ]),

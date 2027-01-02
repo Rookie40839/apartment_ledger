@@ -236,8 +236,10 @@ class UtrPaymentsIT extends PostgresRedisIT {
 
         // Cash has no UTR, and a short note is not one.
         offline(t, other, 10_000L, "CASH", null).andExpect(status().isOk());
-        offline(t, other, 11_000L, "CASH", "BOOK123").andExpect(status().isOk());
-        offline(t, other, 12_000L, "CASH", "BOOK123").andExpect(status().isOk());
+        offline(t, other, 11_000L, "CASH", " ").andExpect(status().isOk()).andExpect(jsonPath("$.referenceId").isEmpty());
+        offline(t, other, 12_000L, "CASH", "BOOK123").andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.message").value(
+                        "A cash payment has no transaction ID. Leave it empty; a receipt number can go in the notes."));
         offline(t, other, 13_000L, "UPI", "gpay").andExpect(status().isOk());
         offline(t, other, 14_000L, "UPI", "gpay").andExpect(status().isOk());
 
