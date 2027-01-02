@@ -72,24 +72,24 @@ export const NotificationBell: React.FC = () => {
   };
 
   return (
-    <div className="relative" ref={containerRef}>
+    <div className="sm:relative shrink-0" ref={containerRef}>
       <button
         onClick={() => { setReadError(''); setOpen(prev => !prev); }}
-        className="relative w-10 h-10 grid place-items-center rounded-full bg-[var(--color-surface)] border border-[var(--color-border)] text-[var(--color-text)] hover:bg-[var(--color-page)] transition-colors"
+        className="relative w-11 h-11 grid place-items-center rounded-full text-[var(--color-text)] hover:bg-[var(--color-action)]/10 transition-colors"
         aria-label="Notifications"
       >
         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
           <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.8} d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
         </svg>
         {notifications.length > 0 && (
-          <span className="absolute -top-1 -right-1 bg-[var(--color-danger)] text-white text-[10px] font-bold leading-none rounded-full h-[18px] min-w-[18px] px-1 flex items-center justify-center ring-2 ring-[var(--color-surface)]">
+          <span className="absolute top-0.5 right-0.5 bg-[var(--color-danger)] text-white text-[10px] font-bold leading-none rounded-full h-[18px] min-w-[18px] px-1 flex items-center justify-center ring-2 ring-[var(--color-surface)]">
             {notifications.length > 9 ? '9+' : notifications.length}
           </span>
         )}
       </button>
 
       {open && (
-        <div className="card al-enter absolute right-0 mt-2 w-80 z-50 max-h-96 overflow-y-auto">
+        <div className="card al-enter absolute right-0 top-full mt-3 w-80 max-w-full sm:max-w-none z-50 max-h-96 overflow-y-auto">
           <div className="px-4 py-3 border-b border-[var(--color-neutral-200)] flex justify-between items-center">
             <span className="font-semibold text-sm text-[var(--color-neutral-900)]">Notifications</span>
             <button
